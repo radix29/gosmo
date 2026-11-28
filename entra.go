@@ -571,8 +571,9 @@ type entraKey struct {
 }
 
 func (cfg *entraConfig) key(s entraCredSpec, authority string) entraKey {
+	// Servers can report the same tenant ID with different casing.
 	k := entraKey{
-		workflow: cfg.workflow, tenant: s.tenant, clientID: s.clientID, user: s.user, certPath: s.certPath,
+		workflow: cfg.workflow, tenant: strings.ToLower(s.tenant), clientID: s.clientID, user: s.user, certPath: s.certPath,
 		resourceID: cfg.resourceID, serviceConnectionID: s.serviceConnectionID,
 		allowedTenants:           strings.Join(cfg.additionallyAllowedTenants, ","),
 		disableInstanceDiscovery: cfg.disableInstanceDiscovery, sendCertChain: cfg.sendCertificateChain,

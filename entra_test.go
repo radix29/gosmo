@@ -158,6 +158,69 @@ func TestEntraCacheSignsInOncePerIdentity(t *testing.T) {
 	}
 }
 
+func TestEntraCacheReusesSignInAcrossTenantIDCase(t *testing.T) {
+	const tenant = "abcdef01-2345-6789-abcd-0123456789ab"
+	for _, explicit := range []bool{false, true} {
+		for _, first := range []string{tenant, strings.ToUpper(tenant)} {
+			source := "server"
+			if explicit {
+				source = "explicit"
+			}
+			t.Run(source+"/"+first, func(t *testing.T) {
+				fc := newFakeCache()
+				fc.probe = func(_ context.Context, opts ConnectionOptions, _ *entraConfig) (serverSignIn, error) {
+					serverTenant := tenant
+					if opts.Server == "a.database.windows.net" {
+						serverTenant = strings.ToUpper(tenant)
+					}
+					return serverSignIn{spn: testSPN, stsURL: "https://login.windows.net/" + serverTenant}, nil
+				}
+				opts := ConnectionOptions{Auth: AuthEntraInteractive, User: "user@example.test"}
+				servers := []string{"a.database.windows.net", "b.database.windows.net"}
+				if first == tenant {
+					slices.Reverse(servers)
+				}
+				for i, server := range servers {
+					opts.Server = server
+					if explicit {
+						opts.TenantID = first
+						if i == 1 {
+							if first == tenant {
+								opts.TenantID = strings.ToUpper(tenant)
+							} else {
+								opts.TenantID = tenant
+							}
+						}
+					}
+					if err := fc.Warm(context.Background(), opts); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if got := fc.constructions(); got != 1 {
+					t.Fatalf("same tenant with different case constructed %d credentials, want 1", got)
+				}
+				if got := fc.cred.calls.Load(); got != 1 {
+					t.Fatalf("same tenant with different case fetched %d tokens, want 1", got)
+				}
+				opts.User = "other@example.test"
+				if err := fc.Warm(context.Background(), opts); err != nil {
+					t.Fatal(err)
+				}
+				if got := fc.constructions(); got != 2 {
+					t.Fatalf("a different user constructed %d credentials, want 2", got)
+				}
+				opts.TenantID = "abcdef02-2345-6789-abcd-0123456789ab"
+				if err := fc.Warm(context.Background(), opts); err != nil {
+					t.Fatal(err)
+				}
+				if got := fc.constructions(); got != 3 {
+					t.Fatalf("a different tenant constructed %d credentials, want 3", got)
+				}
+			})
+		}
+	}
+}
+
 // TestEntraCacheSeparatesIdentities: what decides who signs in decides the
 // credential — including the server's tenant for a method that falls back to
 // it, and the secret, so a corrected secret is not answered by the cached,
