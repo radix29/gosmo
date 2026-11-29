@@ -73,7 +73,7 @@ func (d *Database) prefetchTables(ctx context.Context, tables []*Table, withStat
 	}
 	idxCols := map[int]map[int][]IndexColumn{}
 
-	withEdges := d.atLeast(SQLServer2019)
+	withEdges := d.atLeast(SQLServer2019) && !d.server.IsFabricDW()
 	q := tablePrefetchQuery(d, probe, withStats, withEdges, withExtProps)
 
 	rows, err := d.query(ctx, q)
