@@ -289,7 +289,9 @@ func (b *objectListBuild) queuePrincipalsAndPartitioning() error {
 			b.queue1(ScriptedObject{Kind: ScriptedSchema, Name: sch.Name}, sqlOf(buildSchemaScript(&c, opts)))
 		}
 	}
-	if b.want(ScriptedPartitionFunction) {
+	// Fabric has no partition functions or schemes; even an empty listing
+	// fails because its boundary query uses SQL_VARIANT_PROPERTY.
+	if b.want(ScriptedPartitionFunction) && !d.server.IsFabricDW() {
 		pfs, err := d.PartitionFunctions(ctx)
 		if err != nil {
 			return err
@@ -299,7 +301,7 @@ func (b *objectListBuild) queuePrincipalsAndPartitioning() error {
 				func() (string, error) { return s.ScriptPartitionFunction(ctx, pf.Name) })
 		}
 	}
-	if b.want(ScriptedPartitionScheme) {
+	if b.want(ScriptedPartitionScheme) && !d.server.IsFabricDW() {
 		pss, err := d.PartitionSchemes(ctx)
 		if err != nil {
 			return err
