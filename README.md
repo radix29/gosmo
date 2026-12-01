@@ -112,6 +112,9 @@ Every object family SSMS shows, read and — where it makes sense — written:
 - **Azure SQL Managed Instance** — supported, not merely reachable: its own
   version gating, resource history and governance limits at instance and
   database scope, and backup to URL.
+- **Azure SQL Database and Fabric** — direct connections to a single
+  database: database-scoped work logs in to the target database through its
+  own cached pool, and Fabric Warehouse is detected at connect.
 - **Scripting** — a `Scripter` that generates CREATE/ALTER/DROP DDL for any
   of the above, `ScriptDatabaseObjects` for a whole database in dependency
   order, and `WithScript`, which collects the statements a write

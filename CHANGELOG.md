@@ -4,15 +4,48 @@ All notable changes to gosmo are documented here, newest first, from
 `v0.0.4` onward — this is the history. `RELEASE.md` carries the current
 release only, as a short summary of the entry below it.
 
-## Unreleased
+## v0.5.0
+
+A catalog-detail and Azure release for gossms. gosmo now connects straight to
+an Azure SQL Database or Fabric SQL database other than the login's own,
+exposes the engine's permission vocabulary, and refuses to script an object
+whose owner or referenced table the login cannot see, where it used to script
+a wrong one silently. **Breaking:** `AcquireConn` returns a `*PinnedConn`.
+**Migrating:**
+
+- `gosmo.AcquireConn(ctx, db, database)` returns `*PinnedConn`, not
+  `*sql.Conn`: use `pc.Conn` for statements, and end the session with
+  `pc.Release(ctx)` (pools the connection only if its session is still in
+  `pc.Home()`, discards it otherwise) instead of `Conn.Close()`. `Close` on
+  the `Conn` still works but pools a session that `USE` moved to another
+  database, where it holds a shared lock.
 
 ### Added
 
+- **`Server.BuiltinPermissions(ctx)`** — the engine's permission vocabulary from `sys.fn_builtin_permissions(DEFAULT)`, as `BuiltinPermission{Class, Name}`, including names newer than gosmo's write allowlists. The catalog, not the caller's grants. Not available on Fabric Warehouse.
 - **`FileNameSafe(name)`** — replaces with `_` each character a Windows file name cannot hold (`\ / : * ? " < > |`, control characters), for a sysname that becomes one element of a server path (a backup, standby or data file named after a database). `RestoreRelocation.Moves` already applied it; now exported.
+- **`PinnedConn`** (`Conn`, `Home()`, `Release(ctx)`) — what `AcquireConn` returns; see Migrating.
+- **`ServerRoles` returns `CreateDate` / `ModifyDate`** and the owner for every role, in the listing itself.
 
 ### Fixed
 
+- **Direct Azure SQL Database and Fabric SQL database connections.** `HAS_DBACCESS` in `master` marked accessible databases unavailable, and metadata reads reused the login's pool. Database-scoped work now goes through a lazily opened, cached pool that logs in to the target database (the original authentication and Entra cache preserved; `Close` and `ReleaseIdleConnections` cover them), and `Database.Capabilities` probes the target directly. A failed target login is an error, not a cached denial. SQL Server and Managed Instance routing is unchanged. `NewServer` cannot clone a supplied pool, so it must already connect to the database it uses.
+- **Whole-database scripting on Fabric Warehouse** failed with "SQL_VARIANT_PROPERTY is not supported": partition-function and partition-scheme reads and the graph edge-constraint prefetch are skipped there.
+- **Entra sign-in cache** treated the same tenant ID in different letter case as two tenants, so a second endpoint opened the browser again. Tenant IDs are compared lowercased.
+- **Hidden related metadata.** Database roles, schemas and foreign keys whose owner or referenced table the login cannot see are now listed (owner or referenced name empty) instead of dropped by an inner join. Scripting a CREATE of such a role, schema or foreign key (including whole-database and table scripts) is refused with `ErrDefinitionHidden`; DROP still works.
 - **`CreateDatabaseSnapshot`'s default sparse-file path** put the snapshot name in unchanged: a name holding a time (`Sales_snapshot 10:30`) made the path an NTFS alternate data stream: the CREATE succeeded, with the sparse file hidden in a stream of a 0-byte file `…_Sales_snapshot 10` that DROP DATABASE then left behind. A `/` named a missing directory. The name now goes through `FileNameSafe`.
+- **Bulk copy value conversion.** `datetime` and `smalldatetime` store the value's wall clock rather than its UTC instant (a zoned `smalldatetime` could land a day off). `datetimeoffset` refuses a UTC year outside 1–9999 and an offset that is not whole minutes within ±14:00. `decimal` / `money` accept trailing zeros past the scale (`12.5000` for scale 2).
+- **`tsql.Spans`** read `--` after a number's exponent sign (`1e--5`) as a comment; the sign now belongs to the number, as the server lexes it.
+- **A `PinnedConn` session left in another database** is discarded on `Release` rather than pooled holding a shared database lock; a cancel during `AcquireConn`'s backoff returns the context error joined with the transient one.
+- **Capability scan** files `K:`, `S:` and `G:` answers through one helper (no behaviour change beyond a nil-map guard).
+
+### Changed
+
+- **Breaking — `AcquireConn`** returns `*PinnedConn` (see Migrating); its prologue is `[USE db;] SELECT DB_NAME()`.
+- `DatabaseRole.Owner`, `Schema.Owner` and `ForeignKey.ReferencedSchema` / `ReferencedTable` are empty when the login cannot see the principal or table.
+- `Server.Close` closes the per-database pools with the main one; `ReleaseIdleConnections` frees idle sessions in all of them.
+- The `tsql` number rule matches gossms's `sqltext` lexer (`0x`, fractions, exponents).
+- Dependencies: `golang-jwt/jwt/v5` v5.4.0 (indirect, from v5.3.1).
 
 ## v0.4.0
 

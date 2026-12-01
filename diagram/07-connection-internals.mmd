@@ -82,14 +82,27 @@ classDiagram
 
     class AcquireConn {
         <<package function>>
-        +AcquireConn(ctx, db, database) *sql.Conn
-        Pins a conn, runs USE or SELECT 1, and
-        retries on a fresh conn when the pool
-        returns a dead one. Same 3-attempt
-        budget as withRetry. For callers running
-        a whole script or session on one conn,
-        which database/sql does not retry. Only
-        the prologue is retried.
+        +AcquireConn(ctx, db, database) *PinnedConn
+        Pins a conn, runs [USE db;] SELECT
+        DB_NAME(), and retries on a fresh conn
+        when the pool returns a dead one. Same
+        3-attempt budget as withRetry. For
+        callers running a whole script or
+        session on one conn, which database/sql
+        does not retry. Only the prologue is
+        retried.
+    }
+
+    class PinnedConn {
+        <<type>>
+        +Conn *sql.Conn
+        +Home() string
+        +Release(ctx) (string, error)
+        Home is DB_NAME() at checkout. Release
+        pools the conn only if its session is
+        still in Home; otherwise (or if the read
+        fails) it is discarded, so no idle
+        session parks in another database.
     }
 
     %% =========================================================
@@ -272,4 +285,5 @@ classDiagram
     withRetry <.. ServerQuery : whole scan retried by
     withRetry <.. IsRetryable : same failure test as
     AcquireConn ..> IsRetryable : retries only on
+    AcquireConn --> PinnedConn : returns
     AcquireConn ..> Quoting : USE quoted by

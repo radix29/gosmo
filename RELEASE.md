@@ -3,32 +3,27 @@
 The current release, in brief. Detail and history are in
 [CHANGELOG.md](CHANGELOG.md).
 
-## v0.4.0
+## v0.5.0
 
 ### New
 
-- Fabric Warehouse is detected at connect; `ConnectionOptions.FabricDW` overrides it.
-- SQL database in Fabric: `EngineFabricSQLDatabase`; edition helpers `IsDatabaseScoped`, `IsManagedInstance`, `IsFabricSQLDatabase`.
-- `ServerInfo.AtLeast` / `AtLeastBuild`: gosmo's version gate, exported.
-- `Catalog.Types`: user-defined alias, CLR and table types.
-- `Table.ReferencingForeignKeys`; `ForeignKey.Schema` / `TableName`.
-- `Database.EnsureMasterKey`, `RebuildAllIndexesScript` (table, view), `QueryStoreReportOptions.Effective`.
+- `Server.BuiltinPermissions`: the engine's permission vocabulary.
+- `FileNameSafe` exported; `PinnedConn` (`Conn`, `Home`, `Release`).
+- `ServerRoles` lists create/modify dates and owners.
 
 ### Fixes
 
-- Whole-database scripting no longer fails on a user mapped to a certificate or asymmetric key.
-- Whole-database scripting prefetch is about a third faster.
-- `BackupRefusal` recognises `tempdb`/`master` by server collation.
-- Truncated error messages cut at a rune boundary.
+- Direct Azure SQL Database and Fabric SQL database connections: per-database pools; accessibility probed in the target.
+- Whole-database scripting on Fabric Warehouse no longer fails on partition and graph metadata.
+- Entra sign-in reused when the tenant ID differs only in case.
+- Roles, schemas and foreign keys with hidden owners or targets are listed; scripting their CREATE is refused (`ErrDefinitionHidden`).
+- Snapshot sparse-file path no longer becomes an NTFS stream.
+- Bulk copy: `datetime`, `smalldatetime`, `datetimeoffset`, `decimal` and `money` conversion corrections.
+- `tsql.Spans` handles a number's exponent sign (`1e--5`).
 
 ### Changes
 
-- **Breaking:** `Server.IsFabricDW` is a method and can no longer be set.
-- **Breaking:** `ServerInfo.EngineEdition` is typed `EngineEdition`, not `int`.
-- **Breaking:** `MasterKey`, `DatabaseMirroringEndpoint`, `MirroringDetail`, `ServiceBrokerDetail` return `ErrNotFound`, not `(nil, nil)`.
-- **Breaking:** `ObjectByName`, `ObjectsNamed`, `ViewByName` and column reads resolve shipped objects (`sys.objects`).
-- **Breaking:** `SystemViews` / `SystemCatalog` include INFORMATION_SCHEMA; system listings sort by schema, then name.
-- **Breaking:** `ExtraParams` refuses `Authentication`; use `AuthMethod`.
-- `SameName` / `NameKey` follow each collation's case pairing.
-- SQL database in Fabric: no longer version-gated as SQL Server 2014; per-index `ALTER INDEX`.
-- go-mssqldb v1.12.0 (Kerberos via `go-krb5/krb5`).
+- **Breaking:** `AcquireConn` returns `*PinnedConn`; end the session with `Release`.
+- `Close` and `ReleaseIdleConnections` cover the per-database pools.
+- `DatabaseRole.Owner`, `Schema.Owner`, `ForeignKey.Referenced*` are empty when not visible.
+- `golang-jwt/jwt/v5` v5.4.0 (indirect).

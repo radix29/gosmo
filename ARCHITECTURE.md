@@ -343,6 +343,7 @@ The instance and database halves pair up: `ServerResourceStat` and
 | Create login (safe)     | `srv.CreateLogin(ctx, gosmo.CreateLoginRequest{Name, Password, Source, ...})` — SQL, Windows, external provider, certificate or asymmetric key |
 | Authentication mode     | `srv.SecurityInfo(ctx)`                       |
 | Server-level permissions | `srv.ServerPermissions(ctx)` / `srv.ApplyPermission(ctx, verb, gosmo.Securable{Class: gosmo.SecurableServer}, perm, principal, opts)` / `srv.ServerPermissionNames()` |
+| The engine's permission vocabulary | `srv.BuiltinPermissions(ctx)` — `sys.fn_builtin_permissions(DEFAULT)` as `BuiltinPermission{Class, Name}`: every name the engine knows, not the caller's grants or gosmo's write allowlist; not on Fabric Warehouse |
 | Server permissions with modifiers | `ApplyPermission`'s `opts gosmo.PermissionOptions` — `WITH GRANT OPTION`, `CASCADE`, `GRANT OPTION FOR`; the zero value is the plain statement |
 | Effective server permissions | `srv.EffectiveServerPermissions(ctx, login)` (`EXECUTE AS LOGIN` + `fn_my_permissions`) |
 | Credentials              | `srv.Credentials(ctx)` / `srv.CredentialByName(ctx, name)` / `srv.CredentialRef(name)` (no-I/O handle) / `srv.CreateCredential(ctx, spec)` / `cred.Alter(ctx, gosmo.CredentialOptions{Identity, Secret})` / `cred.Drop(ctx)` — see [Credentials](#credentials) |
