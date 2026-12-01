@@ -94,6 +94,16 @@ func (sc *Scripter) scriptTable(ctx context.Context, t *Table) (string, error) {
 	if err := hiddenDefinitionRefusal("table "+t.FullName(), sc.opts.verb(), p.cols, p.indexes, p.checks); err != nil {
 		return "", err
 	}
+	if !sc.opts.DeferReferences {
+		for _, fk := range p.fks {
+			if slices.Contains(p.table.FileTableSystemObjects, fk.Name) {
+				continue
+			}
+			if err := hiddenForeignKeyRefusal(fk, sc.opts.verb()); err != nil {
+				return "", err
+			}
+		}
+	}
 	// The table's own ON clause comes from its heap or clustered index, and
 	// a heap is not in the index list at all — see Table.DataSpace.
 	if pre != nil {

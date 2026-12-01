@@ -262,6 +262,11 @@ func (b *objectListBuild) queuePrincipalsAndPartitioning() error {
 		if b.sec, err = s.readDatabaseSecurity(ctx); err != nil {
 			return err
 		}
+		if b.want(ScriptedPrincipals) {
+			if err := hiddenSecurityOwnersRefusal(b.sec); err != nil {
+				return err
+			}
+		}
 		// A scope, though its maps are filled only at stage 4: the principals
 		// block reads none of them, only that this is a whole-database script
 		// (a certificate-mapped user is left out).

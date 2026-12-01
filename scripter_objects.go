@@ -381,8 +381,30 @@ func (sc *Scripter) ScriptForeignKey(ctx context.Context, schema, table, name st
 
 // scriptTableForeignKey is ScriptForeignKey for a key already read.
 func (sc *Scripter) scriptTableForeignKey(ctx context.Context, t *Table, fk *ForeignKey) (string, error) {
+	if err := hiddenForeignKeyRefusal(fk, sc.opts.verb()); err != nil {
+		return "", err
+	}
 	return sc.withTableChildExtendedProperties(ctx, buildForeignKeyScript(fk, qualifiedName(t.Schema, t.Name), sc.opts, sc.db.server.IsFabricDW()),
 		t, fk.Name, "CONSTRAINT")
+}
+
+func hiddenForeignKeyRefusal(fk *ForeignKey, verb ScriptVerb) error {
+	if verb == ScriptDrop {
+		return nil
+	}
+	hidden := fk.ReferencedSchema == "" || fk.ReferencedTable == "" || len(fk.Columns) == 0 ||
+		len(fk.Columns) != len(fk.ReferencedColumns)
+	for _, name := range fk.Columns {
+		hidden = hidden || name == ""
+	}
+	for _, name := range fk.ReferencedColumns {
+		hidden = hidden || name == ""
+	}
+	if hidden {
+		return unsupportedf("gosmo: script foreign key %s: referenced table or columns: %w; "+
+			"it needs VIEW DEFINITION on the referenced table", QuoteName(fk.Name), ErrDefinitionHidden)
+	}
+	return nil
 }
 
 // tableEdgeConstraints is t.EdgeConstraints, from sc.tables when that covers

@@ -227,7 +227,7 @@ CROSS JOIN (
 const schemaSelect = `
 SELECT s.name, s.schema_id, p.name AS owner
 FROM   sys.schemas s
-JOIN   sys.database_principals p ON p.principal_id = s.principal_id`
+LEFT JOIN sys.database_principals p ON p.principal_id = s.principal_id`
 
 // Schemas returns all schemas in the database.
 func (d *Database) Schemas(ctx context.Context) ([]*Schema, error) {
@@ -262,9 +262,11 @@ func (d *Database) SchemaRef(name string) *Schema {
 
 func scanSchema(d *Database, scan func(...any) error) (*Schema, error) {
 	sc := &Schema{db: d}
-	if err := scan(&sc.Name, &sc.ID, &sc.Owner); err != nil {
+	var owner sql.NullString
+	if err := scan(&sc.Name, &sc.ID, &owner); err != nil {
 		return nil, err
 	}
+	sc.Owner = owner.String
 	return sc, nil
 }
 

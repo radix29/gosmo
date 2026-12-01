@@ -221,6 +221,16 @@ system-defined constraints' and indexes' (AS FILETABLE names those afresh).
 A `sql_variant` base type without a case in `extPropType` is a comment, not
 a statement — none known to exist.
 
+## Server-role scripting with hidden related principals
+
+`ServerScripter.ScriptServerRole` does not refuse a hidden owner:
+`ServerRoleByName` returns an empty Owner and `buildServerRoleScript` omits
+AUTHORIZATION, so recreation defaults to the executing principal. Membership
+also reflects only visible direct members. This predates the Details metadata
+changes; the database-role/schema refusal does not cover this separate API.
+Before changing it, exercise a restricted login against throwaway server roles
+and define how incomplete membership is reported. DROP-only must remain usable.
+
 ## `ScriptTable` is 8–12 round trips — considered, not batched
 
 gossms review plan G15 (2026-10-08) batched `LocalPublications`,
