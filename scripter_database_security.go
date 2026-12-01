@@ -46,7 +46,28 @@ func (sc *Scripter) ScriptDatabaseSecurity(ctx context.Context) (string, error) 
 	if err != nil {
 		return "", err
 	}
+	if err := hiddenSecurityOwnersRefusal(sec); err != nil {
+		return "", err
+	}
 	return buildDatabaseSecurityScript(sc.db.Name, sec), nil
+}
+
+func hiddenSecurityOwnersRefusal(sec *databaseSecurity) error {
+	for _, r := range sec.roles {
+		if !r.IsFixedRole && r.Name != "public" && !strings.HasPrefix(r.Name, "##") {
+			if err := hiddenOwnerRefusal("database role "+QuoteName(r.Name), r.Owner, ScriptCreate); err != nil {
+				return err
+			}
+		}
+	}
+	for _, s := range sec.schemas {
+		if s.ID > 4 && s.ID < 16384 {
+			if err := hiddenOwnerRefusal("schema "+QuoteName(s.Name), s.Owner, ScriptCreate); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // readDatabaseSecurity reads everything ScriptDatabaseSecurity renders.

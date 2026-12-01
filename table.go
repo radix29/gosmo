@@ -208,7 +208,7 @@ SELECT fk.name, fk.is_disabled, fk.is_not_trusted, fk.is_not_for_replication,
         WHERE  fkc.constraint_object_id = fk.object_id`,
 		"fkc.constraint_column_id") + extra + `
 FROM   sys.foreign_keys fk
-JOIN   sys.tables rt ON rt.object_id = fk.referenced_object_id
+LEFT JOIN sys.tables rt ON rt.object_id = fk.referenced_object_id
 WHERE  ` + where
 }
 
@@ -282,13 +282,14 @@ func (t *Table) ForeignKeyByName(ctx context.Context, name string) (*ForeignKey,
 
 func scanForeignKey(scan func(...any) error, extra ...any) (*ForeignKey, error) {
 	fk := &ForeignKey{}
-	var cols, refCols sql.NullString
+	var refSchema, refTable, cols, refCols sql.NullString
 	if err := scan(append([]any{&fk.Name, &fk.IsDisabled, &fk.IsNotTrusted, &fk.IsNotForReplication,
 		&fk.DeleteAction, &fk.UpdateAction,
-		&fk.ReferencedSchema, &fk.ReferencedTable,
+		&refSchema, &refTable,
 		&cols, &refCols}, extra...)...); err != nil {
 		return nil, err
 	}
+	fk.ReferencedSchema, fk.ReferencedTable = refSchema.String, refTable.String
 	var err error
 	if fk.Columns, err = decodeJSONList(cols); err != nil {
 		return nil, err

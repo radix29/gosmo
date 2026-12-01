@@ -12,11 +12,22 @@ import (
 // Scripter — database principals (schema, user, role)
 // ============================================================
 
+func hiddenOwnerRefusal(what, owner string, verb ScriptVerb) error {
+	if owner != "" || verb == ScriptDrop {
+		return nil
+	}
+	return unsupportedf("gosmo: script %s: owner: %w; it needs permission to view the owning principal",
+		what, ErrDefinitionHidden)
+}
+
 // ScriptSchema generates the CREATE (or DROP) script for one schema, with
 // its extended properties (ScriptOptions.ExtendedProperties).
 func (sc *Scripter) ScriptSchema(ctx context.Context, name string) (string, error) {
 	s, err := sc.db.SchemaByName(ctx, name)
 	if err != nil {
+		return "", err
+	}
+	if err := hiddenOwnerRefusal("schema "+QuoteName(s.Name), s.Owner, sc.opts.verb()); err != nil {
 		return "", err
 	}
 	props, err := sc.scriptExtendedPropertiesAt(ctx, 3, s.ID, ExtendedPropertyLevel{Level0Type: "SCHEMA", Level0Name: s.Name})
@@ -172,6 +183,9 @@ func mappedUserObject(u *User, kind string) string {
 func (sc *Scripter) ScriptDatabaseRole(ctx context.Context, name string) (string, error) {
 	r, err := sc.db.RoleByName(ctx, name)
 	if err != nil {
+		return "", err
+	}
+	if err := hiddenOwnerRefusal("database role "+QuoteName(r.Name), r.Owner, sc.opts.verb()); err != nil {
 		return "", err
 	}
 	// A role's properties take the USER level type: sp_addextendedproperty

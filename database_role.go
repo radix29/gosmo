@@ -15,7 +15,7 @@ type DatabaseRole struct {
 	Name        string
 	ID          int
 	IsFixedRole bool
-	Owner       string
+	Owner       string // empty when the owning principal is not visible
 	Members     []string
 	SID         []byte
 	CreateDate  time.Time
@@ -34,17 +34,18 @@ SELECT r.name, r.principal_id, r.is_fixed_role, p.name AS owner,
         JOIN   sys.database_principals m ON m.principal_id = rm.member_principal_id
         WHERE  rm.role_principal_id = r.principal_id`, "m.name") + ` AS members
 FROM   sys.database_principals r
-JOIN   sys.database_principals p ON p.principal_id = r.owning_principal_id
+LEFT JOIN sys.database_principals p ON p.principal_id = r.owning_principal_id
 WHERE  r.type = 'R'
 ORDER  BY r.name`
 
 	rows, err := d.query(ctx, q)
 	return scanRows(rows, err, fmt.Sprintf("list database roles in %q", d.Name), func(scan func(...any) error) (*DatabaseRole, error) {
 		r := &DatabaseRole{db: d}
-		var members sql.NullString
-		if err := scan(&r.Name, &r.ID, &r.IsFixedRole, &r.Owner, &members); err != nil {
+		var owner, members sql.NullString
+		if err := scan(&r.Name, &r.ID, &r.IsFixedRole, &owner, &members); err != nil {
 			return nil, err
 		}
+		r.Owner = owner.String
 		var err error
 		if r.Members, err = decodeJSONList(members); err != nil {
 			return nil, err
@@ -65,18 +66,19 @@ SELECT r.name, r.principal_id, r.is_fixed_role, p.name AS owner,
         JOIN   sys.database_principals m ON m.principal_id = rm.member_principal_id
         WHERE  rm.role_principal_id = r.principal_id`, "m.name") + ` AS members
 FROM   sys.database_principals r
-JOIN   sys.database_principals p ON p.principal_id = r.owning_principal_id
+LEFT JOIN sys.database_principals p ON p.principal_id = r.owning_principal_id
 WHERE  r.type = 'R' AND r.name = @p1`
 
 	r := &DatabaseRole{db: d}
-	var members sql.NullString
+	var owner, members sql.NullString
 	err := d.queryRow(ctx, func(row *sql.Row) error {
-		return row.Scan(&r.Name, &r.ID, &r.IsFixedRole, &r.Owner, &r.SID, &r.CreateDate, &r.ModifyDate, &members)
+		return row.Scan(&r.Name, &r.ID, &r.IsFixedRole, &owner, &r.SID, &r.CreateDate, &r.ModifyDate, &members)
 	}, q, name)
 	if err != nil {
 		return nil, rowErr(err, notFoundf("gosmo: database role %q not found in %q", name, d.Name),
 			fmt.Sprintf("find database role %q in %q", name, d.Name))
 	}
+	r.Owner = owner.String
 	if r.Members, err = decodeJSONList(members); err != nil {
 		return nil, err
 	}

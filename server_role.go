@@ -25,14 +25,16 @@ type ServerRole struct {
 // Server returns the server the role belongs to.
 func (r *ServerRole) Server() *Server { return r.server }
 
-// ServerRoles returns all fixed and user-defined server roles.
+// ServerRoles returns all fixed and user-defined server roles, including
+// their owners, visible direct members and create/modify dates.
 func (s *Server) ServerRoles(ctx context.Context) ([]*ServerRole, error) {
 	q := `
 	SELECT r.name, r.principal_id, r.is_fixed_role, ISNULL(p.name, ''),
 	       ` + jsonList("m.name", `
         FROM   sys.server_role_members rm
         JOIN   sys.server_principals m ON m.principal_id = rm.member_principal_id
-        WHERE  rm.role_principal_id = r.principal_id`, "m.name") + ` AS members
+        WHERE  rm.role_principal_id = r.principal_id`, "m.name") + ` AS members,
+	       r.create_date, r.modify_date
 	FROM sys.server_principals r
 	LEFT JOIN sys.server_principals p ON p.principal_id = r.owning_principal_id
 	WHERE r.type = 'R'
@@ -42,7 +44,7 @@ func (s *Server) ServerRoles(ctx context.Context) ([]*ServerRole, error) {
 	return scanRows(rows, err, "list server roles", func(scan func(...any) error) (*ServerRole, error) {
 		r := &ServerRole{server: s}
 		var members sql.NullString
-		if err := scan(&r.Name, &r.ID, &r.IsFixedRole, &r.Owner, &members); err != nil {
+		if err := scan(&r.Name, &r.ID, &r.IsFixedRole, &r.Owner, &members, &r.CreateDate, &r.ModifyDate); err != nil {
 			return nil, err
 		}
 		var err error
@@ -54,9 +56,7 @@ func (s *Server) ServerRoles(ctx context.Context) ([]*ServerRole, error) {
 }
 
 // ServerRoleByName returns a single server role by name, with its
-// principal detail (SID, create/modify dates) filled in —
-// ServerRoles leaves these out since Object Explorer's tree listing
-// never needs them.
+// SID filled in as well as the metadata ServerRoles returns.
 func (s *Server) ServerRoleByName(ctx context.Context, name string) (*ServerRole, error) {
 	q := `
 	SELECT r.name, r.principal_id, r.is_fixed_role, ISNULL(p.name, ''),
