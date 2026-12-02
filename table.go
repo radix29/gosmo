@@ -233,15 +233,27 @@ ORDER  BY fk.name`, t.ObjectID)
 // table does to that table's rows: anything but NO_ACTION changes them
 // (CASCADE, SET_NULL, SET_DEFAULT), and the server counts none of it in the
 // statement's rows affected. A disabled key (IsDisabled) does nothing.
-func (t *Table) ReferencingForeignKeys(ctx context.Context) ([]*ForeignKey, error) {
+//
+// The list holds only keys the login can see: sys.foreign_keys shows a key
+// only to a login with a permission on the key's own (referencing) table,
+// while a CASCADE runs without one. complete reports whether the list is
+// provably every key; when it is false, a key on a table the login cannot
+// see references t, or may. It is true when the table is referenced by no
+// key at all, for the database owner, and for a login holding VIEW
+// DEFINITION, SELECT, INSERT, UPDATE, DELETE, REFERENCES, ALTER or CONTROL
+// on the database with none of those denied to it or its roles on an
+// object, a schema or the database: such a DENY can hide a table, and which
+// one is not knowable from here. A
+// referenced table with no visible key is always incomplete.
+func (t *Table) ReferencingForeignKeys(ctx context.Context) (keys []*ForeignKey, complete bool, err error) {
 	if err := t.requireLoaded("list foreign keys referencing"); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	// A key's schema is its table's.
 	rows, err := t.db.query(ctx, foreignKeySelectWhere(", SCHEMA_NAME(fk.schema_id), OBJECT_NAME(fk.parent_object_id)",
 		"fk.referenced_object_id = @p1")+`
 ORDER  BY SCHEMA_NAME(fk.schema_id), OBJECT_NAME(fk.parent_object_id), fk.name`, t.ObjectID)
-	return scanRows(rows, err, fmt.Sprintf("list foreign keys referencing %s", t.FullName()), func(scan func(...any) error) (*ForeignKey, error) {
+	keys, err = scanRows(rows, err, fmt.Sprintf("list foreign keys referencing %s", t.FullName()), func(scan func(...any) error) (*ForeignKey, error) {
 		var schema, table string
 		fk, err := scanForeignKey(scan, &schema, &table)
 		if err != nil {
@@ -250,7 +262,46 @@ ORDER  BY SCHEMA_NAME(fk.schema_id), OBJECT_NAME(fk.parent_object_id), fk.name`,
 		fk.Schema, fk.TableName = schema, table
 		return fk, nil
 	})
+	if err != nil {
+		return nil, false, err
+	}
+	var referenced, seesAll bool
+	if err := t.db.queryRow(ctx, func(row *sql.Row) error { return row.Scan(&referenced, &seesAll) },
+		referencingKeysVisibleProbe, t.ObjectID); err != nil {
+		return nil, false, fmt.Errorf("gosmo: probe foreign-key visibility for %s: %w", t.FullName(), err)
+	}
+	return keys, !referenced || (len(keys) > 0 && seesAll), nil
 }
+
+// referencingKeysVisibleProbe answers, for table @p1, whether any foreign key
+// references it (TableHasForeignRef, which counts keys the login cannot see;
+// NULL reads as referenced) and whether the login sees every table in the
+// database. The database owner is exempt from DENY. Otherwise one of the
+// database-scope permissions below makes every table visible (each verified
+// live; VIEW DATABASE STATE and EXECUTE do not), unless a DENY of one of them
+// on an object, a schema or the database reaches the user's token — a DENY
+// of VIEW DEFINITION on a table hides it even from a holder of SELECT on the
+// database. A DENY on @p1 itself hides nothing else. A server-level DENY VIEW
+// ANY DEFINITION, which the login cannot see, hides @p1 too, so its caller
+// never got this far.
+const referencingKeysVisibleProbe = `
+SELECT CAST(ISNULL(OBJECTPROPERTY(@p1, 'TableHasForeignRef'), 1) AS bit),
+       CAST(CASE
+         WHEN USER_NAME() = N'dbo' THEN 1
+         WHEN EXISTS (SELECT 1 FROM sys.database_permissions p
+                      WHERE  p.state = 'D'
+                        AND  p.grantee_principal_id IN (SELECT principal_id FROM sys.user_token)
+                        AND  p.permission_name IN (N'CONTROL', N'ALTER', N'VIEW DEFINITION', N'SELECT',
+                                                   N'INSERT', N'UPDATE', N'DELETE', N'REFERENCES')
+                        AND  (p.class IN (0, 3) OR (p.class = 1 AND p.minor_id = 0 AND p.major_id <> @p1))) THEN 0
+         WHEN 1 IN (HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'VIEW DEFINITION'),
+                    HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'SELECT'),
+                    HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'INSERT'),
+                    HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'UPDATE'),
+                    HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'DELETE'),
+                    HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'REFERENCES'),
+                    HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'ALTER')) THEN 1
+         ELSE 0 END AS bit)`
 
 // scanOwnForeignKey is scanForeignKey for a key on t itself.
 func (t *Table) scanOwnForeignKey(scan func(...any) error) (*ForeignKey, error) {

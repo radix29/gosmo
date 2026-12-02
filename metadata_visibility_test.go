@@ -250,3 +250,52 @@ func TestPrefetchedTableScriptsRefuseIncompleteForeignKeys(t *testing.T) {
 		}
 	}
 }
+
+// TestReferencingForeignKeysCompleteness: sys.foreign_keys hides a key on a
+// table the login cannot see, yet its CASCADE still runs, so the list is
+// complete only when the probe proves nothing is hidden.
+func TestReferencingForeignKeysCompleteness(t *testing.T) {
+	key := []driver.Value{"FK_child", false, false, false, "NO_ACTION", "NO_ACTION",
+		"my.schema", "Sales.Archive", `[{"v":"pid"}]`, `[{"v":"id"}]`, "dbo", "child"}
+	for _, tc := range []struct {
+		name                string
+		keys                bool
+		referenced, seesAll bool
+		want                bool
+	}{
+		{"unreferenced, sees nothing", false, false, false, true},
+		{"referenced, no key visible", false, true, true, false},
+		{"referenced, sees every table", true, true, true, true},
+		{"referenced, some tables hidden", true, true, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tbl := captureTable(t)
+			rows := [][]driver.Value{}
+			if tc.keys {
+				rows = append(rows, key)
+			}
+			captured.reset(
+				cannedRow{match: "FROM   sys.foreign_keys fk",
+					cols: []string{"name", "is_disabled", "is_not_trusted", "is_not_for_replication",
+						"delete_action", "update_action", "rschema", "rtable", "columns", "referenced_columns",
+						"schema", "table"},
+					rows: rows},
+				cannedRow{match: "TableHasForeignRef", cols: []string{"referenced", "sees_all"},
+					row: []driver.Value{tc.referenced, tc.seesAll}},
+			)
+			keys, complete, err := tbl.ReferencingForeignKeys(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if complete != tc.want || len(keys) != len(rows) {
+				t.Errorf("complete = %v with %d keys, want %v with %d", complete, len(keys), tc.want, len(rows))
+			}
+			q := captured.find("TableHasForeignRef")
+			for _, want := range []string{"sys.user_token", "p.state = 'D'", "p.major_id <> @p1", "USER_NAME() = N'dbo'"} {
+				if !strings.Contains(q, want) {
+					t.Errorf("probe lacks %q: %s", want, q)
+				}
+			}
+		})
+	}
+}

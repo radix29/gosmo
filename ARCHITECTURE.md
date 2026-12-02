@@ -482,7 +482,7 @@ The instance and database halves pair up: `ServerResourceStat` and
 | `Table.Columns`       | `t.Columns(ctx)`                      |
 | `Table.Indexes`       | `t.Indexes(ctx)` / `t.IndexByName(ctx, name)` |
 | XML indexes           | `t.XMLIndexes(ctx)` → `[]*XMLIndex` (primary/secondary/selective, and which primary) |
-| `Table.ForeignKeys`   | `t.ForeignKeys(ctx)` / `t.ForeignKeyByName(ctx, name)`; `t.ReferencingForeignKeys(ctx)` — the keys that reference the table, with their `DeleteAction`/`UpdateAction` (`ForeignKey.Schema`/`TableName` name the table a key is on) |
+| `Table.ForeignKeys`   | `t.ForeignKeys(ctx)` / `t.ForeignKeyByName(ctx, name)`; `t.ReferencingForeignKeys(ctx)` — the keys that reference the table, with their `DeleteAction`/`UpdateAction` (`ForeignKey.Schema`/`TableName` name the table a key is on), and `complete`: false when a key on a table the login cannot see does or may reference it |
 | `Table.Checks`        | `t.CheckConstraints(ctx)`             |
 | Graph edge constraints | `t.EdgeConstraints(ctx)` → `[]*EdgeConstraint` (2019+; empty below) |
 | `Table.Statistics`    | `t.Statistics(ctx)` / `t.StatisticByName(ctx, name)` / `t.StatisticRef(name)` (no-I/O handle) |
@@ -2774,8 +2774,18 @@ instead use a lazily opened pool logging directly into their target database
 including the shared Entra cache, and keep the original Server's identity and
 lifetime. Concurrent callers reuse a pool per database; Close cancels its work
 and closes every pool, and ReleaseIdleConnections includes their idle sessions.
+The connection limits are per pool, so a secondary pool keeps at most 2 idle
+sessions for at most a minute (the caller's `MaxIdleConns`/`ConnMaxIdleTime`
+when tighter) and at most 8 are cached: past that the least recently used is
+retired. A retired pool closes when its last lease ends (`databasePool`
+returns a release func, which a read's rows hold until they close), so nothing
+acquiring from it finds it closed. `leftLoginDatabase` — every drop, rename,
+detach and other write that leaves a name unopenable — retires that name's
+pool too, so the next use logs in afresh or reports the database gone.
 Transactions stay on their original session rather than escaping to a target
-pool. NewServer cannot clone an externally supplied pool, so it must already
+pool: a database-scoped call on another database inside `InTransaction`
+refuses up front with `ErrUnsupported` (`Database.reachableIn`), rather than
+failing Msg 40508 on the session and losing the transaction. NewServer cannot clone an externally supplied pool, so it must already
 connect to the database being used. Capabilities on database-scoped engines
 proves accessibility through the target query, not HAS_DBACCESS in master;
 a target login failure remains an error rather than a cached false denial.

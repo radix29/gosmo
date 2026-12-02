@@ -415,13 +415,9 @@ func (s *Server) ReleaseIdleConnections(ctx context.Context) error {
 	if Scripting(ctx) {
 		return nil
 	}
-	s.databases.mu.Lock()
-	pools := []*sql.DB{s.db}
-	for _, pool := range s.databases.pools {
-		pools = append(pools, pool)
-	}
-	s.databases.mu.Unlock()
-	for _, pool := range pools {
+	secondary, release := s.leaseCachedDatabasePools()
+	defer release()
+	for _, pool := range append([]*sql.DB{s.db}, secondary...) {
 		for range pool.Stats().Idle {
 			if pool.Stats().Idle == 0 {
 				break

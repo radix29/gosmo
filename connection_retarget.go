@@ -210,9 +210,15 @@ func (s *Server) InitialDatabase() string {
 // written), for a NewServer pool, or when from is not the pool's database.
 //
 // Idle connections are released too: a session left in a renamed or dropped
-// database would answer its next statement from there, or not at all.
+// database would answer its next statement from there, or not at all. On a
+// database-scoped engine, the pool cached for from is retired whatever the
+// login database (see forgetDatabasePool).
 func (s *Server) leftLoginDatabase(ctx context.Context, from, database string) {
-	if Scripting(ctx) || s.login == nil || !s.login.retarget(from, database) {
+	if Scripting(ctx) {
+		return
+	}
+	s.forgetDatabasePool(from)
+	if s.login == nil || !s.login.retarget(from, database) {
 		return
 	}
 	s.releaseIdle(ctx)

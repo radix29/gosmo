@@ -5,11 +5,13 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
+	"time"
 )
 
 type databasePoolScript struct {
@@ -199,10 +201,11 @@ func TestDatabaseScopedPoolsShareConcurrentLoadsButIsolateDatabases(t *testing.T
 		t.Fatalf("built %d connectors, want root and two target pools", len(script.built))
 	}
 	for _, name := range []string{"master", "one", "two"} {
-		pool, err := s.databasePool(name)
+		pool, release, err := s.databasePool(name)
 		if err != nil {
 			t.Fatal(err)
 		}
+		defer release()
 		conn, err := pool.Conn(t.Context())
 		if err != nil {
 			t.Fatal(err)
@@ -216,8 +219,12 @@ func TestDatabaseScopedPoolsShareConcurrentLoadsButIsolateDatabases(t *testing.T
 		t.Fatal(err)
 	}
 	for _, name := range []string{"master", "one", "two"} {
-		pool, err := s.databasePool(name)
-		if err != nil || pool.Stats().OpenConnections != 0 {
+		pool, release, err := s.databasePool(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		release()
+		if pool.Stats().OpenConnections != 0 {
 			t.Errorf("database %q retained sessions after release: %v", name, err)
 		}
 	}
@@ -236,10 +243,11 @@ func TestDatabaseScopedPoolCloseCancelsTargetWork(t *testing.T) {
 			done <- err
 		}()
 		<-script.started
-		pool, err := s.databasePool("target")
+		pool, release, err := s.databasePool("target")
 		if err != nil {
 			t.Fatal(err)
 		}
+		release()
 		if err := s.Close(); err != nil {
 			t.Fatal(err)
 		}
@@ -249,7 +257,7 @@ func TestDatabaseScopedPoolCloseCancelsTargetWork(t *testing.T) {
 		if pool.Stats().OpenConnections != 0 {
 			t.Fatal("Close left a target connection open")
 		}
-		if _, err := s.databasePool("another"); !errors.Is(err, context.Canceled) {
+		if _, _, err := s.databasePool("another"); !errors.Is(err, context.Canceled) {
 			t.Fatalf("new database pool after Close = %v", err)
 		}
 	})
@@ -258,14 +266,33 @@ func TestDatabaseScopedPoolCloseCancelsTargetWork(t *testing.T) {
 func TestDatabaseScopedRoutingDoesNotEscapeTransactionOrScript(t *testing.T) {
 	script := &databasePoolScript{}
 	s := databasePoolServer(t, EngineAzureSQLDatabase, script)
+	target := s.DatabaseRef("target")
+	var got string
+	scan := func(row *sql.Row) error { return row.Scan(&got) }
 	err := s.InTransaction(t.Context(), func(ctx context.Context) error {
-		var got string
-		return s.DatabaseRef("target").queryRow(ctx, func(row *sql.Row) error {
-			return row.Scan(&got)
-		}, "SELECT DB_NAME()")
+		// Every database-scoped path refuses before sending anything, and
+		// leaves the transaction usable in its own database.
+		if err := target.queryRow(ctx, scan, "SELECT DB_NAME()"); !errors.Is(err, ErrUnsupported) {
+			t.Errorf("queryRow on another database = %v, want ErrUnsupported", err)
+		}
+		if rows, err := target.query(ctx, "SELECT DB_NAME()"); !errors.Is(err, ErrUnsupported) {
+			if rows != nil {
+				rows.Close()
+			}
+			t.Errorf("query on another database = %v, want ErrUnsupported", err)
+		}
+		if _, err := target.exec(ctx, "PRINT N'target'"); !errors.Is(err, ErrUnsupported) {
+			t.Errorf("exec on another database = %v, want ErrUnsupported", err)
+		}
+		return s.DatabaseRef("MASTER").queryRow(ctx, scan, "SELECT DB_NAME()")
 	})
-	if err == nil || !strings.Contains(err.Error(), "cross-database USE is unavailable") {
-		t.Fatalf("cross-database transaction = %v, want the original session's refusal", err)
+	if err != nil || got != "master" {
+		t.Fatalf("transaction in its own database = %q, %v", got, err)
+	}
+	for _, q := range script.queries {
+		if strings.Contains(q, "[target]") {
+			t.Errorf("refused call reached the server: %s", q)
+		}
 	}
 	ctx, _ := WithScript(t.Context())
 	if _, err := s.DatabaseRef("target").exec(ctx, "PRINT N'test'"); err != nil {
@@ -281,22 +308,149 @@ func TestDatabaseScopedPoolKeysFollowServerCollation(t *testing.T) {
 		t.Run(collation, func(t *testing.T) {
 			s := databasePoolServer(t, EngineAzureSQLDatabase, &databasePoolScript{})
 			s.info.Collation = collation
-			home, err := s.databasePool("master")
+			home, release, err := s.databasePool("master")
 			if err != nil || home != s.db {
 				t.Fatalf("home pool was replaced: %v", err)
 			}
-			upper, err := s.databasePool("Sales")
+			release()
+			upper, release, err := s.databasePool("Sales")
 			if err != nil {
 				t.Fatal(err)
 			}
-			lower, err := s.databasePool("sales")
+			release()
+			lower, release, err := s.databasePool("sales")
 			if err != nil {
 				t.Fatal(err)
 			}
+			release()
 			wantSame := collation == "SQL_Latin1_General_CP1_CI_AS"
 			if (upper == lower) != wantSame {
 				t.Fatalf("case-variant names share pool = %v, want %v", upper == lower, wantSame)
 			}
 		})
+	}
+}
+
+func TestSecondaryPoolOptionsCapIdleOnly(t *testing.T) {
+	got := secondaryPoolOptions(ConnectionOptions{MaxOpenConns: 20, MaxIdleConns: 10,
+		ConnMaxIdleTime: 5 * time.Minute, ConnMaxLifetime: time.Hour})
+	want := ConnectionOptions{MaxOpenConns: 20, MaxIdleConns: databasePoolMaxIdle,
+		ConnMaxIdleTime: databasePoolIdleTime, ConnMaxLifetime: time.Hour}
+	if got.MaxOpenConns != want.MaxOpenConns || got.MaxIdleConns != want.MaxIdleConns ||
+		got.ConnMaxIdleTime != want.ConnMaxIdleTime || got.ConnMaxLifetime != want.ConnMaxLifetime {
+		t.Fatalf("secondary options = %+v, want %+v", got, want)
+	}
+	// Tighter caller settings stay; a non-positive idle time (no limit)
+	// gets the cap.
+	got = secondaryPoolOptions(ConnectionOptions{MaxIdleConns: 1, ConnMaxIdleTime: 10 * time.Second})
+	if got.MaxIdleConns != 1 || got.ConnMaxIdleTime != 10*time.Second {
+		t.Fatalf("tighter settings = %+v", got)
+	}
+	if got = secondaryPoolOptions(ConnectionOptions{ConnMaxIdleTime: -1}); got.ConnMaxIdleTime != databasePoolIdleTime {
+		t.Fatalf("unlimited idle time = %v", got.ConnMaxIdleTime)
+	}
+}
+
+// poolClosed reports whether pool refuses new work because it was closed.
+func poolClosed(t *testing.T, pool *sql.DB) bool {
+	t.Helper()
+	conn, err := pool.Conn(t.Context())
+	if err != nil {
+		return strings.Contains(err.Error(), "database is closed")
+	}
+	conn.Close()
+	return false
+}
+
+func TestDatabaseScopedPoolsRetireLeastRecentlyUsed(t *testing.T) {
+	script := &databasePoolScript{}
+	s := databasePoolServer(t, EngineAzureSQLDatabase, script)
+	lease := func(name string) (*sql.DB, func()) {
+		t.Helper()
+		pool, release, err := s.databasePool(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return pool, release
+	}
+	// db0 stays leased across its retirement; db1 is the next least
+	// recently used once db0 is touched again.
+	first, releaseFirst := lease("db0")
+	pools := map[string]*sql.DB{}
+	for i := 1; i < maxDatabasePools; i++ {
+		name := fmt.Sprintf("db%d", i)
+		pool, release := lease(name)
+		release()
+		pools[name] = pool
+	}
+	if again, release := lease("db0"); again != first {
+		t.Fatal("a cached pool was not reused")
+	} else {
+		release()
+	}
+	_, release := lease("extra")
+	release()
+	if !poolClosed(t, pools["db1"]) {
+		t.Fatal("least recently used pool db1 was not closed")
+	}
+	if poolClosed(t, first) || poolClosed(t, pools["db2"]) {
+		t.Fatal("a more recently used pool was closed")
+	}
+	if n := len(s.databases.pools); n != maxDatabasePools {
+		t.Fatalf("cached %d pools, want %d", n, maxDatabasePools)
+	}
+
+	// Retire db0 while leased: usable until its lease ends.
+	for i := range maxDatabasePools {
+		_, release := lease(fmt.Sprintf("new%d", i))
+		release()
+	}
+	if poolClosed(t, first) {
+		t.Fatal("a leased pool was closed under its lease")
+	}
+	releaseFirst()
+	releaseFirst() // idempotent
+	if !poolClosed(t, first) {
+		t.Fatal("a retired pool stayed open after its last lease")
+	}
+	if again, release := lease("db0"); again == first {
+		t.Fatal("a retired pool was handed out again")
+	} else {
+		release()
+	}
+}
+
+func TestDatabaseScopedPoolForgottenWhenDatabaseLeft(t *testing.T) {
+	script := &databasePoolScript{}
+	s := databasePoolServer(t, EngineAzureSQLDatabase, script)
+	before, release, err := s.databasePool("Target")
+	if err != nil {
+		t.Fatal(err)
+	}
+	release()
+	if err := s.DatabaseRef("target").Drop(t.Context(), TerminationNone); err != nil {
+		t.Fatal(err)
+	}
+	if !poolClosed(t, before) {
+		t.Fatal("the dropped database's pool is still open")
+	}
+	after, release, err := s.databasePool("target")
+	if err != nil {
+		t.Fatal(err)
+	}
+	release()
+	if after == before {
+		t.Fatal("the dropped database's pool was reused")
+	}
+	if len(script.built) != 3 {
+		t.Fatalf("built %d connectors, want root and two target pools", len(script.built))
+	}
+	// Scripted, nothing is written and the pool stays.
+	ctx, _ := WithScript(t.Context())
+	if err := s.DatabaseRef("target").Drop(ctx, TerminationNone); err != nil {
+		t.Fatal(err)
+	}
+	if poolClosed(t, after) {
+		t.Fatal("a scripted drop retired the pool")
 	}
 }

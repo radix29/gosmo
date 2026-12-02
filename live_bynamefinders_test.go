@@ -391,9 +391,12 @@ func TestLiveSchemaAndTableChildFindersMatchTheirListings(t *testing.T) {
 		if err != nil {
 			t.Fatalf("parent: %v", err)
 		}
-		list, err := parent.ReferencingForeignKeys(ctx)
+		list, complete, err := parent.ReferencingForeignKeys(ctx)
 		if err != nil {
 			t.Fatalf("list: %v", err)
+		}
+		if !complete {
+			t.Error("a login that owns the database got an incomplete list")
 		}
 		if len(list) != 1 {
 			t.Fatalf("listing returned %d foreign keys, want 1", len(list))
@@ -412,8 +415,8 @@ func TestLiveSchemaAndTableChildFindersMatchTheirListings(t *testing.T) {
 		if own.Schema != "app" || own.TableName != "child" {
 			t.Errorf("own key's table = %s.%s, want app.child", own.Schema, own.TableName)
 		}
-		if refs, err := child.ReferencingForeignKeys(ctx); err != nil || len(refs) != 0 {
-			t.Errorf("child's referencing keys = %v, %v; want none", refs, err)
+		if refs, complete, err := child.ReferencingForeignKeys(ctx); err != nil || len(refs) != 0 || !complete {
+			t.Errorf("child's referencing keys = %v, complete %v, %v; want none, complete", refs, complete, err)
 		}
 	})
 
