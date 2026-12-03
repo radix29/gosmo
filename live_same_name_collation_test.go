@@ -1,7 +1,7 @@
 //go:build livedb
 
 // Live parity of SameName/NameKey with the server's own `=` under a
-// collation, for the Turkish dotted/dotless I above all. Read-only: plain
+// collation, for the Turkish dotted/dotless I and trailing spaces above all. Read-only: plain
 // SELECTs with COLLATE clauses, no object is created.
 //
 //	go test -tags livedb . -run TestLiveSameNameMatchesServerCollation -v \
@@ -37,6 +37,23 @@ func TestLiveSameNameMatchesServerCollation(t *testing.T) {
 			}
 			if c.same[i] != (same == 1) {
 				t.Errorf("turkicNameCases[%q] for %q/%q = %v, server says %v", c.collation, p.a, p.b, c.same[i], same == 1)
+			}
+		}
+	}
+
+	// Trailing spaces pad under every collation, binary ones included.
+	for _, c := range trailingSpaceCollations {
+		if c == "" {
+			continue
+		}
+		for _, p := range trailingSpacePairs {
+			var same int
+			q := "SELECT CASE WHEN @p1 = @p2 COLLATE " + c + " THEN 1 ELSE 0 END"
+			if err := db.QueryRowContext(ctx, q, p.a, p.b).Scan(&same); err != nil {
+				t.Fatalf("%s: %v", c, err)
+			}
+			if got := SameName(c, p.a, p.b); got != (same == 1) {
+				t.Errorf("SameName(%q, %q, %q) = %v, server says %v", c, p.a, p.b, got, same == 1)
 			}
 		}
 	}

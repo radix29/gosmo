@@ -4,6 +4,12 @@ All notable changes to gosmo are documented here, newest first, from
 `v0.0.4` onward — this is the history. `RELEASE.md` carries the current
 release only, as a short summary of the entry below it.
 
+## Unreleased
+
+### Changed
+
+- **`NameKey` and `SameName` ignore trailing spaces, under every collation.** SQL Server compares identifiers as padded `sysname`, so `FG1` and `FG1 ` are one name under every collation, `_BIN2` included (`CREATE TABLE [t]` fails beside `[t ]`). Both used to call them different, so a duplicate check let `FG1 ` through and the CREATE failed at the server. Only trailing U+0020 is dropped; a leading space, a trailing tab or no-break space still count. **Breaking:** the key of a name with trailing spaces changes, and on a case-sensitive collation the key is no longer the name itself but the name less its trailing spaces; a caller that showed a `NameKey` as a name (it is not a display form) loses the spaces.
+
 ## v0.5.0
 
 A catalog-detail and Azure release for gossms. gosmo now connects straight to

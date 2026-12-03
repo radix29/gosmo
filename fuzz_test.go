@@ -41,20 +41,22 @@ func FuzzNames(f *testing.F) {
 		}
 		SplitName(s)
 
+		// The key drops trailing spaces (sysname padding), then folds case.
+		padded := func(s string) string { return strings.TrimRight(s, " ") }
 		key := NameKey("", s)
 		if NameKey("", key) != key {
 			t.Fatalf("NameKey(%q) = %q is not idempotent", s, key)
 		}
-		if !strings.EqualFold(s, key) {
-			t.Fatalf("NameKey(%q) = %q: not EqualFold to its name", s, key)
+		if !strings.EqualFold(padded(s), key) {
+			t.Fatalf("NameKey(%q) = %q: not EqualFold to its name less trailing spaces", s, key)
 		}
-		for _, other := range []string{strings.ToUpper(s), strings.ToLower(s), "x" + s} {
-			if (NameKey("", other) == key) != strings.EqualFold(other, s) {
+		for _, other := range []string{strings.ToUpper(s), strings.ToLower(s), "x" + s, s + " ", " " + s} {
+			if (NameKey("", other) == key) != strings.EqualFold(padded(other), padded(s)) {
 				t.Fatalf("NameKey and EqualFold disagree on %q and %q", s, other)
 			}
 		}
-		if NameKey("Latin1_General_CS_AS", s) != s {
-			t.Fatalf("NameKey on a case-sensitive collation changed %q", s)
+		if NameKey("Latin1_General_CS_AS", s) != padded(s) {
+			t.Fatalf("NameKey on a case-sensitive collation changed %q beyond its trailing spaces", s)
 		}
 
 		if got, err := bindScriptArgs(s, nil); err != nil || got != s {

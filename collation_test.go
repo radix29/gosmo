@@ -45,8 +45,8 @@ func TestNameKeyMatchesEqualFoldOverEveryRune(t *testing.T) {
 			t.Fatalf("%q is in the case tables", ci)
 		}
 		for r := rune(0); r <= unicode.MaxRune; r++ {
-			if !utf8.ValidRune(r) {
-				continue
+			if !utf8.ValidRune(r) || r == ' ' {
+				continue // a lone space pads to "": TestSameNameIgnoresTrailingSpaces
 			}
 			key := NameKey(ci, string(r))
 			if !strings.EqualFold(key, string(r)) {
@@ -100,6 +100,40 @@ func TestSameNameFoldsBeyondASCII(t *testing.T) {
 	}
 	if NameKey("Latin1_General_BIN2", "Sales") != "Sales" {
 		t.Error("NameKey under a binary collation changed the name")
+	}
+}
+
+// trailingSpacePairs are the server's padding rule for sysname, the same
+// under every collation, binary ones included: only trailing U+0020 is
+// ignored. TestLiveSameNameMatchesServerCollation checks them against `=`.
+var trailingSpacePairs = []struct {
+	a, b string
+	same bool
+}{
+	{"a", "a ", true},
+	{"a  ", "a ", true},
+	{"FG1", "FG1   ", true},
+	{"a", " a", false},
+	{"a", "a\t", false},
+	{"a", "a\u00a0", false},
+	{"a b", "ab", false},
+}
+
+var trailingSpaceCollations = []string{"", "Latin1_General_CI_AS", "Latin1_General_100_CS_AS", "Latin1_General_BIN", "Latin1_General_BIN2", "Turkish_100_CI_AS"}
+
+func TestSameNameIgnoresTrailingSpaces(t *testing.T) {
+	for _, c := range trailingSpaceCollations {
+		for _, p := range trailingSpacePairs {
+			if got := SameName(c, p.a, p.b); got != p.same {
+				t.Errorf("SameName(%q, %q, %q) = %v, want %v", c, p.a, p.b, got, p.same)
+			}
+			if got := NameKey(c, p.a) == NameKey(c, p.b); got != p.same {
+				t.Errorf("NameKey(%q) of %q and %q equal = %v, want %v", c, p.a, p.b, got, p.same)
+			}
+		}
+	}
+	if got := NameKey("Latin1_General_BIN2", "Sales  "); got != "Sales" {
+		t.Errorf("NameKey(BIN2, %q) = %q, want %q", "Sales  ", got, "Sales")
 	}
 }
 
