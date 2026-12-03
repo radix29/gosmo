@@ -790,6 +790,12 @@ and would drop rows on a case-sensitive instance. The pattern is escaped with
 an `ESCAPE` clause, because `%`, `_` and `[` are legal in an identifier and
 an unescaped filter for `pct_1` also matches `pct1100`.
 
+`TextEquals` and `TextNotEquals` are SQL's `=` and `<>`, which pad: `Orders `
+equals `Orders`. The `LIKE` ops keep trailing spaces. A caller that also
+filters in Go (a listing read before the filter was set, or criteria it cannot
+push down) uses `gosmo.MatchText(op, got, want)`, the same comparison, so the
+two halves cannot disagree on a name.
+
 ### Dependencies, search, permissions, and execution plans
 
 | SMO / SSMS equivalent      | gosmo                                                     |

@@ -25,7 +25,7 @@ import (
 
 // liveFilterFixture builds a database whose object names exercise the parts of
 // the clause that are easy to get wrong: mixed case, an underscore, a percent
-// sign, a bracket, and two schemas.
+// sign, a bracket, a trailing space, and two schemas.
 func liveFilterFixture(t *testing.T, d *Database, ctx context.Context) {
 	t.Helper()
 	for _, stmt := range []string{
@@ -35,6 +35,8 @@ func liveFilterFixture(t *testing.T, d *Database, ctx context.Context) {
 		"CREATE TABLE [dbo].[pct_100] (id INT NOT NULL)",
 		"CREATE TABLE [dbo].[100%done] (id INT NOT NULL)",
 		"CREATE TABLE [dbo].[br[ackets] (id INT NOT NULL)",
+		"CREATE TABLE [dbo].[Orders ] (id INT NOT NULL)",
+		"CREATE TABLE [dbo].[Orders2] (id INT NOT NULL)",
 		"CREATE TABLE [sales].[CustLedger] (id INT NOT NULL)",
 		"CREATE VIEW [sales].[vCust] AS SELECT id FROM [sales].[CustLedger]",
 		"CREATE VIEW [dbo].[vOther] AS SELECT id FROM [dbo].[CustOrders]",
@@ -65,22 +67,6 @@ func tableNames(ts []*Table) []string {
 	return named(ts, func(t *Table) (string, string) { return t.Schema, t.Name })
 }
 
-// matchesLocally is the caller-side answer the push-down has to reproduce: the
-// same case-insensitive comparison, over the unfiltered listing.
-func matchesLocally(name string, c TextCriterion) bool {
-	got, want := strings.ToLower(name), strings.ToLower(c.Value)
-	switch c.Op {
-	case TextNotContains:
-		return !strings.Contains(got, want)
-	case TextEquals:
-		return got == want
-	case TextNotEquals:
-		return got != want
-	default:
-		return strings.Contains(got, want)
-	}
-}
-
 func TestLiveObjectFilterMatchesTheCallerSideAnswer(t *testing.T) {
 	db, ctx, done := liveDB(t)
 	defer done()
@@ -109,11 +95,16 @@ func TestLiveObjectFilterMatchesTheCallerSideAnswer(t *testing.T) {
 		{"underscore is literal", TextCriterion{Op: TextContains, Value: "pct_1"}},
 		{"percent is literal", TextCriterion{Op: TextContains, Value: "100%"}},
 		{"bracket is literal", TextCriterion{Op: TextContains, Value: "br[ack"}},
+		// [Orders ]: `=` and `<>` pad, so it equals Orders and is not
+		// unequal to it; LIKE keeps the space, so "s " finds it alone.
+		{"equals ignores trailing spaces", TextCriterion{Op: TextEquals, Value: "orders"}},
+		{"does not equal ignores trailing spaces", TextCriterion{Op: TextNotEquals, Value: "Orders"}},
+		{"contains keeps trailing spaces", TextCriterion{Op: TextContains, Value: "s "}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			want := make([]*Table, 0, len(all))
 			for _, tb := range all {
-				if matchesLocally(tb.Name, c.crit) {
+				if MatchText(c.crit.Op, tb.Name, c.crit.Value) {
 					want = append(want, tb)
 				}
 			}
@@ -311,7 +302,7 @@ func TestLiveObjectFilterAcrossEveryFamily(t *testing.T) {
 			want := make([]string, 0, len(all))
 			for _, qualified := range all {
 				name := qualified[strings.LastIndex(qualified, ".")+1:]
-				if matchesLocally(name, crit) {
+				if MatchText(crit.Op, name, crit.Value) {
 					want = append(want, qualified)
 				}
 			}

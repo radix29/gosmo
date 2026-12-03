@@ -6,6 +6,10 @@ release only, as a short summary of the entry below it.
 
 ## Unreleased
 
+### Added
+
+- **`MatchText(op, got, want)`**, `ObjectFilter`'s comparison in Go, for a caller that filters a listing itself and must agree with the pushed-down clause. `TextEquals`/`TextNotEquals` ignore trailing spaces, as SQL's `=`/`<>` pad (`[Orders ]` equals `Orders`); `TextContains`/`TextNotContains` keep them, as `LIKE` does. A caller comparing bytes hid `[Orders ]` from both "equals Orders" and "does not equal Orders" once one half ran on the server. `TextOp`'s doc now states the padding rule.
+
 ### Changed
 
 - **`NameKey` and `SameName` ignore trailing spaces, under every collation.** SQL Server compares identifiers as padded `sysname`, so `FG1` and `FG1 ` are one name under every collation, `_BIN2` included (`CREATE TABLE [t]` fails beside `[t ]`). Both used to call them different, so a duplicate check let `FG1 ` through and the CREATE failed at the server. Only trailing U+0020 is dropped; a leading space, a trailing tab or no-break space still count. **Breaking:** the key of a name with trailing spaces changes, and on a case-sensitive collation the key is no longer the name itself but the name less its trailing spaces; a caller that showed a `NameKey` as a name (it is not a display form) loses the spaces.

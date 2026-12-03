@@ -193,3 +193,45 @@ func TestObjectFilterEmpty(t *testing.T) {
 		}
 	}
 }
+
+// MatchText is the caller-side twin of clause, so each case states what the
+// server answers for the same comparison. The trailing-space rows are the
+// ones the twin exists for: `=`/`<>` pad, LIKE does not, and a caller that
+// compared bytes hid [Orders ] from both "equals Orders" and "does not equal
+// Orders".
+func TestMatchText(t *testing.T) {
+	for _, c := range []struct {
+		op        TextOp
+		got, want string
+		match     bool
+	}{
+		{TextEquals, "CustOrders", "custorders", true},
+		{TextEquals, "CustOrders", "Cust", false},
+		{TextNotEquals, "CustOrders", "CUSTORDERS", false},
+		{TextNotEquals, "CustOrders", "Cust", true},
+		{TextContains, "CustOrders", "TORD", true},
+		{TextContains, "CustOrders", "x", false},
+		{TextNotContains, "CustOrders", "tord", false},
+		{TextNotContains, "CustOrders", "x", true},
+
+		// Padding: U+0020 only, either side, Equals and Not Equals only.
+		{TextEquals, "Orders ", "Orders", true},
+		{TextEquals, "Orders", "orders  ", true},
+		{TextNotEquals, "Orders ", "Orders", false},
+		{TextNotEquals, "Orders2", "Orders", true},
+		{TextEquals, "Orders\t", "Orders", false},
+		{TextEquals, "Orders ", "Orders", false},
+		{TextEquals, " Orders", "Orders", false},
+		{TextContains, "Orders ", "s ", true},
+		{TextContains, "Orders", "s ", false},
+		{TextNotContains, "Orders ", "s ", false},
+
+		// An empty value is a dropped criterion in clause: it matches all.
+		{TextEquals, "x", "", true},
+		{TextNotContains, "x", "", true},
+	} {
+		if got := MatchText(c.op, c.got, c.want); got != c.match {
+			t.Errorf("MatchText(%d, %q, %q) = %v, want %v", c.op, c.got, c.want, got, c.match)
+		}
+	}
+}
