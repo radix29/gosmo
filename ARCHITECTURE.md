@@ -392,7 +392,7 @@ The instance and database halves pair up: `ServerResourceStat` and
 | SMO equivalent                  | gosmo                                       |
 | ------------------------------- | ------------------------------------------- |
 | Catalog row fields               | `db.Name` / `db.ID` / `db.State` / `db.RecoveryModel` / `db.CompatibilityLevel` / `db.Collation` / `db.IsReadOnly` / `db.CreateDate` / `db.SourceDatabaseID` — exported fields, like every other type's; a `DatabaseRef` handle carries only `Name` |
-| Do two names match?              | `gosmo.SameName(collation, a, b)` / `gosmo.CollationIgnoresCase(collation)`; map key: `gosmo.NameKey(collation, name)` — by the scope's collation token (`CS`, `BIN`, `BIN2` compare exactly); which letters pair is the server's, per collation, from the generated `collation_case_tables.go`; no query |
+| Do two names match?              | `gosmo.SameName(collation, a, b)` / `gosmo.CollationIgnoresCase(collation)`; map key: `gosmo.NameKey(collation, name)` — by the scope's collation token (`CS`, `BIN`, `BIN2` compare exactly), trailing spaces ignored under every collation as the server pads sysname; which letters pair is the server's, per collation, from the generated `collation_case_tables.go`; no query |
 | Is a system database             | `db.IsSystem()` — derived from `db.ID`, so false on a `DatabaseRef` handle, `master` included |
 | Is a database snapshot           | `db.IsSnapshot()` — derived from `db.SourceDatabaseID`; see [Database snapshots](#database-snapshots) |
 | Parent server                    | `db.Server()` — a back-pointer, so still a method |
@@ -482,7 +482,7 @@ The instance and database halves pair up: `ServerResourceStat` and
 | `Table.Columns`       | `t.Columns(ctx)`                      |
 | `Table.Indexes`       | `t.Indexes(ctx)` / `t.IndexByName(ctx, name)` |
 | XML indexes           | `t.XMLIndexes(ctx)` → `[]*XMLIndex` (primary/secondary/selective, and which primary) |
-| `Table.ForeignKeys`   | `t.ForeignKeys(ctx)` / `t.ForeignKeyByName(ctx, name)`; `t.ReferencingForeignKeys(ctx)` — the keys that reference the table, with their `DeleteAction`/`UpdateAction` (`ForeignKey.Schema`/`TableName` name the table a key is on) |
+| `Table.ForeignKeys`   | `t.ForeignKeys(ctx)` / `t.ForeignKeyByName(ctx, name)`; `t.ReferencingForeignKeys(ctx)` — the keys that reference the table, with their `DeleteAction`/`UpdateAction` (`ForeignKey.Schema`/`TableName` name the table a key is on), and `complete`: false when a key on a table the login cannot see does or may reference it |
 | `Table.Checks`        | `t.CheckConstraints(ctx)`             |
 | Graph edge constraints | `t.EdgeConstraints(ctx)` → `[]*EdgeConstraint` (2019+; empty below) |
 | `Table.Statistics`    | `t.Statistics(ctx)` / `t.StatisticByName(ctx, name)` / `t.StatisticRef(name)` (no-I/O handle) |
@@ -789,6 +789,12 @@ comparison lowercases both sides, because a bare `LIKE` follows the collation
 and would drop rows on a case-sensitive instance. The pattern is escaped with
 an `ESCAPE` clause, because `%`, `_` and `[` are legal in an identifier and
 an unescaped filter for `pct_1` also matches `pct1100`.
+
+`TextEquals` and `TextNotEquals` are SQL's `=` and `<>`, which pad: `Orders `
+equals `Orders`. The `LIKE` ops keep trailing spaces. A caller that also
+filters in Go (a listing read before the filter was set, or criteria it cannot
+push down) uses `gosmo.MatchText(op, got, want)`, the same comparison, so the
+two halves cannot disagree on a name.
 
 ### Dependencies, search, permissions, and execution plans
 
@@ -2774,8 +2780,18 @@ instead use a lazily opened pool logging directly into their target database
 including the shared Entra cache, and keep the original Server's identity and
 lifetime. Concurrent callers reuse a pool per database; Close cancels its work
 and closes every pool, and ReleaseIdleConnections includes their idle sessions.
+The connection limits are per pool, so a secondary pool keeps at most 2 idle
+sessions for at most a minute (the caller's `MaxIdleConns`/`ConnMaxIdleTime`
+when tighter) and at most 8 are cached: past that the least recently used is
+retired. A retired pool closes when its last lease ends (`databasePool`
+returns a release func, which a read's rows hold until they close), so nothing
+acquiring from it finds it closed. `leftLoginDatabase` — every drop, rename,
+detach and other write that leaves a name unopenable — retires that name's
+pool too, so the next use logs in afresh or reports the database gone.
 Transactions stay on their original session rather than escaping to a target
-pool. NewServer cannot clone an externally supplied pool, so it must already
+pool: a database-scoped call on another database inside `InTransaction`
+refuses up front with `ErrUnsupported` (`Database.reachableIn`), rather than
+failing Msg 40508 on the session and losing the transaction. NewServer cannot clone an externally supplied pool, so it must already
 connect to the database being used. Capabilities on database-scoped engines
 proves accessibility through the target query, not HAS_DBACCESS in master;
 a target login failure remains an error rather than a cached false denial.

@@ -52,12 +52,18 @@ func CollationIgnoresCase(collation string) bool {
 
 // SameName reports whether a and b name the same object under collation:
 // equal ignoring case when CollationIgnoresCase(collation), byte-equal
-// otherwise. On a case-sensitive collation `Sales` and `sales` are two
-// objects, and folding them would treat a new one as the existing other.
-// It is exactly NameKey(collation, a) == NameKey(collation, b); NameKey says
-// which letters pair.
+// otherwise, and under every collation ignoring trailing spaces. On a
+// case-sensitive collation `Sales` and `sales` are two objects, and folding
+// them would treat a new one as the existing other. It is exactly
+// NameKey(collation, a) == NameKey(collation, b); NameKey says which letters
+// pair.
 //
-// It compares case only. Accent, kana and width sensitivity are not
+// Trailing spaces follow the server's padding rule for sysname: `FG1` and
+// `FG1 ` are one name under every collation, _BIN2 included (CREATE TABLE
+// [t] fails beside [t ], and OBJECT_ID('[t]') finds [t ]). Only U+0020 pads;
+// a trailing tab or no-break space is significant, and so is a leading space.
+//
+// Beyond that it compares case only. Accent, kana and width sensitivity are not
 // modelled, so under an _AI collation (`café`/`cafe`), or the kana- and
 // width-insensitive defaults (fullwidth `ａ`/`a`), two names it calls
 // different can be one object to the server. Neither are a collation's
@@ -70,10 +76,11 @@ func SameName(collation, a, b string) bool {
 // NameKey is the map key for name under collation: two names have the same
 // key exactly when SameName calls them the same, so a map or set of
 // server-supplied names keyed by it agrees with SameName. On a case-sensitive
-// collation the key is name itself.
+// collation the key is the name less its trailing spaces (U+0020 only, the
+// server's padding rule; see SameName).
 //
-// Otherwise each rune is replaced by the smallest rune the collation pairs
-// it with ignoring case. Which letters pair is the server's, not Unicode's,
+// Otherwise each remaining rune is replaced by the smallest rune the
+// collation pairs it with ignoring case. Which letters pair is the server's, not Unicode's,
 // and differs by collation version and locale: under Turkish and Azeri `i`
 // pairs with `İ` (U+0130) and `I` with `ı` (U+0131), under Kazakh `Ё` and `ё`
 // stay apart, and the Kelvin sign pairs with `K` only from the 140
@@ -89,6 +96,7 @@ func SameName(collation, a, b string) bool {
 //
 // The key is for comparing only; it is not a display form.
 func NameKey(collation, name string) string {
+	name = strings.TrimRight(name, " ")
 	if !CollationIgnoresCase(collation) {
 		return name
 	}

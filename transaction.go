@@ -82,6 +82,10 @@ func txFrom(ctx context.Context, s *Server) *serverTx {
 //     permissions of another login.
 //   - Statements issued through another Server, or run on DB() directly, are
 //     not part of it.
+//   - On Azure SQL Database and Fabric SQL Database the session cannot USE
+//     another database, so a database-scoped call on any database but the
+//     one the transaction began in refuses with an ErrUnsupported error,
+//     before sending anything; the transaction carries on.
 //   - fn's statements run one at a time on one session, so fn must not call
 //     into gosmo with its context from several goroutines at once.
 //   - A method that mirrors its write onto its receiver (a Rename updating

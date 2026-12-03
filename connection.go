@@ -225,10 +225,18 @@ type ConnectionOptions struct {
 
 	// MaxOpenConns is the maximum number of open connections in the pool.
 	// 0 means unlimited.
+	//
+	// The limits here are per pool. On Azure SQL Database and Fabric SQL
+	// Database, a database other than the login database is reached through
+	// a pool of its own, up to 8 of them cached, least recently used closed
+	// first. Each takes MaxOpenConns and ConnMaxLifetime as given, but keeps
+	// at most 2 idle connections (fewer if MaxIdleConns says so) for at most
+	// a minute (less if ConnMaxIdleTime says so). The open connections across
+	// a Server can therefore reach MaxOpenConns times the pools in use.
 	MaxOpenConns int
 
 	// MaxIdleConns is the maximum number of idle connections kept in the pool.
-	// Defaults to 2.
+	// Defaults to 2. Per pool; see MaxOpenConns.
 	MaxIdleConns int
 
 	// ConnMaxLifetime is the maximum lifetime of a pooled connection.

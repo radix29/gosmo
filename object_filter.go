@@ -14,12 +14,48 @@ import (
 // TextOp is one comparison a text criterion makes.
 type TextOp int
 
+// TextEquals and TextNotEquals compare with SQL's `=` and `<>`, which pad the
+// shorter side with spaces: `Orders ` equals `Orders`. TextContains and
+// TextNotContains compare with LIKE, where a Unicode value's trailing spaces
+// are characters like any other. MatchText is the same comparison in Go.
 const (
 	TextContains TextOp = iota
 	TextNotContains
 	TextEquals
 	TextNotEquals
 )
+
+// MatchText reports whether got satisfies the criterion op/want exactly as
+// ObjectFilter's pushed-down clause decides it, for a caller that filters a
+// listing itself (one read before a filter was set, or a folder whose filter
+// cannot be pushed down) and must agree with the server-side answer.
+//
+//   - Case is ignored, as the clause's LOWER on both sides ignores it.
+//   - Equals and Not Equals ignore trailing U+0020 on both sides (SQL's
+//     padding rule, as NameKey applies it). Without that, `[Orders ]` matches
+//     neither "Name equals Orders" nor "Name does not equal Orders" when one
+//     half runs on the server and the other in the caller.
+//   - Contains and Not Contains keep trailing spaces: LIKE does.
+//   - An empty want matches everything, as the clause drops such a criterion.
+//
+// want is used as given: trim it before building both the TextCriterion and
+// this call, or neither.
+func MatchText(op TextOp, got, want string) bool {
+	if want == "" {
+		return true
+	}
+	got, want = strings.ToLower(got), strings.ToLower(want)
+	switch op {
+	case TextNotContains:
+		return !strings.Contains(got, want)
+	case TextEquals:
+		return strings.TrimRight(got, " ") == strings.TrimRight(want, " ")
+	case TextNotEquals:
+		return strings.TrimRight(got, " ") != strings.TrimRight(want, " ")
+	default: // TextContains
+		return strings.Contains(got, want)
+	}
+}
 
 // DateOp is one comparison a date criterion makes. All three work on whole
 // calendar days: a creation date is a timestamp, and "created on the 20th"

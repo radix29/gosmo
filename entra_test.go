@@ -221,6 +221,66 @@ func TestEntraCacheReusesSignInAcrossTenantIDCase(t *testing.T) {
 	}
 }
 
+// TestEntraCacheKeyFoldsCaseInsensitiveIdentity: Entra matches client IDs,
+// UPNs, tenant IDs and Azure resource IDs regardless of case, and the allowed tenants are a set,
+// so a case-only or order-only difference keys the same credential (the
+// tenant's case is TestEntraCacheReusesSignInAcrossTenantIDCase). A different
+// value still keys a different one.
+func TestEntraCacheKeyFoldsCaseInsensitiveIdentity(t *testing.T) {
+	const app = "abcdef01-2345-6789-abcd-0123456789ab"
+	key := func(opts ConnectionOptions) entraKey {
+		t.Helper()
+		opts.Server = "a.database.windows.net"
+		cfg := mustEntraConfig(t, opts)
+		return cfg.key(cfg.credentialSpec(testSTS, ""), testSTS)
+	}
+	base := ConnectionOptions{Auth: AuthEntraInteractive, ApplicationClientID: app, User: "user@contoso.com",
+		ExtraParams: url.Values{"AdditionallyAllowedTenants": {"t1;t2"}}}
+	same := []ConnectionOptions{
+		{Auth: AuthEntraInteractive, ApplicationClientID: strings.ToUpper(app), User: "user@contoso.com",
+			ExtraParams: url.Values{"AdditionallyAllowedTenants": {"t1;t2"}}},
+		{Auth: AuthEntraInteractive, ApplicationClientID: app, User: "User@Contoso.com",
+			ExtraParams: url.Values{"AdditionallyAllowedTenants": {"t1;t2"}}},
+		{Auth: AuthEntraInteractive, ApplicationClientID: app, User: "user@contoso.com",
+			ExtraParams: url.Values{"AdditionallyAllowedTenants": {"T2, t1"}}},
+	}
+	differ := []ConnectionOptions{
+		{Auth: AuthEntraInteractive, ApplicationClientID: "abcdef02-2345-6789-abcd-0123456789ab", User: "user@contoso.com",
+			ExtraParams: url.Values{"AdditionallyAllowedTenants": {"t1;t2"}}},
+		{Auth: AuthEntraInteractive, ApplicationClientID: app, User: "other@contoso.com",
+			ExtraParams: url.Values{"AdditionallyAllowedTenants": {"t1;t2"}}},
+		{Auth: AuthEntraInteractive, ApplicationClientID: app, User: "user@contoso.com",
+			ExtraParams: url.Values{"AdditionallyAllowedTenants": {"t1;t3"}}},
+	}
+	want := key(base)
+	for _, o := range same {
+		if got := key(o); got != want {
+			t.Errorf("%+v keyed apart from %+v:\n got %+v\nwant %+v", o, base, got, want)
+		}
+	}
+	for _, o := range differ {
+		if got := key(o); got == want {
+			t.Errorf("%+v keyed the same as %+v", o, base)
+		}
+	}
+	const rid = "/subscriptions/0/resourceGroups/RG/providers/Microsoft.ManagedIdentity/userAssignedIdentities/MI"
+	msi := func(id string) entraKey {
+		return key(ConnectionOptions{Auth: AuthEntraMSI, ExtraParams: url.Values{"resource id": {id}}})
+	}
+	if msi(rid) != msi(strings.ToLower(rid)) {
+		t.Error("managed identity resource IDs differing only in case keyed apart")
+	}
+	if msi(rid) == msi(rid+"2") {
+		t.Error("different managed identity resource IDs keyed the same")
+	}
+	// The credential still gets the values as typed.
+	s := mustEntraConfig(t, ConnectionOptions{Server: "a.database.windows.net", Auth: AuthEntraInteractive,
+		ApplicationClientID: strings.ToUpper(app), User: "User@Contoso.com"}).credentialSpec(testSTS, "")
+	if o := s.options.(*azidentity.InteractiveBrowserCredentialOptions); o.ClientID != strings.ToUpper(app) || o.LoginHint != "User@Contoso.com" {
+		t.Errorf("ClientID, LoginHint = %q, %q, want them as typed", o.ClientID, o.LoginHint)
+	}
+}
+
 // TestEntraCacheSeparatesIdentities: what decides who signs in decides the
 // credential — including the server's tenant for a method that falls back to
 // it, and the secret, so a corrected secret is not answered by the cached,

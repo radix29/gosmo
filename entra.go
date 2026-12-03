@@ -40,6 +40,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -571,11 +572,21 @@ type entraKey struct {
 }
 
 func (cfg *entraConfig) key(s entraCredSpec, authority string) entraKey {
-	// Servers can report the same tenant ID with different casing.
+	// Servers can report the same tenant ID with different casing, and Entra
+	// treats tenant and client IDs (GUIDs), UPNs and Azure resource IDs
+	// case-insensitively, so a case-only difference must not start a second
+	// sign-in. The allowed tenants are a set. Only the key folds; the
+	// credential gets them as typed.
+	allowed := make([]string, len(cfg.additionallyAllowedTenants))
+	for i, t := range cfg.additionallyAllowedTenants {
+		allowed[i] = strings.ToLower(t)
+	}
+	slices.Sort(allowed)
 	k := entraKey{
-		workflow: cfg.workflow, tenant: strings.ToLower(s.tenant), clientID: s.clientID, user: s.user, certPath: s.certPath,
-		resourceID: cfg.resourceID, serviceConnectionID: s.serviceConnectionID,
-		allowedTenants:           strings.Join(cfg.additionallyAllowedTenants, ","),
+		workflow: cfg.workflow, tenant: strings.ToLower(s.tenant), clientID: strings.ToLower(s.clientID),
+		user: strings.ToLower(s.user), certPath: s.certPath,
+		resourceID: strings.ToLower(cfg.resourceID), serviceConnectionID: s.serviceConnectionID,
+		allowedTenants:           strings.Join(slices.Compact(allowed), ","),
 		disableInstanceDiscovery: cfg.disableInstanceDiscovery, sendCertChain: cfg.sendCertificateChain,
 	}
 	if cfg.usesAuthority() {

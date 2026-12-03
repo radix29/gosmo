@@ -25,7 +25,7 @@ func TestTableRefReadsAreRefused(t *testing.T) {
 		{"Detail", func(c context.Context, t *Table) error { return errOnly(t.Detail(c)) }},
 		{"Columns", func(c context.Context, t *Table) error { return errOnly(t.Columns(c)) }},
 		{"ForeignKeys", func(c context.Context, t *Table) error { return errOnly(t.ForeignKeys(c)) }},
-		{"ReferencingForeignKeys", func(c context.Context, t *Table) error { return errOnly(t.ReferencingForeignKeys(c)) }},
+		{"ReferencingForeignKeys", func(c context.Context, t *Table) error { _, _, err := t.ReferencingForeignKeys(c); return err }},
 		{"ForeignKeyByName", func(c context.Context, t *Table) error { return errOnly(t.ForeignKeyByName(c, "fk")) }},
 		{"CheckConstraints", func(c context.Context, t *Table) error { return errOnly(t.CheckConstraints(c)) }},
 		{"Triggers", func(c context.Context, t *Table) error { return errOnly(t.Triggers(c)) }},
@@ -39,6 +39,7 @@ func TestTableRefReadsAreRefused(t *testing.T) {
 		{"Statistics", func(c context.Context, t *Table) error { return errOnly(t.Statistics(c)) }},
 		{"StatisticByName", func(c context.Context, t *Table) error { return errOnly(t.StatisticByName(c, "st")) }},
 		{"EdgeConstraints", func(c context.Context, t *Table) error { return errOnly(t.EdgeConstraints(c)) }},
+		{"ReferencingEdgeConstraints", func(c context.Context, t *Table) error { _, _, err := t.ReferencingEdgeConstraints(c); return err }},
 		{"Index.IncludedColumnsSupported", func(_ context.Context, t *Table) error {
 			return t.IndexRef("ix").IncludedColumnsSupported()
 		}},

@@ -34,6 +34,9 @@ func (d *Database) withConn(ctx context.Context, fn func(context.Context, sqlCon
 	ctx, release := d.server.bound(ctx)
 	defer release()
 	if t := txFrom(ctx, d.server); t != nil {
+		if err := d.reachableIn(t); err != nil {
+			return err
+		}
 		if !t.in(d.Name) {
 			if err := d.use(ctx, t.tx); err != nil {
 				t.lost()
@@ -47,10 +50,11 @@ func (d *Database) withConn(ctx context.Context, fn func(context.Context, sqlCon
 		}
 		return err
 	}
-	pool, err := d.server.databasePool(d.Name)
+	pool, releasePool, err := d.server.databasePool(d.Name)
 	if err != nil {
 		return err
 	}
+	defer releasePool()
 	conn, err := withRetry(ctx, func() (*sql.Conn, error) {
 		conn, err := pool.Conn(ctx)
 		if err != nil {
@@ -109,10 +113,11 @@ func (d *Database) withSessionIn(ctx context.Context, fn func(context.Context, *
 	}
 	ctx, release := d.server.bound(ctx)
 	defer release()
-	pool, err := d.server.databasePool(d.Name)
+	pool, releasePool, err := d.server.databasePool(d.Name)
 	if err != nil {
 		return err
 	}
+	defer releasePool()
 	var home string
 	conn, err := withRetry(ctx, func() (*sql.Conn, error) {
 		conn, err := pool.Conn(ctx)
@@ -238,6 +243,20 @@ func (d *Database) use(ctx context.Context, conn sqlConn) error {
 	return nil
 }
 
+// reachableIn refuses d inside t on Azure SQL Database or Fabric SQL
+// Database (ServerInfo.IsDatabaseScoped) when d is not the database t began
+// in: the transaction's one session cannot USE another database there (Msg
+// 40508), and a pool logged in to d is outside the transaction. Refused up
+// front, before any statement, so the transaction is not lost to it: fn may
+// carry on in its own database. Names compare under the server collation.
+func (d *Database) reachableIn(t *serverTx) error {
+	info := d.server.info
+	if !info.IsDatabaseScoped() || SameName(info.Collation, t.home, d.Name) {
+		return nil
+	}
+	return unsupportedf("gosmo: %s: a transaction on Azure SQL Database or Fabric SQL Database stays in the database it began in (%s)", d.Name, t.home)
+}
+
 // useBatch is q preceded by the switch to d's database, as one batch — a read
 // inside InTransaction then costs one round trip rather than two, which is
 // 41 ms per read against an Azure SQL Managed Instance and 1.3 ms on a LAN.
@@ -326,11 +345,16 @@ func (d *Database) query(ctx context.Context, q string, args ...any) (*dbRows, e
 		release()
 		return nil, err
 	}
-	pool, err := d.server.databasePool(d.Name)
+	pool, releasePool, err := d.server.databasePool(d.Name)
 	if err != nil {
 		release()
 		return nil, err
 	}
+	// The rows' connection is the pool's until they close, so the lease is
+	// too.
+	release = func(releaseBound func()) func() {
+		return func() { releasePool(); releaseBound() }
+	}(release)
 	rows, err := withRetry(ctx, func() (*dbRows, error) {
 		conn, err := pool.Conn(ctx)
 		if err != nil {
@@ -360,6 +384,9 @@ func (d *Database) query(ctx context.Context, q string, args ...any) (*dbRows, e
 // session is in d afterwards either way; TestLiveInTransactionParameterisedReadKeepsDatabase
 // pins it.
 func (d *Database) queryOn(ctx context.Context, t *serverTx, q string, args ...any) (*sql.Rows, error) {
+	if err := d.reachableIn(t); err != nil {
+		return nil, err
+	}
 	rows, err := t.tx.QueryContext(ctx, d.useBatch(q), args...)
 	if err != nil {
 		t.lost()
@@ -396,6 +423,9 @@ func (d *Database) queryRow(ctx context.Context, scan func(*sql.Row) error, q st
 	ctx, release := d.server.bound(ctx)
 	defer release()
 	if t := txFrom(ctx, d.server); t != nil {
+		if err := d.reachableIn(t); err != nil {
+			return err
+		}
 		row := t.tx.QueryRowContext(ctx, d.useBatch(q), args...)
 		if err := row.Err(); err != nil {
 			t.lost()
@@ -416,10 +446,11 @@ func (d *Database) queryRow(ctx context.Context, scan func(*sql.Row) error, q st
 	if err != nil {
 		return err
 	}
-	pool, err := d.server.databasePool(d.Name)
+	pool, releasePool, err := d.server.databasePool(d.Name)
 	if err != nil {
 		return err
 	}
+	defer releasePool()
 	_, err = withRetry(ctx, func() (struct{}, error) {
 		conn, err := pool.Conn(ctx)
 		if err != nil {

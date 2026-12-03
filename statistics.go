@@ -528,7 +528,7 @@ type histogramKeyType struct {
 }
 
 func histogramKeyTypeOf(rows *dbRows) (histogramKeyType, error) {
-	cts, err := rows.ColumnTypes()
+	cts, err := columnTypes(rows.Rows)
 	if err != nil || len(cts) == 0 {
 		return histogramKeyType{}, err
 	}
