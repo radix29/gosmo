@@ -299,3 +299,72 @@ func TestReferencingForeignKeysCompleteness(t *testing.T) {
 		})
 	}
 }
+
+// TestReferencingEdgeConstraintsCompleteness: sys.edge_constraints hides a
+// constraint on an edge table the login cannot see, yet its CASCADE still
+// deletes edges, and no TableHasForeignRef counterpart proves a node table
+// unreferenced, so the list is complete only when the login sees every
+// table — or when the table cannot be referenced at all.
+func TestReferencingEdgeConstraintsCompleteness(t *testing.T) {
+	ec := []driver.Value{"ec_knows", "CASCADE", false, false,
+		`[{"fs":"dbo","ft":"Person","ts":"dbo","tt":"Person"}]`, "dbo", "Knows"}
+	for _, tc := range []struct {
+		name             string
+		node, ecs, sees  bool
+		want, wantProbed bool
+	}{
+		{"not a node table", false, false, false, true, false},
+		{"node, sees every table, none visible", true, false, true, true, true},
+		{"node, sees every table, one visible", true, true, true, true, true},
+		{"node, some tables hidden, none visible", true, false, false, false, true},
+		{"node, some tables hidden, one visible", true, true, false, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tbl := captureTable(t)
+			tbl.IsNode = tc.node
+			rows := [][]driver.Value{}
+			if tc.ecs {
+				rows = append(rows, ec)
+			}
+			captured.reset(
+				cannedRow{match: "FROM   sys.edge_constraints ec",
+					cols: []string{"name", "delete_action", "is_disabled", "is_not_trusted", "clauses", "schema", "table"},
+					rows: rows},
+				cannedRow{match: "sys.user_token", cols: []string{"sees_all"}, row: []driver.Value{tc.sees}},
+			)
+			ecs, complete, err := tbl.ReferencingEdgeConstraints(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if complete != tc.want || len(ecs) != len(rows) {
+				t.Errorf("complete = %v with %d constraints, want %v with %d", complete, len(ecs), tc.want, len(rows))
+			}
+			if tc.ecs && (ecs[0].Schema != "dbo" || ecs[0].TableName != "Knows" || ecs[0].DeleteAction != "CASCADE" ||
+				len(ecs[0].Clauses) != 1 || ecs[0].Clauses[0].FromTable != "Person") {
+				t.Errorf("constraint = %+v", *ecs[0])
+			}
+			q := captured.find("sys.edge_constraint_clauses ecc")
+			if probed := q != ""; probed != tc.wantProbed {
+				t.Fatalf("queried = %v, want %v", probed, tc.wantProbed)
+			}
+			if tc.wantProbed && !strings.Contains(q, "ecc.from_object_id = @p1 OR ecc.to_object_id = @p1") {
+				t.Errorf("read lacks the from/to predicate: %s", q)
+			}
+		})
+	}
+}
+
+// Below SQL Server 2019 there are no edge constraints and no
+// sys.edge_constraints to ask: a node table is complete and unqueried.
+func TestReferencingEdgeConstraintsBefore2019(t *testing.T) {
+	tbl := captureTable(t)
+	tbl.IsNode = true
+	tbl.db.server.info = &ServerInfo{VersionMajor: 14}
+	ecs, complete, err := tbl.ReferencingEdgeConstraints(t.Context())
+	if err != nil || !complete || len(ecs) != 0 {
+		t.Fatalf("= %v, %v, %v; want empty, complete, nil", ecs, complete, err)
+	}
+	if q := captured.find("edge_constraint"); q != "" {
+		t.Errorf("queried on 2017: %s", q)
+	}
+}

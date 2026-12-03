@@ -39,6 +39,7 @@ func TestTableRefReadsAreRefused(t *testing.T) {
 		{"Statistics", func(c context.Context, t *Table) error { return errOnly(t.Statistics(c)) }},
 		{"StatisticByName", func(c context.Context, t *Table) error { return errOnly(t.StatisticByName(c, "st")) }},
 		{"EdgeConstraints", func(c context.Context, t *Table) error { return errOnly(t.EdgeConstraints(c)) }},
+		{"ReferencingEdgeConstraints", func(c context.Context, t *Table) error { _, _, err := t.ReferencingEdgeConstraints(c); return err }},
 		{"Index.IncludedColumnsSupported", func(_ context.Context, t *Table) error {
 			return t.IndexRef("ix").IncludedColumnsSupported()
 		}},

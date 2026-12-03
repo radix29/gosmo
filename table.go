@@ -286,7 +286,16 @@ ORDER  BY SCHEMA_NAME(fk.schema_id), OBJECT_NAME(fk.parent_object_id), fk.name`,
 // never got this far.
 const referencingKeysVisibleProbe = `
 SELECT CAST(ISNULL(OBJECTPROPERTY(@p1, 'TableHasForeignRef'), 1) AS bit),
-       CAST(CASE
+       ` + seesEveryTable
+
+// seesEveryTableProbe is referencingKeysVisibleProbe's second column alone,
+// for Table.ReferencingEdgeConstraints.
+const seesEveryTableProbe = `
+SELECT ` + seesEveryTable
+
+// seesEveryTable is referencingKeysVisibleProbe's "the login sees every
+// table" column, for table @p1.
+const seesEveryTable = `CAST(CASE
          WHEN USER_NAME() = N'dbo' THEN 1
          WHEN EXISTS (SELECT 1 FROM sys.database_permissions p
                       WHERE  p.state = 'D'
