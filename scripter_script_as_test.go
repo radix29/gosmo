@@ -355,10 +355,17 @@ func TestScriptCheckConstraintGolden(t *testing.T) {
 // statFake is ordersFake with one filtered NORECOMPUTE statistic over two
 // columns in stat-column order, auto- and user-created as given.
 func statFake(t *testing.T, autoCreated, userCreated bool) *gosmotest.Fake {
+	return statFakeWith(t, autoCreated, userCreated, false, nil)
+}
+
+// statFakeWith is statFake with the statistic's AUTO_DROP and persisted
+// sample percent (nil: none) as given.
+func statFakeWith(t *testing.T, autoCreated, userCreated, autoDrop bool, persisted any) *gosmotest.Fake {
 	f := ordersFake(t)
 	f.OnFunc(read("FROM   sys.stats s\nOUTER  APPLY", ordersID, "st_Orders_Date"), gosmotest.Rows(
 		[]any{"st_Orders_Date", int64(3), autoCreated, userCreated, true, "([Status]=(1))",
-			scriptWhen, int64(10), int64(10), int64(2), int64(10), true, false, int64(0)}))
+			scriptWhen, int64(10), int64(10), int64(2), int64(10), true, false, int64(0),
+			autoDrop, persisted}))
 	f.OnFunc(read("JOIN   sys.stats_columns sc", "st_Orders_Date", "[sales].[Orders]"), gosmotest.Rows(
 		[]any{"OrderDate"}, []any{"CustomerID"}))
 	return f
@@ -373,6 +380,38 @@ func TestScriptStatisticGolden(t *testing.T) {
 	}
 	golden(t, "ScriptStatistic", got, "IF NOT EXISTS (SELECT 1 FROM sys.stats WHERE name = N'st_Orders_Date' AND object_id = OBJECT_ID(N'[sales].[Orders]'))\n"+
 		"CREATE STATISTICS [st_Orders_Date] ON [sales].[Orders] ([OrderDate], [CustomerID]) WHERE ([Status]=(1)) WITH NORECOMPUTE;\nGO\n")
+}
+
+// AUTO_DROP and a persisted sample are restated (B1, 2026-12-04): without
+// them the replayed statistic blocks ALTER COLUMN (Msg 5074) and later
+// automatic updates lose the persisted sample. A fractional persisted
+// percent has no T-SQL spelling, so it is rounded up under a comment.
+func TestScriptStatisticRestatesAutoDropAndPersistedSample(t *testing.T) {
+	const head = "CREATE STATISTICS [st_Orders_Date] ON [sales].[Orders] ([OrderDate], [CustomerID]) WHERE ([Status]=(1)) WITH "
+	for _, c := range []struct {
+		name      string
+		autoDrop  bool
+		persisted any
+		want      string
+	}{
+		{"auto drop", true, nil, head + "NORECOMPUTE, AUTO_DROP = ON;"},
+		{"whole percent", false, float64(50), head + "SAMPLE 50 PERCENT, PERSIST_SAMPLE_PERCENT = ON, NORECOMPUTE;"},
+		{"full scan", false, float64(100), head + "FULLSCAN, PERSIST_SAMPLE_PERCENT = ON, NORECOMPUTE;"},
+		{"fractional", true, 24.68, "-- The persisted sample was 24.68 percent (a SAMPLE n ROWS); SAMPLE takes a whole percent, so it is rounded up to 25.\n" +
+			"IF NOT EXISTS (SELECT 1 FROM sys.stats WHERE name = N'st_Orders_Date' AND object_id = OBJECT_ID(N'[sales].[Orders]'))\n" +
+			head + "SAMPLE 25 PERCENT, PERSIST_SAMPLE_PERCENT = ON, NORECOMPUTE, AUTO_DROP = ON;"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			sc := gosmo.NewScripter(statFakeWith(t, false, true, c.autoDrop, c.persisted).Server().DatabaseRef("app"), gosmo.DefaultScriptOptions())
+			got, err := sc.ScriptStatistic(context.Background(), "sales", "Orders", "st_Orders_Date")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(got, c.want+"\nGO\n") {
+				t.Errorf("script:\n%s\nwant it to contain:\n%s", got, c.want)
+			}
+		})
+	}
 }
 
 // An index's own statistic is neither auto- nor user-created: refused,

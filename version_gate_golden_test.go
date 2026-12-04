@@ -123,6 +123,12 @@ var goldenQueries = []goldenQuery{
 	{"fulltext_indexes", []string{"fulltext_indexes"}, nil, func(m int) string {
 		return dbAtMajor(m).fullTextIndexSelect("")
 	}},
+	{"statistics", []string{"stats"}, nil, func(m int) string {
+		return (&Table{db: dbAtMajor(m)}).statisticSelect()
+	}},
+	{"user_statistics", []string{"stats"}, nil, func(m int) string {
+		return userStatisticsSelect("= @p1", dbAtMajor(m).server)
+	}},
 }
 
 // renderGolden is the file's whole text: every major, in order, under a header

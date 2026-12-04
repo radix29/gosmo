@@ -38,6 +38,16 @@ type Statistic struct {
 	NoRecompute         bool
 	IsIncremental       bool
 	ModificationCounter int64
+	// AutoDrop is AUTO_DROP = ON: a schema change to a column the statistic
+	// covers drops it instead of being blocked by it. Always false before
+	// SQL Server 2022 (ServerInfo.SupportsStatisticsAutoDrop).
+	AutoDrop bool
+	// PersistedSamplePercent is the sample percentage PERSIST_SAMPLE_PERCENT
+	// keeps for later automatic updates, 0 when none is persisted — and when
+	// the instance cannot report it (ServerInfo.SupportsPersistSamplePercent)
+	// or the login cannot read sys.dm_db_stats_properties. It can be
+	// fractional: a persisted SAMPLE n ROWS keeps the percent n rows was.
+	PersistedSamplePercent float64
 }
 
 // statisticSelect is shared by Statistics and StatisticByName
@@ -47,30 +57,45 @@ type Statistic struct {
 // can see the statistic in sys.stats (VIEW DEFINITION) but may not read it,
 // and a CROSS APPLY dropped such a statistic from the list altogether. Its
 // properties then read as zero, as they do for a statistic never computed.
-const statisticSelect = `
-SELECT s.name, s.stats_id,
-       s.auto_created, s.user_created,
-       s.has_filter, ISNULL(s.filter_definition, ''),
-       sp.last_updated, sp.rows_sampled, sp.rows,
-       sp.steps, sp.unfiltered_rows,
-       s.no_recompute, s.is_incremental, sp.modification_counter
-FROM   sys.stats s
-OUTER  APPLY sys.dm_db_stats_properties(s.object_id, s.stats_id) sp
-WHERE  s.object_id = @p1`
-
 func (t *Table) statisticSelect() string {
-	if !t.db.server.IsFabricDW() {
-		return statisticSelect
-	}
-	return `
+	srv := t.db.server
+	if srv.IsFabricDW() {
+		return `
 SELECT s.name, s.stats_id,
        s.auto_created, s.user_created,
        s.has_filter, ISNULL(s.filter_definition, ''),
        STATS_DATE(s.object_id, s.stats_id), NULL, NULL,
        NULL, NULL,
-       s.no_recompute, s.is_incremental, NULL
+       s.no_recompute, s.is_incremental, NULL,
+       CAST(0 AS bit), NULL
 FROM   sys.stats s
 WHERE  s.object_id = @p1`
+	}
+	return `
+SELECT s.name, s.stats_id,
+       s.auto_created, s.user_created,
+       s.has_filter, ISNULL(s.filter_definition, ''),
+       sp.last_updated, sp.rows_sampled, sp.rows,
+       sp.steps, sp.unfiltered_rows,
+       s.no_recompute, s.is_incremental, sp.modification_counter,
+       ` + bitSince(srv.serverMajorVersion(), SQLServer2022, "s.auto_drop") + `,
+       ` + persistedSamplePercentCol(srv) + `
+FROM   sys.stats s
+OUTER  APPLY sys.dm_db_stats_properties(s.object_id, s.stats_id) sp
+WHERE  s.object_id = @p1`
+}
+
+// hasPersistedSamplePercent reports whether persistedSamplePercentCol names
+// the column rather than substituting NULL.
+func hasPersistedSamplePercent(srv *Server) bool {
+	return srv.serverInfo().SupportsPersistSamplePercent()
+}
+
+// persistedSamplePercentCol names sys.dm_db_stats_properties's
+// persisted_sample_percent, aliased sp, where the instance has it.
+func persistedSamplePercentCol(srv *Server) string {
+	return colSinceBuilds(srv.serverInfo(), SQLServer2019, persistSampleBuilds,
+		"sp.persisted_sample_percent", "CAST(NULL AS float)")
 }
 
 // Statistics returns all statistics objects for the table.
@@ -140,6 +165,7 @@ func scanStatistic(t *Table, scan func(...any) error) (*Statistic, error) {
 	var lastUpdated sql.NullTime
 	var rowsSampled, totalRows, unfiltered, modCounter sql.NullInt64
 	var steps sql.NullInt32
+	var persistedPct sql.NullFloat64
 	if err := scan(
 		&st.Name, &st.StatID,
 		&st.IsAutoCreated, &st.IsUserCreated,
@@ -147,9 +173,11 @@ func scanStatistic(t *Table, scan func(...any) error) (*Statistic, error) {
 		&lastUpdated, &rowsSampled, &totalRows,
 		&steps, &unfiltered,
 		&st.NoRecompute, &st.IsIncremental, &modCounter,
+		&st.AutoDrop, &persistedPct,
 	); err != nil {
 		return nil, err
 	}
+	st.PersistedSamplePercent = persistedPct.Float64
 	st.ModificationCounter = modCounter.Int64
 	if lastUpdated.Valid {
 		st.LastUpdated = lastUpdated.Time
@@ -278,14 +306,33 @@ type CreateStatisticRequest struct {
 	// Incremental builds the statistic per partition (WITH INCREMENTAL = ON),
 	// which requires a partitioned table.
 	Incremental bool
+	// AutoDrop lets a schema change to a covered column drop the statistic
+	// instead of being blocked by it (WITH AUTO_DROP = ON). SQL Server 2022
+	// and later (ServerInfo.SupportsStatisticsAutoDrop).
+	AutoDrop bool
+	// PersistSamplePercent keeps FullScan's or SamplePercent's sample for
+	// later automatic updates (WITH PERSIST_SAMPLE_PERCENT = ON), and needs
+	// one of them. SQL Server 2019 and later, and 2016 and 2017 from the
+	// builds ServerInfo.SupportsPersistSamplePercent names.
+	PersistSamplePercent bool
 }
 
 // CreateStatistic creates a user-defined statistic. A request naming only
 // the statistic and its columns lets the server choose its own sample.
+//
+// AutoDrop and PersistSamplePercent are refused (ErrUnsupportedVersion) on an
+// instance without them, rather than sent for the server's syntax error.
 func (t *Table) CreateStatistic(ctx context.Context, req CreateStatisticRequest) (*Statistic, error) {
 	q, err := buildCreateStatisticStatement(t.FullName(), req)
 	if err != nil {
 		return nil, err
+	}
+	info := t.db.server.serverInfo()
+	if req.AutoDrop && !info.SupportsStatisticsAutoDrop() {
+		return nil, unsupportedVersionf("gosmo: create statistic %q: AUTO_DROP needs SQL Server 2022 or later", req.Name)
+	}
+	if req.PersistSamplePercent && !info.SupportsPersistSamplePercent() {
+		return nil, unsupportedVersionf("gosmo: create statistic %q: PERSIST_SAMPLE_PERCENT needs SQL Server 2019, 2017 CU1 or 2016 SP1 CU4 or later", req.Name)
 	}
 	if err := t.exec(ctx, q); err != nil {
 		return nil, fmt.Errorf("gosmo: create statistic %q: %w", req.Name, err)
@@ -309,6 +356,9 @@ func buildCreateStatisticStatement(tableName string, req CreateStatisticRequest)
 	if req.FullScan && req.SamplePercent > 0 {
 		return "", invalidf("gosmo: create statistic %q: a full scan and a sample percentage are alternatives", req.Name)
 	}
+	if req.PersistSamplePercent && !req.FullScan && req.SamplePercent == 0 {
+		return "", invalidf("gosmo: create statistic %q: PERSIST_SAMPLE_PERCENT needs a full scan or a sample percentage to persist", req.Name)
+	}
 
 	quotedCols := make([]string, len(req.Columns))
 	for i, c := range req.Columns {
@@ -327,11 +377,17 @@ func buildCreateStatisticStatement(tableName string, req CreateStatisticRequest)
 	case req.SamplePercent > 0:
 		withs = append(withs, fmt.Sprintf("SAMPLE %d PERCENT", req.SamplePercent))
 	}
+	if req.PersistSamplePercent {
+		withs = append(withs, "PERSIST_SAMPLE_PERCENT = ON")
+	}
 	if req.NoRecompute {
 		withs = append(withs, "NORECOMPUTE")
 	}
 	if req.Incremental {
 		withs = append(withs, "INCREMENTAL = ON")
+	}
+	if req.AutoDrop {
+		withs = append(withs, "AUTO_DROP = ON")
 	}
 	if len(withs) > 0 {
 		q += " WITH " + strings.Join(withs, ", ")

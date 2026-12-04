@@ -112,7 +112,7 @@ func tablePrefetchQuery(d *Database, probe *Table, withStats, withEdges, withExt
 		checkConstraintSelect(", cc.parent_object_id", allTables) + ";\n" +
 		dataSpaceSelect(", i.object_id", allTables)
 	if withStats {
-		q += ";\n" + userStatisticsSelect(allTables)
+		q += ";\n" + userStatisticsSelect(allTables, d.server)
 	}
 	if withEdges {
 		q += ";\n" + edgeConstraintSelect(", ec.parent_object_id", allTables)

@@ -728,6 +728,28 @@ func (i *ServerInfo) SupportsShrinkLowPriority() bool {
 	return majorAtLeast(i.featureMajor(), SQLServer2022)
 }
 
+// SupportsStatisticsAutoDrop reports whether CREATE STATISTICS accepts
+// AUTO_DROP = ON and sys.stats reports it: SQL Server 2022 (16) and later,
+// and the Azure editions. A nil ServerInfo answers true, as
+// SupportsBackupCompression does.
+func (i *ServerInfo) SupportsStatisticsAutoDrop() bool {
+	return majorAtLeast(i.featureMajor(), SQLServer2022)
+}
+
+// persistSampleBuilds are the builds that backported PERSIST_SAMPLE_PERCENT
+// and sys.dm_db_stats_properties.persisted_sample_percent: 2016 SP1 CU4
+// (13.0.4446) and 2017 CU1 (14.0.3006). 2019 has it from RTM.
+var persistSampleBuilds = buildFloors{SQLServer2016: 4446, SQLServer2017: 3006}
+
+// SupportsPersistSamplePercent reports whether CREATE STATISTICS accepts
+// PERSIST_SAMPLE_PERCENT = ON and the persisted percent can be read back:
+// SQL Server 2019 and later, 2016 from 13.0.4446 and 2017 from 14.0.3006
+// (14.0.2150, RTM plus GDR, lacks it), and the Azure editions. A nil
+// ServerInfo answers true, as SupportsBackupCompression does.
+func (i *ServerInfo) SupportsPersistSamplePercent() bool {
+	return backportedAtLeast(i, SQLServer2019, persistSampleBuilds)
+}
+
 // minimumServerBuild is the build of MinimumServerVersion that gosmo needs:
 // 13.0.4001, SQL Server 2016 SP1.
 const minimumServerBuild = 4001

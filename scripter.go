@@ -76,8 +76,10 @@ type ScriptOptions struct {
 	DeferReferences bool
 	// Statistics restates the user-created statistics of what the script
 	// creates — a CREATE STATISTICS after a table's constraints, or an
-	// indexed view's indexes, with its filter, NORECOMPUTE and INCREMENTAL.
-	// An auto-created statistic is the optimizer's to rebuild and an index's
+	// indexed view's indexes, with its filter, NORECOMPUTE, INCREMENTAL,
+	// AUTO_DROP and persisted sample (see ScriptStatistic; a persisted sample
+	// takes effect only once the table has rows, so a comment gives the
+	// UPDATE STATISTICS to run after loading it). An auto-created statistic is the optimizer's to rebuild and an index's
 	// own is created with the index, so neither is scripted. A statistic
 	// whose filter the login cannot see (no VIEW DEFINITION) becomes a
 	// comment naming it rather than failing the whole script. Applies to
