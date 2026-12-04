@@ -20,6 +20,7 @@ func TestFabricDWStatisticsAvoidUnsupportedDMV(t *testing.T) {
 						"st_Sales", int64(7), false, true, true, "[Amount] > 0",
 						updated, int64(50), int64(100), int64(10), int64(150),
 						true, false, int64(9),
+						false, nil,
 					}
 					if fabric {
 						for _, i := range []int{7, 8, 9, 10, 13} {
@@ -29,7 +30,8 @@ func TestFabricDWStatisticsAvoidUnsupportedDMV(t *testing.T) {
 					captured.reset(cannedRow{
 						match: "FROM   sys.stats s",
 						cols: []string{"name", "stats_id", "auto_created", "user_created", "has_filter", "filter_definition",
-							"last_updated", "rows_sampled", "rows", "steps", "unfiltered_rows", "no_recompute", "is_incremental", "modification_counter"},
+							"last_updated", "rows_sampled", "rows", "steps", "unfiltered_rows", "no_recompute", "is_incremental", "modification_counter",
+							"auto_drop", "persisted_sample_percent"},
 						rows: [][]driver.Value{values},
 					})
 					table := d.TableRef("sales", "Orders")

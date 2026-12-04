@@ -408,8 +408,16 @@ func buildTableScript(schema, name, dbName string, p tableScriptParts, opts Scri
 			fmt.Fprintf(sb, "/* Table: %s  Database: %s */\n", tsql.BlockCommentSafe(fullName), tsql.BlockCommentSafe(dbName))
 		}
 		sb.WriteString(previewFeaturesNote(p.cols))
-		if opts.AnsiPadding {
-			sb.WriteString("SET ANSI_PADDING ON;\nGO\n\n")
+		// A graph table's internal columns are AS NODE / AS EDGE's to
+		// create, and a column dropped from a ledger table is the ledger's
+		// record of it, not a column the table has.
+		cols := slices.DeleteFunc(slices.Clone(p.cols), func(col *Column) bool {
+			return col.GraphType != 0 || col.IsDroppedLedgerColumn
+		})
+		pad := planTablePadding(cols, p, opts)
+		sb.WriteString(pad.note)
+		if pad.set {
+			sb.WriteString(paddingSet(pad.createOff))
 		}
 		// The existence check guards only the CREATE TABLE, and closes before the
 		// batch does. Wrapping the indexes and foreign keys in it too — which is
@@ -438,15 +446,14 @@ func buildTableScript(schema, name, dbName string, p tableScriptParts, opts Scri
 				break
 			}
 		}
+		// The primary key is added after the columns when it may name one
+		// a later run adds, or is over a computed column, which an index
+		// cannot be created on under ANSI_PADDING OFF (Msg 1934).
+		pkAfter := pkIdx != nil && !p.isFabricDW && !p.table.IsMemoryOptimized &&
+			(len(pad.later) > 0 || pad.createOff && keyHasComputedColumn(pkIdx, cols))
 
-		elems := make([]string, 0, len(p.cols)+2)
-		for _, col := range p.cols {
-			// A graph table's internal columns are AS NODE / AS EDGE's to
-			// create, and a column dropped from a ledger table is the ledger's
-			// record of it, not a column the table has.
-			if col.GraphType != 0 || col.IsDroppedLedgerColumn {
-				continue
-			}
+		elems := make([]string, 0, len(cols)+2)
+		for _, col := range pad.create {
 			elems = append(elems, tableColumnDefinition(col, p.table.DatabaseCollation, p.isFabricDW))
 		}
 		if p.table.PeriodStart != "" && p.table.PeriodEnd != "" {
@@ -457,7 +464,7 @@ func buildTableScript(schema, name, dbName string, p tableScriptParts, opts Scri
 		case pkIdx != nil && p.table.IsMemoryOptimized:
 			elems = append(elems, fmt.Sprintf("CONSTRAINT %s PRIMARY KEY %s",
 				QuoteName(pkIdx.Name), memoryOptimizedIndexSpec(pkIdx)))
-		case pkIdx != nil && !p.isFabricDW:
+		case pkIdx != nil && !p.isFabricDW && !pkAfter:
 			clust := "NONCLUSTERED"
 			if pkIdx.IsClustered {
 				clust = "CLUSTERED"
@@ -501,6 +508,10 @@ func buildTableScript(schema, name, dbName string, p tableScriptParts, opts Scri
 		// AS NODE / AS EDGE precedes the ON clause; the server refuses it after.
 		fmt.Fprintf(sb, ")%s%s%s%s;\nGO\n\n", graphTableClause(p.table),
 			dataSpaceClause(p.ds), tableStorageClauses(p), with)
+		writePaddingRuns(sb, pad, fullName, p.table.DatabaseCollation, opts)
+		if pkAfter {
+			sb.WriteString(scriptKeyConstraint(pkIdx, fullName, p.ds, opts, false))
+		}
 		sb.WriteString(lockEscalationStatement(p.table, fullName))
 		sb.WriteString(columnBindings(p.cols, fullName))
 

@@ -163,8 +163,77 @@ var gatedColumns = []gatedColumn{
 	// present on 17.0.1135.8.
 	{"fulltext_indexes", "index_version", "fi.index_version", SQLServer2025, false, ""},
 
+	// sys.stats — AUTO_DROP, 2022. Two call sites: the statistic read
+	// (statisticSelect) and the table/view script's (userStatisticsSelect).
+	// Confirmed on the catalog 2026-12-04: absent on 13.0.6500.1 and
+	// 14.0.2150.2, present on 17.0.1155.3.
+	{"stats", "auto_drop", "s.auto_drop", SQLServer2022, false, ""},
+	{"stats", "auto_drop", "s.auto_drop", SQLServer2022, false, ""},
+
 	// Service Broker has no entry here, deliberately — see
 	// TestServiceBrokerReadsNeedNoVersionGate below.
+}
+
+// buildGatedColumn is a gate colSinceBuilds decides: a column Microsoft
+// backported to service builds of older majors, so neither the major nor one
+// build of one major says whether an instance has it.
+type buildGatedColumn struct {
+	view   string        // catalog view or DMF, unqualified, in the sys schema
+	column string        // the column as the catalog names it
+	expr   string        // the col argument of the colSinceBuilds call, verbatim
+	since  ServerVersion // the first major that has it from RTM
+	floors buildFloors   // per older major, its first build with the column
+}
+
+var buildGatedColumns = []buildGatedColumn{
+	// sys.dm_db_stats_properties — persisted_sample_percent: 2016 SP1 CU4,
+	// 2017 CU1, 2019 RTM. Confirmed on the catalog 2026-12-04: present on
+	// 13.0.6500.1, absent on 14.0.2150.2 (RTM + GDR), present on 17.0.1155.3.
+	// One call site (persistedSamplePercentCol), shared by the statistic
+	// read and the table/view script's.
+	{"dm_db_stats_properties", "persisted_sample_percent", "sp.persisted_sample_percent", SQLServer2019, persistSampleBuilds},
+}
+
+// colSinceBuildsCall matches a colSinceBuilds call site's since and col.
+var colSinceBuildsCall = regexp.MustCompile(`colSinceBuilds\([^,]+,\s*(SQLServer\d+),\s*[^,]+,\s*"((?:[^"\\]|\\.)*)"`)
+
+// TestEveryVersionGateIsInTheInventory for the build gates.
+func TestEveryBuildGateIsInTheInventory(t *testing.T) {
+	inSource := map[string]int{}
+	sites := 0
+	for _, path := range gosmoSourceFiles(t) {
+		if path == "version_gate.go" {
+			continue
+		}
+		src, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatalf("read %s: %v", path, err)
+		}
+		for _, m := range colSinceBuildsCall.FindAllStringSubmatch(string(src), -1) {
+			inSource[m[1]+" "+m[2]]++
+		}
+		sites += strings.Count(string(src), "colSinceBuilds(")
+	}
+	if sum := sumCounts(inSource); sum != sites {
+		t.Errorf("scan matched %d colSinceBuilds calls but the source has %d", sum, sites)
+	}
+	inInventory := map[string]int{}
+	for _, g := range buildGatedColumns {
+		if !strings.Contains(g.expr, g.column) {
+			t.Errorf("%s.%s: expression %q does not name the column", g.view, g.column, g.expr)
+		}
+		inInventory[versionConstName(g.since)+" "+g.expr]++
+	}
+	for key, n := range inSource {
+		if inInventory[key] != n {
+			t.Errorf("build gate %q: %d call sites, %d inventory entries", key, n, inInventory[key])
+		}
+	}
+	for key, n := range inInventory {
+		if inSource[key] != n {
+			t.Errorf("build-gate inventory entry %q: %d entries, %d call sites — stale?", key, n, inSource[key])
+		}
+	}
 }
 
 // The seven Service Broker catalog views are the same shape on gosmo's floor

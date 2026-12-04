@@ -320,7 +320,7 @@ func TestScriptedStatisticsReadsNothingWhenNotAsked(t *testing.T) {
 // The read keeps only user-created statistics — never an auto-created
 // _WA_Sys_ one or an index's own — and groups each statistic's columns.
 func TestUserStatisticsSelect(t *testing.T) {
-	if q := userStatisticsSelect("= @p1"); !strings.Contains(q, "s.user_created = 1 AND s.object_id = @p1") ||
+	if q := userStatisticsSelect("= @p1", nil); !strings.Contains(q, "s.user_created = 1 AND s.object_id = @p1") ||
 		!strings.Contains(q, "ORDER  BY s.object_id, s.name, sc.stats_column_id") {
 		t.Errorf("userStatisticsSelect:\n%s", q)
 	}
@@ -384,5 +384,25 @@ func TestViewIndexesFollowTheView(t *testing.T) {
 	}
 	if got := viewIndexes(nil, nil, "[dbo].[v]", opts, false); got != "" {
 		t.Errorf("a plain view: %q", got)
+	}
+}
+
+// A table script's statistic is created on the empty table the script
+// creates, where SQL Server does not keep a persisted sample (verified
+// 2026-12-04): the script says how to persist it once the data is loaded.
+func TestScriptTableStatisticPersistedSampleNeedsRows(t *testing.T) {
+	st := &Statistic{Name: "s", IsUserCreated: true, AutoDrop: true, PersistedSamplePercent: 24.68}
+	got := scriptTableStatistic(scriptedStatistic{st: st, cols: []string{"c"}}, "[dbo].[t]", DefaultScriptOptions())
+	for _, want := range []string{
+		"CREATE STATISTICS [s] ON [dbo].[t] ([c]) WITH SAMPLE 25 PERCENT, PERSIST_SAMPLE_PERCENT = ON, AUTO_DROP = ON;",
+		"-- SQL Server persists a sample only for a statistic built over rows; once [dbo].[t] is loaded, run: UPDATE STATISTICS [dbo].[t] [s] WITH SAMPLE 25 PERCENT, PERSIST_SAMPLE_PERCENT = ON;",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("script:\n%s\nwant it to contain:\n%s", got, want)
+		}
+	}
+	st.PersistedSamplePercent = 0
+	if got := scriptTableStatistic(scriptedStatistic{st: st, cols: []string{"c"}}, "[dbo].[t]", DefaultScriptOptions()); strings.Contains(got, "UPDATE STATISTICS") {
+		t.Errorf("no persisted sample, yet the script says to persist one:\n%s", got)
 	}
 }

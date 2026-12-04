@@ -145,6 +145,18 @@ than failing:
 
 - A disabled **clustered** index is recreated and then disabled, as the
   source is — which takes the replayed table offline, faithfully.
+- **Per-column `ANSI_PADDING`** (2026-12-04) is recreated by a CREATE TABLE
+  plus an `ALTER TABLE … ADD` per run of columns under each setting
+  (`scripter_table_padding.go`, `TestLiveRoundTripANSIPadding` on 13, 14
+  and 17). A table whose columns disagree and that cannot be split that way —
+  temporal, ledger, graph, memory-optimized, a column set, FILESTREAM,
+  partitioned on or `TEXTIMAGE_ON` with its LOB column in a later run, or a
+  computed column over a later column — is one CREATE TABLE under ON with a
+  comment naming the unpadded columns it recreates padded.
+  `Table.AlterColumn` makes an unpadded column padded and cannot help it:
+  `ALTER COLUMN` pads whatever the session's `SET ANSI_PADDING` (verified
+  on 13, 14 and 17); only a table rebuild keeps it. Documented on the method,
+  not refused.
 
 ## Scripter fidelity: what `ScriptDatabase` still leaves out
 

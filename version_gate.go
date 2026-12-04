@@ -28,6 +28,15 @@ func (s *Server) serverMajorVersion() int {
 	return s.info.featureMajor()
 }
 
+// serverInfo is s.info, or nil for a nil Server — every ServerInfo gate
+// answers a nil receiver as newest.
+func (s *Server) serverInfo() *ServerInfo {
+	if s == nil {
+		return nil
+	}
+	return s.info
+}
+
 // serverMajorVersion is the Server rule for the database-scoped gates: 0 for a
 // Database with no Server as well.
 func (d *Database) serverMajorVersion() int {
@@ -85,6 +94,37 @@ func buildAtLeast(info *ServerInfo, v ServerVersion, build int) bool {
 		return false
 	}
 	return major != int(v) || info.VersionBuild >= build
+}
+
+// buildFloors gives, per older major, the first build of that major that has a
+// feature Microsoft backported to it. A major absent from the map never got it.
+type buildFloors map[ServerVersion]int
+
+// backportedAtLeast is buildAtLeast for a feature backported to more than one
+// older major: true when the instance is since or later, or a major floors
+// names at that major's build or later. An unread version, an Azure edition
+// and a nil ServerInfo count as newest, as majorAtLeast does.
+//
+// buildAtLeast alone cannot express it: sys.dm_db_stats_properties's
+// persisted_sample_percent is in 13.0.4446 (2016 SP1 CU4) and 14.0.3006 (2017
+// CU1), so buildAtLeast(info, SQLServer2016, 4446) is true for every 14 build,
+// 14.0.2150 included, which lacks the column and fails the read.
+func backportedAtLeast(info *ServerInfo, since ServerVersion, floors buildFloors) bool {
+	major := info.featureMajor()
+	if majorAtLeast(major, since) {
+		return true
+	}
+	floor, ok := floors[ServerVersion(major)]
+	return ok && info.VersionBuild >= floor
+}
+
+// colSinceBuilds is colSince for a column backportedAtLeast decides: col when
+// the instance has it, zero (a CAST to col's type) otherwise.
+func colSinceBuilds(info *ServerInfo, since ServerVersion, floors buildFloors, col, zero string) string {
+	if backportedAtLeast(info, since, floors) {
+		return col
+	}
+	return zero
 }
 
 // AtLeast reports whether the instance is v or later. An unread version, an

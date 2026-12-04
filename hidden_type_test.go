@@ -33,6 +33,7 @@ func TestHiddenTypeColumnIsKept(t *testing.T) {
 		int64(0), "",
 		"", "", "", "",
 		true,
+		false, false,
 	}
 	db, err := sql.Open("maskrow", "")
 	if err != nil {

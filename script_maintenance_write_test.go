@@ -239,3 +239,57 @@ func TestIndexWritesRefuseWhatTheIndexKindRefuses(t *testing.T) {
 		}, scriptUsePrefix + "ALTER INDEX [IX] ON [dbo].[t] REBUILD WITH (FILLFACTOR = 80, DATA_COMPRESSION = COLUMNSTORE)"},
 	})
 }
+
+// AUTO_DROP and PERSIST_SAMPLE_PERCENT reach the statement, and a persisted
+// sample with nothing to persist is refused rather than sent for the
+// server's error.
+func TestCreateStatisticAutoDropAndPersistSample(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		req  CreateStatisticRequest
+		want string
+	}{
+		{"auto drop", CreateStatisticRequest{AutoDrop: true}, "CREATE STATISTICS [st1] ON [dbo].[t] ([a]) WITH AUTO_DROP = ON"},
+		{"persisted sample", CreateStatisticRequest{SamplePercent: 30, PersistSamplePercent: true},
+			"CREATE STATISTICS [st1] ON [dbo].[t] ([a]) WITH SAMPLE 30 PERCENT, PERSIST_SAMPLE_PERCENT = ON"},
+		{"persisted full scan, every option", CreateStatisticRequest{FullScan: true, PersistSamplePercent: true, NoRecompute: true, Incremental: true, AutoDrop: true},
+			"CREATE STATISTICS [st1] ON [dbo].[t] ([a]) WITH FULLSCAN, PERSIST_SAMPLE_PERCENT = ON, NORECOMPUTE, INCREMENTAL = ON, AUTO_DROP = ON"},
+	} {
+		c.req.Name, c.req.Columns = "st1", []string{"a"}
+		got, err := buildCreateStatisticStatement("[dbo].[t]", c.req)
+		if err != nil || got != c.want {
+			t.Errorf("%s: %q, %v; want %q", c.name, got, err, c.want)
+		}
+	}
+	_, err := buildCreateStatisticStatement("[dbo].[t]", CreateStatisticRequest{Name: "st1", Columns: []string{"a"}, PersistSamplePercent: true})
+	if !errors.Is(err, ErrInvalidRequest) {
+		t.Errorf("persist with no sample: %v, want ErrInvalidRequest", err)
+	}
+}
+
+// Each option is refused on an instance that lacks it, before anything is
+// sent: AUTO_DROP before 2022, PERSIST_SAMPLE_PERCENT on a 2017 before CU1.
+func TestCreateStatisticRefusesOptionsTheInstanceLacks(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		info  *ServerInfo
+		req   CreateStatisticRequest
+		wantE bool
+	}{
+		{"auto drop on 2019", &ServerInfo{VersionMajor: 15, VersionBuild: 4000}, CreateStatisticRequest{AutoDrop: true}, true},
+		{"auto drop on 2022", &ServerInfo{VersionMajor: 16, VersionBuild: 1000}, CreateStatisticRequest{AutoDrop: true}, false},
+		{"persist on 2017 RTM GDR", &ServerInfo{VersionMajor: 14, VersionBuild: 2150}, CreateStatisticRequest{FullScan: true, PersistSamplePercent: true}, true},
+		{"persist on 2017 CU1", &ServerInfo{VersionMajor: 14, VersionBuild: 3006}, CreateStatisticRequest{FullScan: true, PersistSamplePercent: true}, false},
+	} {
+		ctx, script := WithScript(context.Background())
+		table := &Table{db: &Database{server: &Server{info: c.info}, Name: "App"}, Schema: "dbo", Name: "t"}
+		c.req.Name, c.req.Columns = "st1", []string{"a"}
+		_, err := table.CreateStatistic(ctx, c.req)
+		if got := errors.Is(err, ErrUnsupportedVersion); got != c.wantE {
+			t.Errorf("%s: %v, want ErrUnsupportedVersion = %v", c.name, err, c.wantE)
+		}
+		if c.wantE && len(script.Statements()) != 0 {
+			t.Errorf("%s: refused but still scripted %q", c.name, script.Statements())
+		}
+	}
+}

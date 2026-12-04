@@ -79,3 +79,27 @@ func TestLiveGatedColumnsMatchTheCatalog(t *testing.T) {
 		})
 	}
 }
+
+// The build gates are exact: backportedAtLeast decides from the build, so a
+// column present where the gate withholds it is a floor set too high, not a
+// tolerated over-gate.
+func TestLiveBuildGatedColumnsMatchTheCatalog(t *testing.T) {
+	db, ctx, done := liveDB(t)
+	defer done()
+
+	srv, err := NewServer(ctx, db)
+	if err != nil {
+		t.Fatalf("NewServer: %v", err)
+	}
+	info := srv.Info()
+	t.Logf("instance %s", info.ProductVersion)
+	for _, g := range buildGatedColumns {
+		t.Run(g.view+"."+g.column, func(t *testing.T) {
+			onServer := systemColumnExists(t, db, ctx, g.view, g.column)
+			if gateNames := backportedAtLeast(info, g.since, g.floors); gateNames != onServer {
+				t.Errorf("gate names %s.%s = %v on %s, but the instance has it = %v",
+					g.view, g.column, gateNames, info.ProductVersion, onServer)
+			}
+		})
+	}
+}

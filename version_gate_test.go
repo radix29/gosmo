@@ -622,3 +622,42 @@ func TestServerInfoAtLeastBuild(t *testing.T) {
 		}
 	}
 }
+
+// persisted_sample_percent was backported to two older majors at different
+// builds; 14.0.2150 (2017 RTM + GDR) is the instance this gate exists for —
+// buildAtLeast(2016, 4446) would name the column there and fail the read.
+func TestSupportsPersistSamplePercent(t *testing.T) {
+	for _, c := range []struct {
+		info *ServerInfo
+		want bool
+	}{
+		{nil, true},
+		{&ServerInfo{}, true},
+		{&ServerInfo{VersionMajor: 12, VersionBuild: 2000, EngineEdition: EngineAzureManagedInst}, true},
+		{&ServerInfo{VersionMajor: 13, VersionBuild: 4445}, false},
+		{&ServerInfo{VersionMajor: 13, VersionBuild: 4446}, true},
+		{&ServerInfo{VersionMajor: 13, VersionBuild: 6500}, true},
+		{&ServerInfo{VersionMajor: 14, VersionBuild: 2150}, false},
+		{&ServerInfo{VersionMajor: 14, VersionBuild: 3005}, false},
+		{&ServerInfo{VersionMajor: 14, VersionBuild: 3006}, true},
+		{&ServerInfo{VersionMajor: 15, VersionBuild: 2000}, true},
+		{&ServerInfo{VersionMajor: 17, VersionBuild: 1000}, true},
+	} {
+		if got := c.info.SupportsPersistSamplePercent(); got != c.want {
+			t.Errorf("%+v: SupportsPersistSamplePercent = %v, want %v", c.info, got, c.want)
+		}
+		srv := &Server{info: c.info}
+		named := strings.Contains(persistedSamplePercentCol(srv), "persisted_sample_percent")
+		if named != c.want {
+			t.Errorf("%+v: persistedSamplePercentCol names the column = %v, want %v", c.info, named, c.want)
+		}
+	}
+	for _, c := range []struct {
+		major int
+		want  bool
+	}{{13, false}, {14, false}, {15, false}, {16, true}, {17, true}, {0, true}} {
+		if got := (&ServerInfo{VersionMajor: c.major}).SupportsStatisticsAutoDrop(); got != c.want {
+			t.Errorf("major %d: SupportsStatisticsAutoDrop = %v, want %v", c.major, got, c.want)
+		}
+	}
+}

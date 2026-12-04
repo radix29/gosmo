@@ -4,7 +4,7 @@
 // module's name, an index's data space and incremental statistics, a table's
 // and an index's XML compression, a masking function's quotes, a DDL
 // trigger's SET options, a column's bound rule and default, an alias type's
-// rule schema, and a graph table's SELECT. Each is asserted on the catalog
+// rule schema, a graph table's SELECT, and the ANSI_PADDING of each column. Each is asserted on the catalog
 // after a replay (or on the replay running at all), never on the text.
 //
 //	go test -tags livedb . -run TestLiveRoundTrip -v \
@@ -529,5 +529,103 @@ func TestLiveRoundTripUserStatistics(t *testing.T) {
 	opts.Statistics = false
 	if off, err := NewScripter(src, opts).ScriptTable(ctx, "dbo", "t"); err != nil || strings.Contains(off, "CREATE STATISTICS") {
 		t.Errorf("Statistics off: %v\n%s", err, off)
+	}
+}
+
+// liveColumnPadding lists every user table's columns as
+// table.column_id.name=is_ansi_padded.
+const liveColumnPadding = `
+SELECT OBJECT_NAME(c.object_id) + '.' + CAST(c.column_id AS varchar(10)) + '.' + c.name + '=' +
+       CAST(c.is_ansi_padded AS varchar(1))
+FROM   sys.columns c
+WHERE  OBJECTPROPERTY(c.object_id, 'IsUserTable') = 1 AND OBJECT_NAME(c.object_id) <> 'cs'
+ORDER  BY 1`
+
+// TestLiveRoundTripANSIPadding replays a legacy table (every column created
+// under ANSI_PADDING OFF), one whose columns disagree in three runs with its
+// primary key on a later one, and a column-set table that cannot be split.
+// The first two must come back with the same is_ansi_padded per column, in
+// the same column order, store the same bytes, and leave the session ON.
+func TestLiveRoundTripANSIPadding(t *testing.T) {
+	db, ctx, done := liveDB(t)
+	defer done()
+	src, dropSrc := liveScratchDB(t, db, ctx, "gz_rt_pad_src")
+	defer dropSrc()
+	dst, dropDst := liveScratchDB(t, db, ctx, "gz_rt_pad_dst")
+	defer dropDst()
+
+	liveExecIn(t, src, ctx,
+		`SET ANSI_PADDING OFF;
+		 CREATE TABLE dbo.legacy (id int NOT NULL CONSTRAINT pk_legacy PRIMARY KEY, v varchar(10) NULL,
+		     b varbinary(10) NULL, n int NULL, c char(5) NULL, m varchar(max) NULL);
+		 CREATE TABLE dbo.mixed (id int IDENTITY(5,2) NOT NULL, v varchar(10) NULL, b varbinary(10) NULL,
+		     k AS (len([v])));
+		 SET ANSI_PADDING ON;`,
+		`SET ANSI_PADDING ON;
+		 ALTER TABLE dbo.mixed ADD w varchar(10) NOT NULL CONSTRAINT df_w DEFAULT ('x'), nw nvarchar(5) NULL;`,
+		`SET ANSI_PADDING OFF;
+		 ALTER TABLE dbo.mixed ADD x char(3) NULL;
+		 SET ANSI_PADDING ON;`,
+		`ALTER TABLE dbo.mixed ADD CONSTRAINT pk_mixed PRIMARY KEY (w)`,
+		`SET ANSI_PADDING OFF;
+		 CREATE TABLE dbo.cs (id int NOT NULL, v varchar(10) NULL, sp int SPARSE NULL, cs xml COLUMN_SET FOR ALL_SPARSE_COLUMNS);
+		 SET ANSI_PADDING ON;
+		 ALTER TABLE dbo.cs ADD w varchar(10) NULL;`,
+	)
+	// The fixture is what it claims: three runs in mixed, all OFF in legacy.
+	want := liveRowsAsStrings(t, src, ctx, liveColumnPadding)
+	if !slices.Contains(want, "=mixed.2.v=0") || !slices.Contains(want, "=mixed.5.w=1") || !slices.Contains(want, "=mixed.7.x=0") {
+		t.Fatalf("fixture: %v", want)
+	}
+
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if _, err := conn.ExecContext(ctx, "USE "+QuoteName(dst.Name)); err != nil {
+		t.Fatal(err)
+	}
+	sc := NewScripter(src, DefaultScriptOptions())
+	for _, tbl := range []string{"legacy", "mixed", "cs"} {
+		script, err := sc.ScriptTable(ctx, "dbo", tbl)
+		if err != nil {
+			t.Fatalf("ScriptTable %s: %v", tbl, err)
+		}
+		if tbl == "cs" && !strings.Contains(script, "-- [v]: created under SET ANSI_PADDING OFF") {
+			t.Errorf("cs: no note naming the column recreated padded:\n%s", script)
+		}
+		for _, batch := range splitGoBatches(script) {
+			if _, err := conn.ExecContext(ctx, batch); err != nil {
+				t.Fatalf("%s: the script does not run:\n%s\n\nfailing batch:\n%s\n\n%v", tbl, script, batch, err)
+			}
+		}
+		var on int
+		if err := conn.QueryRowContext(ctx, "SELECT CAST(SESSIONPROPERTY('ANSI_PADDING') AS int)").Scan(&on); err != nil || on != 1 {
+			t.Errorf("%s: the script left the session's ANSI_PADDING %d (%v), want 1:\n%s", tbl, on, err, script)
+		}
+		if tbl == "mixed" {
+			t.Logf("mixed:\n%s", script)
+		}
+	}
+	if got := liveRowsAsStrings(t, dst, ctx, liveColumnPadding); !slices.Equal(got, want) {
+		t.Errorf("column padding after replay:\n got  %v\n want %v", got, want)
+	}
+
+	const lengths = `SELECT CONCAT(DATALENGTH(v), ',', DATALENGTH(b), ',', DATALENGTH(w), ',', DATALENGTH(x), ',', k)
+FROM dbo.mixed`
+	for _, d := range []*Database{src, dst} {
+		liveExecIn(t, d, ctx,
+			`INSERT dbo.mixed (v, b, w, x) VALUES ('a  ', 0x0100, 'b  ', 'c')`,
+			`INSERT dbo.legacy (id, v, b, c) VALUES (1, 'a  ', 0x0100, 'c')`)
+	}
+	for _, q := range []string{lengths, `SELECT CONCAT(DATALENGTH(v), ',', DATALENGTH(b), ',', DATALENGTH(c)) FROM dbo.legacy`} {
+		s, d := liveScalar(t, src, ctx, q), liveScalar(t, dst, ctx, q)
+		if s != d {
+			t.Errorf("stored lengths: source %s, replay %s (%s)", s, d, q)
+		}
+	}
+	if got := liveScalar(t, src, ctx, lengths); got != "1,1,3,1,1" {
+		t.Errorf("fixture lengths %s, want 1,1,3,1,1", got)
 	}
 }

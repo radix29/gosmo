@@ -5,7 +5,9 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"math"
 	"math/big"
+	"strconv"
 	"strings"
 
 	"github.com/radix29/gosmo/tsql"
@@ -231,10 +233,18 @@ func (sc *Scripter) ScriptStatistic(ctx context.Context, schema, table, name str
 }
 
 // buildStatisticScript assembles one statistic's script from metadata
-// already read: its filter and its NORECOMPUTE and INCREMENTAL options, the
-// three things that make it the statistic it is. The sampling it was last
-// built with is not a property of the statistic and is not scripted; the
-// server picks its default sample, as SSMS's script leaves it to.
+// already read: its filter and its NORECOMPUTE, INCREMENTAL, AUTO_DROP and
+// persisted sample, the five things that make it the statistic it is. A
+// sample the statistic was last built with that is not persisted is not a
+// property of the statistic and is not scripted; the server picks its default
+// sample, as SSMS's script leaves it to.
+//
+// A persisted sample is restated as the sample that persists it: 100 as
+// FULLSCAN, a whole percent n as SAMPLE n PERCENT. A fractional one (a
+// persisted SAMPLE n ROWS reads back as, say, 24.68) has no T-SQL spelling —
+// SAMPLE takes a whole percent — so it is rounded up and a comment names the
+// original. Dropping it instead would let later automatic updates fall back
+// to the default sample with no trace in the script.
 //
 // The DROP is always guarded: DROP STATISTICS has no IF EXISTS form, and the
 // DROP half of DROP And CREATE must be re-runnable.
@@ -243,14 +253,23 @@ func buildStatisticScript(st *Statistic, cols []string, tableName string, opts S
 		QuoteLiteral(st.Name), QuoteLiteral(tableName))
 	drop := fmt.Sprintf("IF %s\n    DROP STATISTICS %s.%s;\nGO\n", exists, tableName, QuoteName(st.Name))
 	guard := fmt.Sprintf("IF NOT %s\n", exists)
+	req := CreateStatisticRequest{
+		Name:             st.Name,
+		Columns:          cols,
+		FilterDefinition: st.FilterDef,
+		NoRecompute:      st.NoRecompute,
+		Incremental:      st.IsIncremental,
+		AutoDrop:         st.AutoDrop,
+	}
+	// The note heads the CREATE: before its IF NOT EXISTS guard when there
+	// is one, so the guard and its statement stay adjacent.
+	note := persistedSample(st.PersistedSamplePercent, &req)
+	if opts.IncludeIfNotExists {
+		guard, note = note+guard, ""
+	}
 	return opts.envelopeErr(drop, guard, func(sb *strings.Builder) error {
-		stmt, err := buildCreateStatisticStatement(tableName, CreateStatisticRequest{
-			Name:             st.Name,
-			Columns:          cols,
-			FilterDefinition: st.FilterDef,
-			NoRecompute:      st.NoRecompute,
-			Incremental:      st.IsIncremental,
-		})
+		sb.WriteString(note)
+		stmt, err := buildCreateStatisticStatement(tableName, req)
 		if err != nil {
 			return err
 		}
@@ -258,6 +277,27 @@ func buildStatisticScript(st *Statistic, cols []string, tableName string, opts S
 		sb.WriteString(";\nGO\n")
 		return nil
 	})
+}
+
+// persistedSample sets req's sampling to persist pct, a statistic's
+// PersistedSamplePercent, and returns the comment line a fractional pct needs
+// ("" for none). 0 persists nothing and leaves req alone.
+func persistedSample(pct float64, req *CreateStatisticRequest) string {
+	if pct <= 0 {
+		return ""
+	}
+	req.PersistSamplePercent = true
+	whole := int(math.Ceil(pct))
+	if whole >= 100 {
+		req.FullScan = true
+	} else {
+		req.SamplePercent = whole
+	}
+	if float64(whole) == pct {
+		return ""
+	}
+	return "-- " + tsql.CommentSafe(fmt.Sprintf("The persisted sample was %s percent (a SAMPLE n ROWS); SAMPLE takes a whole percent, so it is rounded up to %d.",
+		strconv.FormatFloat(pct, 'f', -1, 64), whole)) + "\n"
 }
 
 // scriptedStatistic is one user-created statistic as a table or view script
@@ -272,13 +312,28 @@ type scriptedStatistic struct {
 // object selects ("= @p1", or allTables), one row per statistic column,
 // ordered so each statistic's rows are adjacent. An index's own statistic
 // and an auto-created one have user_created = 0.
-func userStatisticsSelect(object string) string {
+//
+// The persisted sample comes from sys.dm_db_stats_properties, OUTER APPLYed
+// as statisticSelect does, so a login that cannot read it gets NULL (none
+// persisted) rather than losing the statistic. The APPLY is left out where
+// the column is not there to read: on an instance without it, and on Fabric
+// DW, which has no such DMF to apply.
+func userStatisticsSelect(object string, srv *Server) string {
+	autoDrop, persisted, apply := "CAST(0 AS bit)", "CAST(NULL AS float)", ""
+	if !srv.IsFabricDW() {
+		autoDrop = bitSince(srv.serverMajorVersion(), SQLServer2022, "s.auto_drop")
+		if hasPersistedSamplePercent(srv) {
+			persisted = persistedSamplePercentCol(srv)
+			apply = "\nOUTER  APPLY sys.dm_db_stats_properties(s.object_id, s.stats_id) sp"
+		}
+	}
 	return `
 SELECT s.name, s.has_filter, ISNULL(s.filter_definition, ''),
-       s.no_recompute, s.is_incremental, c.name, s.object_id
+       s.no_recompute, s.is_incremental, ` + autoDrop + `,
+       ` + persisted + `, c.name, s.object_id
 FROM   sys.stats s
 JOIN   sys.stats_columns sc ON sc.object_id = s.object_id AND sc.stats_id = s.stats_id
-JOIN   sys.columns c ON c.object_id = sc.object_id AND c.column_id = sc.column_id
+JOIN   sys.columns c ON c.object_id = sc.object_id AND c.column_id = sc.column_id` + apply + `
 WHERE  s.user_created = 1 AND s.object_id ` + object + `
 ORDER  BY s.object_id, s.name, sc.stats_column_id`
 }
@@ -290,10 +345,13 @@ func scanUserStatistics(rows *sql.Rows, owner func(id int) *Table) (map[int][]sc
 	for rows.Next() {
 		var id int
 		var col string
+		var persisted sql.NullFloat64
 		st := &Statistic{IsUserCreated: true}
-		if err := rows.Scan(&st.Name, &st.HasFilter, &st.FilterDef, &st.NoRecompute, &st.IsIncremental, &col, &id); err != nil {
+		if err := rows.Scan(&st.Name, &st.HasFilter, &st.FilterDef, &st.NoRecompute, &st.IsIncremental,
+			&st.AutoDrop, &persisted, &col, &id); err != nil {
 			return nil, err
 		}
+		st.PersistedSamplePercent = persisted.Float64
 		t := owner(id)
 		if t == nil {
 			continue
@@ -322,7 +380,7 @@ func (sc *Scripter) scriptedStatistics(ctx context.Context, t *Table) ([]scripte
 			return pre.stats[t.ObjectID], nil
 		}
 	}
-	rows, err := sc.db.query(ctx, userStatisticsSelect("= @p1"), t.ObjectID)
+	rows, err := sc.db.query(ctx, userStatisticsSelect("= @p1", sc.db.server), t.ObjectID)
 	if err != nil {
 		return nil, fmt.Errorf("gosmo: read statistics for %s: %w", t.FullName(), err)
 	}
@@ -342,6 +400,13 @@ func (sc *Scripter) scriptedStatistics(ctx context.Context, t *Table) ([]scripte
 // A statistic whose filter the login cannot see becomes a comment naming it,
 // where ScriptStatistic refuses: recreated unfiltered it would be a different
 // statistic, and one statistic must not fail the whole table.
+//
+// A persisted sample is scripted but cannot take effect here: SQL Server keeps
+// PERSIST_SAMPLE_PERCENT only for a statistic built over rows, and the table
+// the script creates is empty (verified 2026-12-04 on 13.0.6500 and
+// 17.0.1155: the flag reads 0, and an UPDATE STATISTICS on the empty table
+// does not set it either). A comment gives the UPDATE STATISTICS to run once
+// the data is loaded.
 func scriptTableStatistic(s scriptedStatistic, tableName string, opts ScriptOptions) string {
 	if s.st.HasFilter && s.st.FilterDef == "" {
 		return "-- " + tsql.CommentSafe(fmt.Sprintf("Statistic %s on %s is not scripted: its filter is not visible to the login (it needs VIEW DEFINITION).",
@@ -354,6 +419,16 @@ func scriptTableStatistic(s scriptedStatistic, tableName string, opts ScriptOpti
 		// Unreachable from the catalog — a statistic has a name and a
 		// column — but a script must not lose one in silence.
 		return "-- " + tsql.CommentSafe(fmt.Sprintf("Statistic %s on %s is not scripted: %v", QuoteName(s.st.Name), tableName, err)) + "\n\n"
+	}
+	if pct := s.st.PersistedSamplePercent; pct > 0 {
+		var req CreateStatisticRequest
+		persistedSample(pct, &req)
+		sample := "FULLSCAN"
+		if !req.FullScan {
+			sample = fmt.Sprintf("SAMPLE %d PERCENT", req.SamplePercent)
+		}
+		script += "-- " + tsql.CommentSafe(fmt.Sprintf("SQL Server persists a sample only for a statistic built over rows; once %s is loaded, run: UPDATE STATISTICS %s %s WITH %s, PERSIST_SAMPLE_PERCENT = ON;",
+			tableName, tableName, QuoteName(s.st.Name), sample)) + "\n"
 	}
 	return script + "\n"
 }
