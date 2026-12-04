@@ -50,6 +50,7 @@ func TestMaskingFunctionReadsUnescaped(t *testing.T) {
 		int64(0), "",
 		"", "", "", "",
 		false,
+		false, false,
 	}
 	db, err := sql.Open("maskrow", "")
 	if err != nil {

@@ -47,7 +47,16 @@ type ScriptOptions struct {
 	ScriptDrops bool
 	// SchemaQualify prefixes object names with their schema.
 	SchemaQualify bool
-	// AnsiPadding emits SET ANSI_PADDING ON before CREATE TABLE.
+	// AnsiPadding emits SET ANSI_PADDING before CREATE TABLE, so the
+	// replayed columns pad as the original's do (Column.IsANSIPaddingOff):
+	// ON, or OFF for a table whose char/varchar/binary/varbinary columns were
+	// all created under OFF, set back ON after. A table whose columns
+	// disagree is a CREATE TABLE with the columns up to the first change and
+	// an ALTER TABLE … ADD per later run, each under its own setting; where
+	// the table's kind cannot be split that way, one CREATE TABLE under ON
+	// with a comment naming the columns it recreates padded. Off, no SET line
+	// is written and every column is in the CREATE TABLE, which then pads as
+	// the session replaying it says.
 	AnsiPadding bool
 	// ExtendedProperties restates the extended properties of what the script
 	// creates — EXEC sys.sp_addextendedproperty after the object, for it and

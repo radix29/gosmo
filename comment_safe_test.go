@@ -154,6 +154,14 @@ func TestScriptCommentsContainHostileNames(t *testing.T) {
 			}
 			return (&DatabaseObjectScript{Warnings: warn}).String()
 		},
+		"table with unsplittable ANSI_PADDING": func(n string) string {
+			return buildTableScript("s", "t", "d", tableScriptParts{
+				cols: []*Column{
+					{Name: n, DataType: DataTypeVarChar, MaxLength: 10, IsNullable: true, paddable: true, IsANSIPaddingOff: true},
+					{Name: "p", DataType: DataTypeVarChar, MaxLength: 10, IsNullable: true, paddable: true},
+				},
+				table: tableScriptOptions{IsMemoryOptimized: true}}, DefaultScriptOptions())
+		},
 		"database security unscriptable permission": func(n string) string {
 			return buildDatabaseSecurityScript("d", &databaseSecurity{grants: []securityGrant{
 				{grantee: n, state: "G", permission: n, class: 99, classDesc: n}}})

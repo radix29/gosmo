@@ -112,6 +112,18 @@ type Column struct {
 	// type's — UserDefinedDataType.Rule and .Default — and is left out here.
 	BoundRuleSchema, BoundRule       string
 	BoundDefaultSchema, BoundDefault string
+
+	// IsANSIPaddingOff is a char, varchar, binary or varbinary column, not
+	// (max), created under SET ANSI_PADDING OFF: it trims the trailing
+	// blanks (zero bytes) of what is stored in it, where a padded column
+	// keeps them. False for every other column, whatever the catalog's bare
+	// sys.columns.is_ansi_padded says — that reads 0 for types the setting
+	// does not apply to, and for a (max) column created under OFF, which is
+	// padded all the same. Always false on Fabric DW.
+	IsANSIPaddingOff bool
+	// paddable is a column ANSI_PADDING applies to, padded or not: the type
+	// half of IsANSIPaddingOff, which an alias type hides from DataType.
+	paddable bool
 }
 
 // The sys.columns.graph_type values for a graph table's internal columns.
@@ -178,7 +190,8 @@ SELECT c.name, c.column_id,
        ` + colSince(major, SQLServer2025, "ISNULL(c.vector_base_type_desc, '')", "CAST('' AS nvarchar(60))") + `,
        ISNULL(SCHEMA_NAME(br.schema_id), ''), ISNULL(br.name, ''),
        ISNULL(SCHEMA_NAME(bd.schema_id), ''), ISNULL(bd.name, ''),
-       ` + typeHiddenSQL + extra + `
+       ` + typeHiddenSQL + `,
+       ` + ansiPaddingSQL(d.server.IsFabricDW()) + extra + `
 FROM   sys.all_columns c
 LEFT   JOIN sys.types tp ON tp.user_type_id = c.user_type_id
 LEFT   JOIN sys.objects br
@@ -204,6 +217,23 @@ LEFT   JOIN (
        JOIN   sys.indexes i ON i.object_id = ic2.object_id AND i.index_id = ic2.index_id
        WHERE  i.is_primary_key = 1
        ) pk ON pk.object_id = c.object_id AND pk.column_id = c.column_id`
+}
+
+// ansiPaddingSQL is the select-list expressions for Column.IsANSIPaddingOff
+// and Column.paddable. The type test is on system_type_id, so an alias type
+// over varchar counts; a computed column is not stored as declared and never
+// counts. 167, 175, 165 and 173 are varchar, char, varbinary and binary. SQL
+// Server ignores the setting for every other type and for (max), and the
+// catalog's 0 there means nothing (checked on 13, 14 and 17: varchar(max) and
+// varbinary(max) created under OFF read 0 yet keep trailing blanks and zeros;
+// sql_variant reads 0 under ON too).
+func ansiPaddingSQL(fabricDW bool) string {
+	if fabricDW {
+		return "CAST(0 AS bit), CAST(0 AS bit)"
+	}
+	const paddable = "c.is_computed = 0 AND c.max_length <> -1 AND c.system_type_id IN (167, 175, 165, 173)"
+	return "CAST(CASE WHEN c.is_ansi_padded = 0 AND " + paddable + " THEN 1 ELSE 0 END AS bit),\n" +
+		"       CAST(CASE WHEN " + paddable + " THEN 1 ELSE 0 END AS bit)"
 }
 
 // Columns returns all columns for this table in ordinal order.
@@ -303,7 +333,7 @@ func scanColumn(scan func(...any) error, extra ...any) (*Column, error) {
 		&col.XMLSchemaCollectionSchema, &col.XMLSchemaCollection, &col.IsXMLDocument,
 		&col.VectorDimensions, &col.VectorBaseType,
 		&col.BoundRuleSchema, &col.BoundRule, &col.BoundDefaultSchema, &col.BoundDefault,
-		&col.IsTypeHidden,
+		&col.IsTypeHidden, &col.IsANSIPaddingOff, &col.paddable,
 	}, extra...)...); err != nil {
 		return nil, err
 	}
@@ -350,6 +380,12 @@ func scanColumn(scan func(...any) error, extra ...any) (*Column, error) {
 //
 // Changing or removing the sparse format or the mask is not this method's
 // job: neither is carried in ColumnDefinition, and both are kept.
+//
+// One attribute cannot be restated: a column created under ANSI_PADDING OFF
+// (Column.IsANSIPaddingOff) comes out padded, and from then on keeps the
+// trailing blanks and zero bytes it used to trim. ALTER COLUMN pads the
+// column whatever the session's SET ANSI_PADDING (checked on 13, 14 and 17),
+// so only rebuilding the table keeps it unpadded.
 func (t *Table) AlterColumn(ctx context.Context, col ColumnDefinition) error {
 	if col.Name == "" {
 		return invalidf("gosmo: alter column: name is required")

@@ -22,7 +22,9 @@ SELECT c.name, c.column_id,
        CAST('' AS nvarchar(60)),
        ISNULL(SCHEMA_NAME(br.schema_id), ''), ISNULL(br.name, ''),
        ISNULL(SCHEMA_NAME(bd.schema_id), ''), ISNULL(bd.name, ''),
-       CAST(CASE WHEN tp.user_type_id IS NULL THEN 1 ELSE 0 END AS bit)
+       CAST(CASE WHEN tp.user_type_id IS NULL THEN 1 ELSE 0 END AS bit),
+       CAST(CASE WHEN c.is_ansi_padded = 0 AND c.is_computed = 0 AND c.max_length <> -1 AND c.system_type_id IN (167, 175, 165, 173) THEN 1 ELSE 0 END AS bit),
+       CAST(CASE WHEN c.is_computed = 0 AND c.max_length <> -1 AND c.system_type_id IN (167, 175, 165, 173) THEN 1 ELSE 0 END AS bit)
 FROM   sys.all_columns c
 LEFT   JOIN sys.types tp ON tp.user_type_id = c.user_type_id
 LEFT   JOIN sys.objects br
@@ -72,7 +74,9 @@ SELECT c.name, c.column_id,
        CAST('' AS nvarchar(60)),
        ISNULL(SCHEMA_NAME(br.schema_id), ''), ISNULL(br.name, ''),
        ISNULL(SCHEMA_NAME(bd.schema_id), ''), ISNULL(bd.name, ''),
-       CAST(CASE WHEN tp.user_type_id IS NULL THEN 1 ELSE 0 END AS bit)
+       CAST(CASE WHEN tp.user_type_id IS NULL THEN 1 ELSE 0 END AS bit),
+       CAST(CASE WHEN c.is_ansi_padded = 0 AND c.is_computed = 0 AND c.max_length <> -1 AND c.system_type_id IN (167, 175, 165, 173) THEN 1 ELSE 0 END AS bit),
+       CAST(CASE WHEN c.is_computed = 0 AND c.max_length <> -1 AND c.system_type_id IN (167, 175, 165, 173) THEN 1 ELSE 0 END AS bit)
 FROM   sys.all_columns c
 LEFT   JOIN sys.types tp ON tp.user_type_id = c.user_type_id
 LEFT   JOIN sys.objects br
@@ -122,7 +126,9 @@ SELECT c.name, c.column_id,
        CAST('' AS nvarchar(60)),
        ISNULL(SCHEMA_NAME(br.schema_id), ''), ISNULL(br.name, ''),
        ISNULL(SCHEMA_NAME(bd.schema_id), ''), ISNULL(bd.name, ''),
-       CAST(CASE WHEN tp.user_type_id IS NULL THEN 1 ELSE 0 END AS bit)
+       CAST(CASE WHEN tp.user_type_id IS NULL THEN 1 ELSE 0 END AS bit),
+       CAST(CASE WHEN c.is_ansi_padded = 0 AND c.is_computed = 0 AND c.max_length <> -1 AND c.system_type_id IN (167, 175, 165, 173) THEN 1 ELSE 0 END AS bit),
+       CAST(CASE WHEN c.is_computed = 0 AND c.max_length <> -1 AND c.system_type_id IN (167, 175, 165, 173) THEN 1 ELSE 0 END AS bit)
 FROM   sys.all_columns c
 LEFT   JOIN sys.types tp ON tp.user_type_id = c.user_type_id
 LEFT   JOIN sys.objects br
@@ -172,7 +178,9 @@ SELECT c.name, c.column_id,
        CAST('' AS nvarchar(60)),
        ISNULL(SCHEMA_NAME(br.schema_id), ''), ISNULL(br.name, ''),
        ISNULL(SCHEMA_NAME(bd.schema_id), ''), ISNULL(bd.name, ''),
-       CAST(CASE WHEN tp.user_type_id IS NULL THEN 1 ELSE 0 END AS bit)
+       CAST(CASE WHEN tp.user_type_id IS NULL THEN 1 ELSE 0 END AS bit),
+       CAST(CASE WHEN c.is_ansi_padded = 0 AND c.is_computed = 0 AND c.max_length <> -1 AND c.system_type_id IN (167, 175, 165, 173) THEN 1 ELSE 0 END AS bit),
+       CAST(CASE WHEN c.is_computed = 0 AND c.max_length <> -1 AND c.system_type_id IN (167, 175, 165, 173) THEN 1 ELSE 0 END AS bit)
 FROM   sys.all_columns c
 LEFT   JOIN sys.types tp ON tp.user_type_id = c.user_type_id
 LEFT   JOIN sys.objects br
@@ -222,7 +230,9 @@ SELECT c.name, c.column_id,
        ISNULL(c.vector_base_type_desc, ''),
        ISNULL(SCHEMA_NAME(br.schema_id), ''), ISNULL(br.name, ''),
        ISNULL(SCHEMA_NAME(bd.schema_id), ''), ISNULL(bd.name, ''),
-       CAST(CASE WHEN tp.user_type_id IS NULL THEN 1 ELSE 0 END AS bit)
+       CAST(CASE WHEN tp.user_type_id IS NULL THEN 1 ELSE 0 END AS bit),
+       CAST(CASE WHEN c.is_ansi_padded = 0 AND c.is_computed = 0 AND c.max_length <> -1 AND c.system_type_id IN (167, 175, 165, 173) THEN 1 ELSE 0 END AS bit),
+       CAST(CASE WHEN c.is_computed = 0 AND c.max_length <> -1 AND c.system_type_id IN (167, 175, 165, 173) THEN 1 ELSE 0 END AS bit)
 FROM   sys.all_columns c
 LEFT   JOIN sys.types tp ON tp.user_type_id = c.user_type_id
 LEFT   JOIN sys.objects br

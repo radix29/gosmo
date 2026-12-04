@@ -19,7 +19,7 @@ import (
 func columnRow(name string, id int64, typ string, maxLen, prec, scale int64, nullable, identity, computed bool) []any {
 	return []any{name, id, typ, maxLen, prec, scale, nullable, identity, computed,
 		"", "", "", false, "", nil, nil, false, "sys", false, false, false, false, false, "",
-		int64(0), false, false, int64(0), false, "", "", "", "", "", false, int64(0), "", "", "", "", "", false}
+		int64(0), false, false, int64(0), false, "", "", "", "", "", false, int64(0), "", "", "", "", "", false, false, false}
 }
 
 // ordersColumns serves [sales].[Orders]'s columns, looked up by name: an
