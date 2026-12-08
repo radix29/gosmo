@@ -1,6 +1,5 @@
 # gosmo
 
-SQLServer Management Objects Library
 A Go library that mimics **Microsoft SQL Server Management Objects (SMO)** — without WMI, COM, or Windows-only dependencies.
 
 ```
@@ -14,26 +13,13 @@ go get github.com/radix29/gosmo
 **SQL Server 2016 SP1 (13.0.4001) and later**, on Windows and on Linux.
 `gosmo.MinimumServerVersion` states the floor in code.
 
-The floor is SP1 rather than 2016 RTM for one reason: `CREATE OR ALTER`
-arrived in 13.0.4001, and `Database.CreateStoredProcedure` emits it
-unconditionally (`procedure.go`) — the only statement gosmo builds that
-2016 RTM cannot parse. Every catalog read gosmo makes would run on RTM.
-Supporting it means rewriting that one statement as
-`IF EXISTS … ALTER … ELSE CREATE`; that is a deliberate decision, not an
-oversight, and `TestOnlyKnownSitesEmitCreateOrAlter` fails if a second
-such statement appears without one.
+The floor is SP1 because `CREATE OR ALTER` (13.0.4001) is emitted unconditionally
+by `Database.CreateStoredProcedure`, the only statement gosmo builds that 2016 RTM
+cannot parse; `TestOnlyKnownSitesEmitCreateOrAlter` guards it.
 
-`Scripter`'s module scripting is not a second site: `alterModuleDefinition`
-recognises a `CREATE OR ALTER` that the *server's own* stored definition
-already contains and passes it through unchanged. That text is the
-author's, not gosmo's.
-
-Azure SQL Managed Instance is supported and is version-gated separately.
-It reports a frozen `ProductVersion` — 12.0.2000.8, SQL Server 2014 — while
-running an 18.x engine that has every catalog column gosmo gates on 2016
-through 2022, so `ServerInfo.IsAzure()` routes it past `VersionMajor` and
-into the "treat as newest" branch. `Info().VersionMajor` keeps the 12 the
-server actually said, for callers that display a version.
+Azure SQL Managed Instance is supported and version-gated separately: it
+reports a frozen 12.0 `ProductVersion` but runs an 18.x engine, so
+`ServerInfo.IsAzure()` routes it to the "treat as newest" branch.
 
 Columns and syntax added after the floor are gated rather than assumed, and
 every gate is pinned three ways — see
@@ -177,66 +163,24 @@ pinned to the driver's own and importable without the driver as
 
 ---
 
-## Packages
-
-| Path        | Purpose                                                    |
-| ----------- | ---------------------------------------------------------- |
-| `/`         | All SMO types and logic                                    |
-| `examples/` | Eight runnable programs — see [`examples/README.md`](examples/README.md) |
-
----
-
 ## Running the examples
 
 ```
-export MSSQL_SERVER="localhost:1433"
-export MSSQL_USER="sa"
-export MSSQL_PASSWORD="YourPassword"
-export MSSQL_TRUST_CERT="true"     # self-signed dev cert
-
-go run ./examples                  # guided tour of the whole library
+export MSSQL_SERVER="localhost:1433" MSSQL_USER="sa" MSSQL_PASSWORD="YourPassword" MSSQL_TRUST_CERT="true"
+go run ./examples          # guided tour; seven more under examples/
 ```
 
-Seven more programs go deeper on one subject each:
-
-| Program | Covers |
-| --- | --- |
-| `go run ./examples/backup` | `BACKUP`/`RESTORE`, backup headers and history, progress callbacks, relocating files |
-| `go run ./examples/bulkcopy` | `BulkInsert` from a slice, a generator, and a streaming CSV |
-| `go run ./examples/diagnostic` | `AsSQLError`, `IsRetryable`, `ExecProc`, execution plans, search, dependencies, DMV reads |
-| `go run ./examples/jobs` | SQL Server Agent jobs, steps, schedules, operators, alerts |
-| `go run ./examples/maintain` | Files, fragmentation, index rebuilds, statistics, Query Store, change tracking |
-| `go run ./examples/scripting` | The `Scripter`, and `WithScript`'s collect-instead-of-execute mode |
-| `go run ./examples/security` | Logins, users, roles, and permissions from both directions |
-
-Each creates its own throwaway database and drops it afterwards; nothing
-already on the instance is modified. Authentication and the full environment
-variable list are documented in [`examples/README.md`](examples/README.md).
+Each example creates and drops its own throwaway database. See
+[`examples/README.md`](examples/README.md).
 
 ---
 
-## Features intentionally excluded (require WMI / COM / OS APIs)
+## Intentionally excluded (WMI / COM / OS APIs)
 
-- Hardware enumeration (disk, NIC, CPU details beyond what `sys.dm_os_sys_info` provides)
-- SQL Server service start/stop/restart
-- Performance counters via Windows PDH
-- SQL Server Browser service interaction — enumerating instances, reading
-  its configuration. The dual-stack Browser *dialer* is not an exception: it
-  fixes how the driver's own port lookup reaches the service, and asks it
-  nothing gosmo does not already need in order to connect.
-- Windows Event Log reading
-- Registry reads through a Windows API. `xp_instance_regread`, which the
-  server itself runs, is not one — it is how `Info().DefaultBackupPath` is
-  recovered on instances where `SERVERPROPERTY` does not report it — but
-  nothing here opens a registry from the client side.
-- WMI and performance-condition SQL Server Agent alerts — these are listed
-  by `srv.Alerts(ctx)` but not creatable or editable, since they depend on a
-  WMI provider or Windows performance counters. `Alert.IsEventAlert()` and
-  `srv.EventAlerts(ctx)` identify the manageable subset.
-- Multi-server Agent administration (master/target servers) — jobs are
-  created as `LOCAL`, enlisted on `(local)`
-
-All of the above require WMI or Windows-only APIs and are out of scope for a cross-platform Go library.
+Hardware enumeration, service start/stop, Windows performance counters, SQL
+Server Browser enumeration, Windows Event Log, client-side registry reads,
+WMI and performance-condition Agent alerts (listed, not creatable), and
+multi-server Agent administration.
 
 ---
 
