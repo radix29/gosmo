@@ -484,7 +484,7 @@ The instance and database halves pair up: `ServerResourceStat` and
 | XML indexes           | `t.XMLIndexes(ctx)` → `[]*XMLIndex` (primary/secondary/selective, and which primary) |
 | `Table.ForeignKeys`   | `t.ForeignKeys(ctx)` / `t.ForeignKeyByName(ctx, name)`; `t.ReferencingForeignKeys(ctx)` — the keys that reference the table, with their `DeleteAction`/`UpdateAction` (`ForeignKey.Schema`/`TableName` name the table a key is on), and `complete`: false when a key on a table the login cannot see does or may reference it |
 | `Table.Checks`        | `t.CheckConstraints(ctx)`             |
-| Graph edge constraints | `t.EdgeConstraints(ctx)` → `[]*EdgeConstraint` (2019+; empty below) |
+| Graph edge constraints | `t.EdgeConstraints(ctx)` → `[]*EdgeConstraint` (2019+; empty below); `t.ReferencingEdgeConstraints(ctx)` — the constraints naming a node table in a clause (`Schema`/`TableName` set), with `complete` as for `ReferencingForeignKeys` |
 | `Table.Statistics`    | `t.Statistics(ctx)` / `t.StatisticByName(ctx, name)` / `t.StatisticRef(name)` (no-I/O handle) |
 | `Table.Partitions`    | `t.Partitions(ctx)`                   |
 | `Table.Triggers`      | `t.Triggers(ctx)`                     |
@@ -597,7 +597,7 @@ instance is too old for is refused with `ErrUnsupportedVersion`.
 
 | SSMS equivalent                | gosmo                                     |
 | ------------------------------ | ----------------------------------------- |
-| Statistics of a table          | `t.Statistics(ctx)` / `t.CreateStatistic(ctx, gosmo.CreateStatisticRequest{...})` — name and columns, plus a sample, filter, `FULLSCAN`, `NORECOMPUTE`, `INCREMENTAL` |
+| Statistics of a table          | `t.Statistics(ctx)` / `t.CreateStatistic(ctx, gosmo.CreateStatisticRequest{...})` — name and columns, plus a sample, filter, `FULLSCAN`, `NORECOMPUTE`, `INCREMENTAL`, `AutoDrop` (2022+) and `PersistSamplePercent` (2019+, 2016/2017 from a build; `ServerInfo.SupportsStatisticsAutoDrop`/`SupportsPersistSamplePercent`); `Statistic.AutoDrop`/`PersistedSamplePercent` read them back |
 | Statistic's key columns        | `st.Columns(ctx)`                            |
 | `DBCC SHOW_STATISTICS` header  | `st.Header(ctx)` → `*StatisticHeader`        |
 | ... density vector             | `st.DensityVector(ctx)` → `[]*StatisticDensity` |

@@ -61,6 +61,8 @@ classDiagram
 
     class EdgeConstraint {
         +Name string
+        +Schema string
+        +TableName string
         +Clauses []EdgeConnection
         +DeleteAction string
         +IsDisabled bool
@@ -81,6 +83,8 @@ classDiagram
         +UnfilteredRows int64
         +NoRecompute bool
         +IsIncremental bool
+        +AutoDrop bool
+        +PersistedSamplePercent float64
         +ModificationCounter int64
         +Columns() []string
         +Header() *StatisticHeader
@@ -100,6 +104,8 @@ classDiagram
         +FilterDefinition string
         +NoRecompute bool
         +Incremental bool
+        +AutoDrop bool
+        +PersistSamplePercent bool
     }
 
     class StatisticHeader {

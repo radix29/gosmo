@@ -20,9 +20,10 @@ classDiagram
         +XMLIndexes() []*XMLIndex
         +ForeignKeys() []*ForeignKey
         +ForeignKeyByName(name) *ForeignKey
-        +ReferencingForeignKeys() []*ForeignKey
+        +ReferencingForeignKeys() ([]*ForeignKey, complete bool)
         +CheckConstraints() []*CheckConstraint
         +EdgeConstraints() []*EdgeConstraint
+        +ReferencingEdgeConstraints() ([]*EdgeConstraint, complete bool)
         +Statistics() []*Statistic
         +StatisticByName(name) *Statistic
         +StatisticRef(name) *Statistic
@@ -90,6 +91,7 @@ classDiagram
         +EncryptionType string
         +EncryptionAlgorithm string
         +IsFileStream bool
+        +IsANSIPaddingOff bool
         +GraphType int
         +XMLSchemaCollection string
         +VectorDimensions int

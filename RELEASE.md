@@ -3,27 +3,26 @@
 The current release, in brief. Detail and history are in
 [CHANGELOG.md](CHANGELOG.md).
 
-## v0.5.0
+## v0.6.0
 
 ### New
 
-- `Server.BuiltinPermissions`: the engine's permission vocabulary.
-- `FileNameSafe` exported; `PinnedConn` (`Conn`, `Home`, `Release`).
-- `ServerRoles` lists create/modify dates and owners.
+- `Table.ReferencingEdgeConstraints`; `EdgeConstraint.Schema` / `TableName`.
+- `MatchText`: `ObjectFilter`'s comparison in Go.
+- `ColumnTypes`: `rows.ColumnTypes` that survives the driver's CLR-type panic.
+- Statistics `AutoDrop` and `PersistSamplePercent` (create, read, script), with `ServerInfo.SupportsStatisticsAutoDrop` / `SupportsPersistSamplePercent`.
+- `Column.IsANSIPaddingOff`.
 
 ### Fixes
 
-- Direct Azure SQL Database and Fabric SQL database connections: per-database pools; accessibility probed in the target.
-- Whole-database scripting on Fabric Warehouse no longer fails on partition and graph metadata.
-- Entra sign-in reused when the tenant ID differs only in case.
-- Roles, schemas and foreign keys with hidden owners or targets are listed; scripting their CREATE is refused (`ErrDefinitionHidden`).
-- Snapshot sparse-file path no longer becomes an NTFS stream.
-- Bulk copy: `datetime`, `smalldatetime`, `datetimeoffset`, `decimal` and `money` conversion corrections.
-- `tsql.Spans` handles a number's exponent sign (`1e--5`).
+- Table scripts restate per-column `ANSI_PADDING` instead of always `ON`.
+- Fabric Warehouse catalog includes `queryinsights` views and columns.
+- Entra tenant and client IDs compared case-insensitively.
+- A cross-database call inside `InTransaction` on Azure SQL Database / Fabric SQL database is refused up front (`ErrUnsupported`).
+- Per-database pools are capped (8 cached, 2 idle) and retired when their database goes away.
 
 ### Changes
 
-- **Breaking:** `AcquireConn` returns `*PinnedConn`; end the session with `Release`.
-- `Close` and `ReleaseIdleConnections` cover the per-database pools.
-- `DatabaseRole.Owner`, `Schema.Owner`, `ForeignKey.Referenced*` are empty when not visible.
-- `golang-jwt/jwt/v5` v5.4.0 (indirect).
+- **Breaking:** `Table.ReferencingForeignKeys` returns `(keys, complete, err)`.
+- **Breaking:** `NameKey` / `SameName` ignore trailing spaces under every collation.
+- `azcore` v1.24.1, `golang.org/x/crypto` v0.60.0; `golang.org/x/net` dropped.

@@ -33,6 +33,8 @@ classDiagram
         +AtLeast(v ServerVersion) bool
         +AtLeastBuild(v ServerVersion, build int) bool
         +SupportsBackupCompression() bool
+        +SupportsStatisticsAutoDrop() bool
+        +SupportsPersistSamplePercent() bool
         +SupportsOnlineIndexOperations() bool
         EngineEdition is SERVERPROPERTY('EngineEdition');
         IsAzure folds the six Azure-hosted ones;
