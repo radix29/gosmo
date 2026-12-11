@@ -30,6 +30,20 @@ func (d *Database) Views(ctx context.Context, filter ObjectFilter) ([]*View, err
 	return moduleListWhere(ctx, d, "views", userViews, viewExtra, where, args, scanView)
 }
 
+// ViewsInSchema returns all visible views in schema, including shipped views
+// such as Fabric's queryinsights views. Schema matching follows the database's
+// collation; unlike SystemViews, this is not limited to sys/INFORMATION_SCHEMA.
+func (d *Database) ViewsInSchema(ctx context.Context, schema string) ([]*View, error) {
+	if schema == "" {
+		return nil, fmt.Errorf("gosmo: views in schema: %w", ErrSchemaRequired)
+	}
+	source := moduleSource{
+		from: "sys.all_views o",
+		kind: "SCHEMA_NAME(o.schema_id) COLLATE DATABASE_DEFAULT = @p1",
+	}
+	return moduleListWhere(ctx, d, "views in schema", source, viewExtra, "", []any{schema}, scanView)
+}
+
 var (
 	userViews   = moduleSource{from: "sys.views o", kind: "o.is_ms_shipped = 0"}
 	systemViews = moduleSource{from: "sys.all_objects o", kind: "o.type = 'V' AND o.is_ms_shipped = 1 AND o.schema_id IN (3, 4)", system: true}
