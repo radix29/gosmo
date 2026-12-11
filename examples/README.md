@@ -38,33 +38,22 @@ Every program reads the same variables, handled in
 | `MSSQL_ENCRYPT` | `""`, `true`, `false`, or `strict` |
 | `MSSQL_TRUST_CERT` | `true` skips TLS certificate validation |
 
-Azure methods take the usual `AZURE_TENANT_ID` / `AZURE_CLIENT_ID` /
-`AZURE_CLIENT_SECRET` / `AZURE_CLIENT_CERT_PATH` variables; `demo.Connect`'s
-doc comment lists which each one needs.
+Azure methods also read `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`,
+`AZURE_CLIENT_SECRET`, `AZURE_CLIENT_CERT_PATH`; see `demo.Connect`.
 
 ## What they touch
 
-Each program creates its own throwaway database — `GoSMOBackupDemo`,
-`GoSMOSecurityDemo`, … — and drops it at the end, along with any login, job,
-operator, category, schedule or alert it made. Nothing that already exists on
-the instance is modified; a program that fails partway still runs its cleanup,
-because `demo.Must` panics rather than exiting and every `main` defers
-`demo.Exit()` first.
+Each program creates a throwaway database (`GoSMOBackupDemo`, …) and drops it,
+plus any login, job, operator, category, schedule or alert it made, even on
+failure (`demo.Must` panics; every `main` defers `demo.Exit()`). Nothing
+pre-existing is modified.
 
-Not covered by any program: Always On availability groups, database
-mirroring endpoints, and the certificate exchange between them. All three
-need a multi-instance cluster rather than the single throwaway database
-these build, so they are exercised by `live_availability_group_test.go`
-(`-tags livedb`) instead.
-
-Two things they cannot clean up: `backup/` leaves its `.bak` file behind (SQL
-Server has no "delete file" verb), and `jobs/` needs SQL Server Agent running
-for the run/history section — it says so and skips it otherwise.
+Not covered: Always On, mirroring endpoints and their certificates (they need
+a cluster; see `live_availability_group_test.go`, `-tags livedb`). Not cleaned
+up: `backup/`'s `.bak` file. `jobs/` skips run/history without SQL Server Agent.
 
 ## test_db.sql
 
-[`test_db.sql`](test_db.sql) is unrelated to the programs above: it builds
-three realistic sample databases (`RetailShop`, `HealthClinic`,
-`HRManagement`) with views, procedures, logins and users, for poking at gosmo
-against something more interesting than an empty instance. Run it with
-`sqlcmd` or SSMS, not with `go run`.
+Unrelated to the programs: builds sample databases (`RetailShop`,
+`HealthClinic`, `HRManagement`) with views, procedures, logins and users. Run
+it with `sqlcmd` or SSMS.
