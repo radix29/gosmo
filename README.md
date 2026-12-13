@@ -99,6 +99,11 @@ Hardware enumeration, service start/stop, performance counters, Browser
 enumeration, Windows Event Log, registry reads, WMI and performance-condition
 Agent alerts (listed, not creatable), multi-server Agent administration.
 
+## Co-Author
+
+[Jovan Popovic](https://www.linkedin.com/in/jovan-popovic/) is co-author of
+this library, alongside goSSMS and its sibling libraries.
+
 ## Contributing
 
 Pull requests are welcome. Please open an issue first for anything beyond a
