@@ -204,8 +204,9 @@ func buildUpdateScript(schema, name string, cols []*Column) string {
 // a variable declared for it and selected back afterwards, since an OUTPUT
 // argument has to be a variable — a placeholder there would not parse.
 func buildExecuteScript(schema, name string, params []*Parameter) string {
+	rv := returnValueVariable(params)
 	var sb strings.Builder
-	sb.WriteString("DECLARE @return_value int;\n")
+	fmt.Fprintf(&sb, "DECLARE %s int;\n", rv)
 	for _, p := range params {
 		if p.IsOutput {
 			// The variable keeps the parameter's own @name: DECLARE takes an
@@ -215,7 +216,7 @@ func buildExecuteScript(schema, name string, params []*Parameter) string {
 			fmt.Fprintf(&sb, "DECLARE %s %s;\n", p.Name, p.TypeString())
 		}
 	}
-	fmt.Fprintf(&sb, "\nEXEC @return_value = %s", qualifiedName(schema, name))
+	fmt.Fprintf(&sb, "\nEXEC %s = %s", rv, qualifiedName(schema, name))
 	for i, p := range params {
 		sep := "\n     "
 		if i > 0 {
@@ -233,8 +234,26 @@ func buildExecuteScript(schema, name string, params []*Parameter) string {
 			fmt.Fprintf(&sb, "SELECT %s AS %s;\n", p.Name, QuoteLiteral(p.Name))
 		}
 	}
-	sb.WriteString("SELECT 'Return Value' = @return_value;\nGO\n")
+	fmt.Fprintf(&sb, "SELECT 'Return Value' = %s;\nGO\n", rv)
 	return sb.String()
+}
+
+// returnValueVariable names the variable the EXEC template stores the return
+// code in: @return_value, or @return_value_2, _3, … when a parameter already
+// has that name. An OUTPUT parameter's variable keeps the parameter's name, so
+// a clash would declare one variable twice (Msg 134) and send the return code
+// and the OUTPUT value to the same place. The match is case-insensitive, the
+// safe side under any collation: a variable name compares under the database
+// collation.
+func returnValueVariable(params []*Parameter) string {
+	taken := func(v string) bool {
+		return slices.ContainsFunc(params, func(p *Parameter) bool { return strings.EqualFold(p.Name, v) })
+	}
+	v := "@return_value"
+	for i := 2; taken(v); i++ {
+		v = fmt.Sprintf("@return_value_%d", i)
+	}
+	return v
 }
 
 // buildFunctionCallScript assembles the call template for a function. A

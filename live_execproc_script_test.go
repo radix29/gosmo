@@ -271,3 +271,47 @@ AS
 		t.Errorf("scripted EXEC lengths = %v, bound call = %v\n%s", scripted, bound, stmt)
 	}
 }
+
+// Script As EXECUTE for a procedure whose OUTPUT parameter is itself named
+// @return_value: the template once declared @return_value twice (Msg 134).
+// Run as generated, it must parse and bring back both the OUTPUT value and
+// the return code, each in its own variable.
+func TestLiveScriptExecuteReturnValueParameter(t *testing.T) {
+	db, ctx, done := liveDB(t)
+	defer done()
+	d, drop := liveScratchDB(t, db, ctx, "gosmo_live_execrv")
+	defer drop()
+	if _, err := d.exec(ctx, "CREATE PROCEDURE dbo.rv @RETURN_VALUE int OUTPUT AS SET @RETURN_VALUE = 7; RETURN 3;"); err != nil {
+		t.Fatalf("create procedure: %v", err)
+	}
+	script, err := NewScripter(d, ScriptOptions{}).ScriptExecute(ctx, "dbo", "rv")
+	if err != nil {
+		t.Fatalf("ScriptExecute: %v", err)
+	}
+	t.Logf("script:\n%s", script)
+	batch := "USE [gosmo_live_execrv];\n" + strings.TrimSuffix(script, "GO\n")
+	rows, err := db.QueryContext(ctx, batch)
+	if err != nil {
+		t.Fatalf("SQL Server refused the scripted EXEC: %v\n%s", err, script)
+	}
+	defer rows.Close()
+	var got []int
+	for {
+		for rows.Next() {
+			var v int
+			if err := rows.Scan(&v); err != nil {
+				t.Fatalf("scan: %v", err)
+			}
+			got = append(got, v)
+		}
+		if !rows.NextResultSet() {
+			break
+		}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("running the scripted EXEC: %v\n%s", err, script)
+	}
+	if len(got) != 2 || got[0] != 7 || got[1] != 3 {
+		t.Errorf("result sets = %v, want [7 3] (OUTPUT value, then return code)", got)
+	}
+}
