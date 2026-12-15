@@ -42,6 +42,7 @@ classDiagram
         +UserDefinedFunctionRef(schema, name) *UserDefinedFunction
         +Parameters(schema, name) []*Parameter
         +ReturnType(schema, name) *Parameter
+        +ViewsInSchema(schema) []*View
         +SystemViews() []*View
         +SystemViewsFiltered(filter) []*View
         +SystemStoredProcedures() []*StoredProcedure

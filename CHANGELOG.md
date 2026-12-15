@@ -4,6 +4,20 @@ All notable changes to gosmo are documented here, newest first, from
 `v0.0.4` onward — this is the history. `RELEASE.md` carries the current
 release only, as a short summary of the entry below it.
 
+## v0.6.1
+
+A small release: one new listing for Fabric Query Insights, a dependency bump
+and a shorter README. Not breaking.
+
+### Added
+
+- **`Database.ViewsInSchema(ctx, schema)`** returns every visible view in one schema, shipped views included (Fabric Warehouse's `queryinsights` views, for one). It reads `sys.all_views`, so unlike `SystemViews` it is not limited to `sys` and `INFORMATION_SCHEMA`, and unlike `Views` it does not drop Microsoft-shipped objects. The schema name matches under the database's collation; an empty schema returns `ErrSchemaRequired` before any statement is built.
+
+### Changed
+
+- Dependencies: `golang.org/x/text` v0.45.0, `golang.org/x/crypto` v0.61.0 (indirect), `golang.org/x/sys` v0.51.0 (indirect).
+- Documentation: `README.md` and `examples/README.md` are shorter, with the Azure method details updated, and `README.md` gains a co-author section. `ARCHITECTURE.md` and the database-handle diagram list `ViewsInSchema`.
+
 ## v0.6.0
 
 A scripting-fidelity and Azure-pool release. gosmo now scripts per-column
