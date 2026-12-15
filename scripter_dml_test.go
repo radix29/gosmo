@@ -80,6 +80,47 @@ func TestBuildExecuteScriptDeclaresOutputParameters(t *testing.T) {
 	}
 }
 
+// A parameter named @return_value (any case) must not share the return-code
+// variable: an OUTPUT one declared it twice (Msg 134, verified live), and
+// even an input one is renamed around, the matching being case-insensitive.
+func TestBuildExecuteScriptReturnValueAvoidsParameterNames(t *testing.T) {
+	for _, tc := range []struct {
+		desc   string
+		params []*Parameter
+		want   string
+	}{
+		{"no clash", []*Parameter{{Name: "@x", DataType: DataTypeInt, IsOutput: true}}, "@return_value"},
+		{"OUTPUT clash", []*Parameter{{Name: "@return_value", DataType: DataTypeInt, IsOutput: true}}, "@return_value_2"},
+		{"input clash", []*Parameter{{Name: "@return_value", DataType: DataTypeInt}}, "@return_value_2"},
+		{"case-insensitive clash", []*Parameter{{Name: "@RETURN_VALUE", DataType: DataTypeInt, IsOutput: true}}, "@return_value_2"},
+		{"suffix taken too", []*Parameter{
+			{Name: "@return_value", DataType: DataTypeInt, IsOutput: true},
+			{Name: "@Return_Value_2", DataType: DataTypeInt, IsOutput: true},
+		}, "@return_value_3"},
+	} {
+		got := buildExecuteScript("dbo", "usp_rv", tc.params)
+		for _, want := range []string{
+			"DECLARE " + tc.want + " int;\n",
+			"EXEC " + tc.want + " = [dbo].[usp_rv]",
+			"SELECT 'Return Value' = " + tc.want + ";",
+		} {
+			if !strings.Contains(got, want) {
+				t.Errorf("%s: missing %q:\n%s", tc.desc, want, got)
+			}
+		}
+		seen := map[string]bool{}
+		for line := range strings.Lines(got) {
+			if v, ok := strings.CutPrefix(line, "DECLARE "); ok {
+				v = strings.ToLower(strings.Fields(v)[0])
+				if seen[v] {
+					t.Errorf("%s: %s declared twice:\n%s", tc.desc, v, got)
+				}
+				seen[v] = true
+			}
+		}
+	}
+}
+
 // G6: an alias type's unqualified name resolves against the executing user's
 // default schema — another type, or none — so a parameter of one is rendered
 // qualified and without a length, as a column of one is.
