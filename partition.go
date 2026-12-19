@@ -394,6 +394,16 @@ type TableSpaceInfo struct {
 	FileGroup  string
 }
 
+// allocationUnitContainer matches one allocation unit without multiplying it
+// by a columnstore's row groups. Deferred-drop containers have no live owner.
+const allocationUnitContainer = `(a.type = 2 AND a.container_id = p.partition_id)
+    OR (a.type IN (1,3) AND a.container_id <> 0
+        AND (a.container_id = p.hobt_id OR EXISTS (
+            SELECT 1 FROM sys.column_store_row_groups rg
+            WHERE rg.object_id = p.object_id AND rg.index_id = p.index_id
+              AND rg.partition_number = p.partition_number
+              AND rg.delta_store_hobt_id = a.container_id)))`
+
 // SpaceUsed returns space usage for the table.
 func (t *Table) SpaceUsed(ctx context.Context) (*TableSpaceInfo, error) {
 	if err := t.requireLoaded("space used for"); err != nil {
@@ -411,7 +421,7 @@ SELECT
      JOIN   sys.filegroups fg ON fg.data_space_id = idx.data_space_id
      WHERE  idx.object_id = @p1 AND idx.index_id IN (0,1)) AS filegroup
 FROM   sys.partitions p
-JOIN   sys.allocation_units a ON a.container_id = p.partition_id
+JOIN   sys.allocation_units a ON ` + allocationUnitContainer + `
 JOIN   sys.indexes i ON i.object_id = p.object_id AND i.index_id = p.index_id
 WHERE  p.object_id = @p1`
 
@@ -462,7 +472,7 @@ SELECT
     MIN(fg.name) AS filegroup
 FROM   sys.partitions p
 JOIN   sys.tables t ON t.object_id = p.object_id
-JOIN   sys.allocation_units a ON a.container_id = p.partition_id
+JOIN   sys.allocation_units a ON ` + allocationUnitContainer + `
 JOIN   sys.indexes i ON i.object_id = p.object_id AND i.index_id = p.index_id
 LEFT   JOIN sys.indexes base ON base.object_id = p.object_id AND base.index_id IN (0,1)
 LEFT   JOIN sys.filegroups fg ON fg.data_space_id = base.data_space_id

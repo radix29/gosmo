@@ -59,7 +59,7 @@ JOIN   sys.data_spaces ds ON ds.data_space_id = i.data_space_id
 LEFT   JOIN sys.partition_schemes ps ON ps.data_space_id = i.data_space_id
 LEFT   JOIN sys.partition_functions pf ON pf.function_id = ps.function_id
 LEFT   JOIN sys.partitions p ON p.object_id = i.object_id AND p.index_id = i.index_id
-LEFT   JOIN sys.allocation_units a ON a.container_id = p.partition_id
+LEFT   JOIN sys.allocation_units a ON ` + allocationUnitContainer + `
 WHERE  ` + target + `
 GROUP  BY ds.name, ds.type, pf.name, i.object_id, i.index_id`
 
@@ -98,7 +98,7 @@ WHERE  ` + target + ` AND s.index_level = 0 AND s.alloc_unit_type_desc = N'IN_RO
 SELECT a.type_desc, SUM(a.used_pages), SUM(a.used_pages) * 8
 FROM   sys.indexes i
 JOIN   sys.partitions p ON p.object_id = i.object_id AND p.index_id = i.index_id
-JOIN   sys.allocation_units a ON a.container_id = p.partition_id
+JOIN   sys.allocation_units a ON ` + allocationUnitContainer + `
 WHERE  ` + target + `
 GROUP  BY a.type_desc
 ORDER  BY a.type_desc`
