@@ -206,9 +206,13 @@ func probeServerSignIn(ctx context.Context, opts ConnectionOptions, cfg *entraCo
 		return serverSignIn{}, err
 	}
 	connector.Dialer = dialerFor(opts)
+	bounded, err := newLoginConnector(connector, opts)
+	if err != nil {
+		return serverSignIn{}, err
+	}
 	ctx, cancel := context.WithTimeout(ctx, opts.ConnectTimeout)
 	defer cancel()
-	conn, err := connector.Connect(ctx)
+	conn, err := bounded.Connect(ctx)
 	if err == nil { // on failure conn is a typed nil, whose Close panics
 		conn.Close()
 	}

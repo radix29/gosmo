@@ -66,6 +66,9 @@ write, drop them; never mutate pre-existing objects.
   (four Entra methods shipped unable to connect): go through `buildConnector`
   and assert on `msdsn.Parse(dsn).Parameters` (`auth_test.go`'s `driverParams`).
   A known unfixed bug is pinned with a `knownBroken` marker.
+- **Every native connector dial, including sign-in probes, uses `newLoginConnector`.**
+  The driver's `connection timeout` also limits query I/O; it is not a
+  substitute for the login-only bound.
 - **A live test closes its connection with `t.Cleanup`, never `defer`,** when it
   drops objects in a `t.Cleanup` — a deferred close runs first and every drop
   fails silently.

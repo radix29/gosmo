@@ -158,7 +158,10 @@ func TestFailedConnectEvictsTheBrowserReply(t *testing.T) {
 	if err != nil {
 		t.Fatalf("buildConnector: %v", err)
 	}
-	dc := poolConnector(connector, opts)
+	dc, err := poolConnector(connector, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, ok := dc.(evictingConnector); !ok {
 		t.Fatalf("poolConnector for a named instance = %T, want evictingConnector", dc)
 	}
@@ -200,7 +203,11 @@ func TestFailedConnectEvictsTheBrowserReplyForALocalAlias(t *testing.T) {
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
-			if conn, err := poolConnector(connector, opts).Connect(ctx); err == nil {
+			dc, err := poolConnector(connector, opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if conn, err := dc.Connect(ctx); err == nil {
 				conn.Close()
 				t.Fatal("Connect succeeded against a closed port")
 			}
@@ -211,8 +218,7 @@ func TestFailedConnectEvictsTheBrowserReplyForALocalAlias(t *testing.T) {
 	}
 }
 
-// Only a pool that probes Browser through gosmo's dialer is wrapped; every
-// other connector goes to sql.OpenDB as it was built.
+// Only a pool that probes Browser through gosmo's dialer evicts cached replies.
 func TestPoolConnectorWrapsOnlyTheBrowserCase(t *testing.T) {
 	for server, wrapped := range map[string]bool{`host\inst`: true, "host": false, `host\inst,1433`: false} {
 		opts := ConnectionOptions{Server: server, User: "u", Password: "p"}
@@ -221,7 +227,10 @@ func TestPoolConnectorWrapsOnlyTheBrowserCase(t *testing.T) {
 		if err != nil {
 			t.Fatalf("buildConnector(%q): %v", server, err)
 		}
-		dc := poolConnector(connector, opts)
+		dc, err := poolConnector(connector, opts)
+		if err != nil {
+			t.Fatal(err)
+		}
 		if _, ok := dc.(evictingConnector); ok != wrapped {
 			t.Errorf("poolConnector(%q) wrapped = %v, want %v", server, ok, wrapped)
 		}

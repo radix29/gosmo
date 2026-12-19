@@ -300,7 +300,7 @@ func (c *browserProbeConn) SetWriteDeadline(t time.Time) error {
 // too — because it costs only one re-probe, where telling a stale port apart
 // from every other failure would mean second-guessing the driver's errors.
 type evictingConnector struct {
-	*mssql.Connector
+	driver.Connector
 	host string
 }
 
@@ -312,16 +312,17 @@ func (c evictingConnector) Connect(ctx context.Context) (driver.Conn, error) {
 	return conn, err
 }
 
-// poolConnector is what sql.OpenDB is given for connector: evictingConnector
-// when connector probes Browser through browserDialer, connector itself
-// otherwise. host is the one opts.address reads out of opts.Server,
-// which is the host the driver sends the probe to.
-func poolConnector(connector *mssql.Connector, opts ConnectionOptions) driver.Connector {
+// poolConnector bounds login I/O and, for browserDialer, evicts failed probes.
+func poolConnector(connector *mssql.Connector, opts ConnectionOptions) (driver.Connector, error) {
+	login, err := newLoginConnector(connector, opts)
+	if err != nil {
+		return nil, err
+	}
 	if _, ok := connector.Dialer.(browserDialer); !ok {
-		return connector
+		return login, nil
 	}
 	host, _, _ := opts.address()
-	return evictingConnector{Connector: connector, host: host}
+	return evictingConnector{Connector: login, host: host}, nil
 }
 
 // fanOutConn is a net.Conn over several UDP sockets aimed at the same host on
