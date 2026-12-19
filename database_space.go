@@ -225,7 +225,7 @@ WITH alloc AS (
                 THEN CASE WHEN a.type = 1 THEN a.data_pages ELSE a.used_pages END
                 ELSE 0 END AS data_pages
     FROM   sys.partitions p
-    JOIN   sys.allocation_units a ON a.container_id = p.partition_id
+    JOIN   sys.allocation_units a ON ` + allocationUnitContainer + `
     LEFT   JOIN sys.internal_tables it
            ON it.object_id = p.object_id AND it.internal_type IN (` + spaceusedInternalTypes + `)
 )
