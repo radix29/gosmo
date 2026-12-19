@@ -316,10 +316,10 @@ func commonDSNValues(opts ConnectionOptions) url.Values {
 	// Rounded up: the driver takes whole seconds and reads 0 as "no timeout",
 	// so truncating turned a 500ms timeout into none at all.
 	timeout := strconv.Itoa(int((opts.ConnectTimeout + time.Second - 1) / time.Second))
-	q.Set("connection timeout", timeout)
-	// The driver applies "connection timeout" only to I/O after the dial; the
-	// dial runs on its own 15 s default, so without this a 500ms timeout to an
-	// unroutable host took 15 s. A caller's ExtraParams entry replaces it.
+	// The driver's timeout lasts for the whole socket, including queries and
+	// their cancellation. loginConnector bounds login I/O and write progress
+	// without retaining a read deadline on a checked-out connection.
+	q.Set("connection timeout", "0")
 	q.Set("dial timeout", timeout)
 
 	if opts.TrustServerCertificate {
@@ -585,6 +585,11 @@ const maskedSecret = "XXXXX"
 // exactly as they are sent, and fails with the error Connect would fail with
 // for the same options. Use it to show a user what is being dialled, to log
 // it, or to hand it to another go-mssqldb client.
+//
+// Connect bounds login I/O in its connector. By default this string disables
+// the driver's socket-wide "connection timeout" so it cannot time out later
+// queries. Another client must supply its own login I/O bound in addition
+// to the dial timeout carried here.
 //
 // With maskSecrets, every password, client secret, certificate password,
 // access token and user assertion in it is replaced by a fixed placeholder, so the result is safe

@@ -176,8 +176,9 @@ func TestConnectTimeoutRoundsUpToWholeSeconds(t *testing.T) {
 		if err != nil {
 			t.Fatalf("msdsn.Parse: %v", err)
 		}
-		if cfg.ConnTimeout != want {
-			t.Errorf("ConnectTimeout %v → driver ConnTimeout %v (param %q), want %v", d, cfg.ConnTimeout, p["connection timeout"], want)
+		if cfg.DialTimeout != want || cfg.ConnTimeout != 0 {
+			t.Errorf("ConnectTimeout %v: DialTimeout %v, ConnTimeout %v (param %q), want %v and no query I/O timeout",
+				d, cfg.DialTimeout, cfg.ConnTimeout, p["connection timeout"], want)
 		}
 	}
 }
@@ -200,8 +201,8 @@ func TestConnectTimeoutBoundsTheDial(t *testing.T) {
 		if err != nil {
 			t.Fatalf("msdsn.Parse: %v", err)
 		}
-		if cfg.DialTimeout != want || cfg.ConnTimeout != want {
-			t.Errorf("ConnectTimeout %v → DialTimeout %v, ConnTimeout %v; want both %v", d, cfg.DialTimeout, cfg.ConnTimeout, want)
+		if cfg.DialTimeout != want || cfg.ConnTimeout != 0 {
+			t.Errorf("ConnectTimeout %v → DialTimeout %v, ConnTimeout %v; want %v and zero", d, cfg.DialTimeout, cfg.ConnTimeout, want)
 		}
 
 		// baseDSN, the access-token-provider path, shares the builder.
@@ -209,7 +210,7 @@ func TestConnectTimeoutBoundsTheDial(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%v: baseDSN: %v", d, err)
 		}
-		if cfg, err := msdsn.Parse(base); err != nil || cfg.DialTimeout != want {
+		if cfg, err := msdsn.Parse(base); err != nil || cfg.DialTimeout != want || cfg.ConnTimeout != 0 {
 			t.Errorf("baseDSN: ConnectTimeout %v → DialTimeout %v (%v), want %v", d, cfg.DialTimeout, err, want)
 		}
 	}
@@ -244,8 +245,8 @@ func TestExtraParamsOverrideTheDialTimeout(t *testing.T) {
 			if err != nil {
 				t.Fatalf("msdsn.Parse: %v", err)
 			}
-			if cfg.DialTimeout != 3*time.Second || cfg.ConnTimeout != 30*time.Second {
-				t.Errorf("%s with %q: DialTimeout %v, ConnTimeout %v; want 3s, 30s", name, key, cfg.DialTimeout, cfg.ConnTimeout)
+			if cfg.DialTimeout != 3*time.Second || cfg.ConnTimeout != 0 {
+				t.Errorf("%s with %q: DialTimeout %v, ConnTimeout %v; want 3s, zero", name, key, cfg.DialTimeout, cfg.ConnTimeout)
 			}
 		}
 	}

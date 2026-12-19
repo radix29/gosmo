@@ -74,7 +74,7 @@ func buildPoolConnector(opts ConnectionOptions) (driver.Connector, error) {
 	if err != nil {
 		return nil, err
 	}
-	return poolConnector(connector, opts), nil
+	return poolConnector(connector, opts)
 }
 
 func (c *retargetingConnector) current() driver.Connector {

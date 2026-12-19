@@ -217,6 +217,8 @@ type ConnectionOptions struct {
 	// the TCP dial included. Defaults to 30s when zero. It is rounded up to
 	// whole seconds, which is all the driver takes. A "dial timeout" entry in
 	// ExtraParams overrides it for the dial alone.
+	// It also bounds a stalled socket write, never the time a query spends
+	// waiting for the server to execute.
 	ConnectTimeout time.Duration
 
 	// ApplicationName is shown in sys.dm_exec_sessions.program_name.
