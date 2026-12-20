@@ -8,7 +8,6 @@ package gosmo
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"maps"
 	"slices"
@@ -45,7 +44,7 @@ JOIN   sys.database_principals grantor ON grantor.principal_id = dp.grantor_prin
 // PermissionEntry values. It returns bare errors; the caller names the scope
 // it was reading. DatabasePermissions does its own scan because its
 // DatabasePermissionEntry keeps permission and state as plain strings.
-func scanPermissionEntries(rows *sql.Rows) ([]*PermissionEntry, error) {
+func scanPermissionEntries(rows rowSource) ([]*PermissionEntry, error) {
 	var grants []*PermissionEntry
 	for rows.Next() {
 		g := &PermissionEntry{}
@@ -80,7 +79,7 @@ ORDER  BY pr.name, dp.permission_name`
 	}
 	defer rows.Close()
 
-	grants, err := scanPermissionEntries(rows.Rows)
+	grants, err := scanPermissionEntries(rows)
 	if err != nil {
 		return nil, fmt.Errorf("gosmo: permissions for %s: %w", ref, err)
 	}
@@ -263,7 +262,7 @@ ORDER  BY pr.name, dp.permission_name`
 	}
 	defer rows.Close()
 
-	grants, err := scanPermissionEntries(rows.Rows)
+	grants, err := scanPermissionEntries(rows)
 	if err != nil {
 		return nil, fmt.Errorf("gosmo: schema permissions for %q in %q: %w", schemaName, d.Name, err)
 	}

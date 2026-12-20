@@ -4,12 +4,89 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
+	"errors"
 	"fmt"
 	"io"
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 )
+
+func TestCapabilitiesCancellationAfterFinalScanIsNotSuccessful(t *testing.T) {
+	for _, scope := range []string{"server", "database"} {
+		for _, cancelled := range []bool{false, true} {
+			t.Run(scope+"/"+map[bool]string{false: "healthy", true: "cancelled"}[cancelled], func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					ctx, cancel := context.WithCancel(t.Context())
+					defer cancel()
+					roles, permissions := ProbedServerRoles, ProbedServerPermissions
+					match, granted, denied := "IS_SRVROLEMEMBER", "VIEW SERVER STATE", "ALTER ANY LOGIN"
+					if scope == "database" {
+						roles, permissions = ProbedDatabaseRoles, ProbedDatabasePermissions
+						match, granted, denied = "IS_ROLEMEMBER", "SELECT", "ALTER"
+					}
+					var values [][]driver.Value
+					for _, role := range roles {
+						var answer int64
+						if role == "public" {
+							answer = 1
+						}
+						values = append(values, []driver.Value{"R", role, answer})
+					}
+					for _, permission := range permissions {
+						var answer int64
+						if permission == granted {
+							answer = 1
+						}
+						values = append(values, []driver.Value{"P", permission, answer})
+					}
+					connector := &mappingCompletionConnector{match: match, cancelAtRow: len(values)}
+					if cancelled {
+						connector.cancel = cancel
+					}
+					pool := sql.OpenDB(connector)
+					defer pool.Close()
+					captured.reset(
+						cannedRow{match: "HAS_DBACCESS", cols: []string{"access"}, row: []driver.Value{true}},
+						cannedRow{match: match, cols: []string{"kind", "name", "answer"}, rows: values},
+					)
+					s := &Server{db: pool, info: &ServerInfo{VersionMajor: 16, EngineEdition: EngineExpress}}
+					var result any
+					var hasGranted, permitsDenied bool
+					var err error
+					if scope == "server" {
+						c, readErr := s.Capabilities(ctx)
+						err = readErr
+						if c != nil {
+							result, hasGranted, permitsDenied = c, c.Has(granted), c.Allows(denied)
+						}
+					} else {
+						c, readErr := s.DatabaseRef("testdb").Capabilities(ctx)
+						err = readErr
+						if c != nil {
+							result, hasGranted, permitsDenied = c, c.Has(granted), c.Allows(denied)
+							if !c.Accessible {
+								t.Fatal("healthy access fixture was treated as inaccessible")
+							}
+						}
+					}
+					if !connector.scanned || cancelled && ctx.Err() == nil {
+						t.Fatal("fixture did not cancel in the final capability row")
+					}
+					if cancelled {
+						if !errors.Is(err, context.Canceled) || result != nil {
+							t.Fatalf("cancelled capability probe presented as success: result-present=%v err=%v", result != nil, err)
+						}
+					} else if err != nil || result == nil || !hasGranted || permitsDenied {
+						t.Fatalf("healthy capability states lost: result-present=%v granted=%v denied-permitted=%v err=%v",
+							result != nil, hasGranted, permitsDenied, err)
+					}
+				})
+			})
+		}
+	}
+}
 
 // -- the pure parts ----------------------------------------------------------
 

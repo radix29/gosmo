@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	mssql "github.com/microsoft/go-mssqldb"
@@ -153,6 +154,42 @@ func TestUnansweredQueryFailsTheTest(t *testing.T) {
 	}
 	if q := f.Queries(); !q[len(q)-1].Exec {
 		t.Errorf("exec recorded as %+v", q[len(q)-1])
+	}
+}
+
+func TestPanickingRuleDoesNotDeadlockDatabaseConnectionCleanup(t *testing.T) {
+	for _, matcher := range []bool{false, true} {
+		t.Run(fmt.Sprintf("matcher=%v", matcher), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				tb := &recordingTB{TB: t}
+				f := gosmotest.New(tb)
+				s := f.Server()
+				boom := errors.New("synthetic driver panic")
+				f.OnFunc(func(q gosmotest.Query) bool {
+					if q.Arg(1) != "panic" {
+						return false
+					}
+					if matcher {
+						panic(boom)
+					}
+					return true
+				}, func(gosmotest.Query) gosmotest.Result { panic(boom) })
+				f.On("WHERE  o.name = @p1", gosmotest.Rows(objectRow(2, "dbo", "healthy", "U", "USER_TABLE")))
+				db := s.DatabaseRef("app")
+				_, err := db.ObjectByName(t.Context(), "dbo", "panic")
+				if !errors.Is(err, gosmotest.ErrResponderPanic) || !errors.Is(err, boom) {
+					t.Fatalf("panicking rule did not return a diagnostic error: %v", err)
+				}
+				if len(tb.errs) != 1 || !strings.Contains(tb.errs[0], "panic") {
+					t.Fatalf("panicking fixture did not fail its test: %v", tb.errs)
+				}
+				got, err := db.ObjectsNamed(t.Context(), "healthy")
+				if err != nil || len(got) != 1 || got[0].Name != "healthy" {
+					t.Fatalf("failed driver callback prevented the next read: got=%v err=%v", got, err)
+				}
+				s.Close()
+			})
+		})
 	}
 }
 

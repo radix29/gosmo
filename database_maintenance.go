@@ -97,6 +97,9 @@ func (d *Database) CheckDB(ctx context.Context, opts CheckDBOptions) ([]*CheckDB
 			return err
 		}
 		found, err = scanCheckDBRows(rows)
+		if err == nil {
+			err = ctx.Err()
+		}
 		return err
 	})
 	if err != nil {

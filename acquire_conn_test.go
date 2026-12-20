@@ -6,8 +6,78 @@ import (
 	"database/sql/driver"
 	"errors"
 	"testing"
+	"testing/synctest"
 	"time"
 )
+
+func TestPinnedConnCancellationAfterScanIsNotSuccessful(t *testing.T) {
+	completionErr := errors.New("driver completion failed")
+	for _, method := range []string{"acquire", "release"} {
+		for _, database := range []string{"", "testdb"} {
+			for _, tc := range []struct {
+				name      string
+				cancelled bool
+				closeErr  error
+				wantErr   error
+			}{
+				{name: "healthy"},
+				{name: "cancelled", cancelled: true, wantErr: context.Canceled},
+				{name: "driver error", closeErr: completionErr, wantErr: completionErr},
+			} {
+				t.Run(method+"/"+database+"/"+tc.name, func(t *testing.T) {
+					synctest.Test(t, func(t *testing.T) {
+						ctx, cancel := context.WithCancel(t.Context())
+						defer cancel()
+						connector := &mappingCompletionConnector{match: "SELECT DB_NAME()"}
+						pool := sql.OpenDB(connector)
+						defer pool.Close()
+						captured.reset(cannedRow{
+							match: "SELECT DB_NAME()", cols: []string{"name"}, row: []driver.Value{"testdb"},
+						})
+						var pinned *PinnedConn
+						if method == "release" {
+							var err error
+							pinned, err = AcquireConn(t.Context(), pool, database)
+							if err != nil {
+								t.Fatal(err)
+							}
+							defer pinned.Conn.Close()
+							connector.scanned = false
+						}
+						if tc.cancelled {
+							connector.cancel = cancel
+						}
+						connector.closeErr = tc.closeErr
+						var name string
+						var err error
+						if method == "acquire" {
+							pinned, err = AcquireConn(ctx, pool, database)
+							if pinned != nil {
+								defer pinned.Conn.Close()
+								name = pinned.Home()
+							}
+						} else {
+							name, err = pinned.Release(ctx)
+						}
+						if !connector.scanned {
+							t.Fatal("fixture did not scan the final prologue field")
+						}
+						if tc.wantErr != nil {
+							if !errors.Is(err, tc.wantErr) || name != "" || method == "acquire" && pinned != nil {
+								t.Fatalf("failed pinned read presented as success: pinned=%v name=%q err=%v", pinned != nil, name, err)
+							}
+							if tc.cancelled && pool.Stats().OpenConnections != 0 {
+								t.Fatal("cancelled prologue returned its connection to the pool")
+							}
+						} else if err != nil || name != "testdb" {
+							t.Fatalf("healthy pinned read lost: name=%q err=%v", name, err)
+						}
+					})
+				})
+			}
+		}
+	}
+}
 
 // fakeAcquireConn simulates one pooled connection: its first query
 // (AcquireConn's prologue) returns execErr, if set, and flips valid false as

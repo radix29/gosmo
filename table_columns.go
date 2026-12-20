@@ -251,7 +251,7 @@ ORDER  BY c.column_id`
 	}
 	defer rows.Close()
 
-	cols, err := scanColumns(rows.Rows)
+	cols, err := scanColumns(rows)
 	if err != nil {
 		return nil, fmt.Errorf("gosmo: list columns for %s: %w", t.FullName(), err)
 	}
@@ -283,7 +283,7 @@ ORDER  BY c.column_id`
 	}
 	defer rows.Close()
 
-	cols, err := scanColumns(rows.Rows)
+	cols, err := scanColumns(rows)
 	if err != nil {
 		return nil, fmt.Errorf("gosmo: list columns for %s in %q: %w", ref, d.Name, err)
 	}
@@ -297,7 +297,7 @@ ORDER  BY c.column_id`
 }
 
 // scanColumns reads the column shape columnSelect returns.
-func scanColumns(rows *sql.Rows) ([]*Column, error) {
+func scanColumns(rows rowSource) ([]*Column, error) {
 	var cols []*Column
 	for rows.Next() {
 		col, err := scanColumn(rows.Scan)

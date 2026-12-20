@@ -2,12 +2,14 @@ package gosmo
 
 import (
 	"context"
+	"database/sql"
 	"database/sql/driver"
 	"errors"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -111,6 +113,56 @@ func TestMaintenanceRefusals(t *testing.T) {
 var checkDBColumns = []string{"Error", "Level", "State", "MessageText", "RepairLevel", "Status", "DbId", "DbFragId",
 	"ObjectId", "IndexId", "PartitionId", "AllocUnitId", "RidDbId", "RidPruId", "File", "Page", "Slot",
 	"RefDbId", "RefPruId", "RefFile", "RefPage", "RefSlot", "Allocation"}
+
+func TestCheckDBCancellationAfterScanIsNotSuccessful(t *testing.T) {
+	completionErr := errors.New("driver completion failed")
+	for _, tc := range []struct {
+		name      string
+		cancelled bool
+		closeErr  error
+		wantErr   error
+	}{
+		{name: "healthy"},
+		{name: "cancelled", cancelled: true, wantErr: context.Canceled},
+		{name: "driver error", closeErr: completionErr, wantErr: completionErr},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				connector := &mappingCompletionConnector{match: "DBCC CHECKDB", closeErr: tc.closeErr}
+				if tc.cancelled {
+					connector.cancel = cancel
+				}
+				pool := sql.OpenDB(connector)
+				defer pool.Close()
+				values := map[string]driver.Value{
+					"Error": int64(8939), "Level": int64(16), "State": int64(98),
+					"MessageText": "Table error", "RepairLevel": "repair_rebuild",
+					"ObjectId": int64(1), "IndexId": int64(2), "File": int64(1), "Page": int64(376),
+				}
+				row := make([]driver.Value, len(checkDBColumns))
+				for i, column := range checkDBColumns {
+					row[i] = values[column]
+				}
+				captured.reset(cannedRow{match: connector.match, cols: checkDBColumns, row: row})
+				d := &Database{server: &Server{db: pool, info: &ServerInfo{VersionMajor: 16, EngineEdition: EngineExpress}}, Name: "testdb"}
+				found, err := d.CheckDB(ctx, CheckDBOptions{PhysicalOnly: true})
+				if !connector.scanned {
+					t.Fatal("fixture did not scan the final CHECKDB column")
+				}
+				if tc.wantErr != nil {
+					if !errors.Is(err, tc.wantErr) || found != nil {
+						t.Fatalf("failed CHECKDB presented as success: found=%v err=%v", found, err)
+					}
+				} else if err != nil || len(found) != 1 || found[0].Error != 8939 ||
+					found[0].Message != "Table error" || found[0].Page != 376 {
+					t.Fatalf("healthy CHECKDB findings lost: found=%v err=%v", found, err)
+				}
+			})
+		})
+	}
+}
 
 // CheckDB reads its rows by column name, so the fake serves them in a
 // shuffled order with an extra column, and the values must still land in

@@ -198,8 +198,15 @@ func AcquireConn(ctx context.Context, db *sql.DB, database string) (*PinnedConn,
 			return nil, fmt.Errorf("gosmo: acquire connection: %w", err)
 		}
 		var home string
-		if err := conn.QueryRowContext(ctx, prologue).Scan(&home); err != nil {
-			conn.Close() // dead — evicted from the pool via driver.Validator.IsValid
+		err = conn.QueryRowContext(ctx, prologue).Scan(&home)
+		if err == nil {
+			err = ctx.Err()
+		}
+		if err != nil {
+			if ctx.Err() != nil {
+				DiscardConn(conn)
+			}
+			conn.Close()
 			if ctx.Err() != nil || attempt >= readRetryAttempts || !IsTransient(err) {
 				return nil, wrapErr(err)
 			}
@@ -241,7 +248,11 @@ func (p *PinnedConn) Release(ctx context.Context) (string, error) {
 	p.released = true
 	defer p.Conn.Close()
 	var name string
-	if err := p.Conn.QueryRowContext(ctx, "SELECT DB_NAME()").Scan(&name); err != nil {
+	err := p.Conn.QueryRowContext(ctx, "SELECT DB_NAME()").Scan(&name)
+	if err == nil {
+		err = ctx.Err()
+	}
+	if err != nil {
 		DiscardConn(p.Conn)
 		return "", withAllMessages(err)
 	}

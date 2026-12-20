@@ -7,6 +7,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"testing/synctest"
 )
 
 // TestHiddenTypeColumnIsKept pins the read of a column whose alias type the
@@ -73,5 +74,76 @@ func TestHiddenCLRTypeRendersEmpty(t *testing.T) {
 	p := &Parameter{DataType: "", MaxLength: -1, IsUserDefinedType: true, IsTypeHidden: true}
 	if got := p.TypeString(); got != "" {
 		t.Errorf("TypeString = %q, want empty", got)
+	}
+}
+
+func columnCompletionFixture() cannedRow {
+	row := []driver.Value{
+		"Email", int64(1), "nvarchar", int64(100), int64(0), int64(0), true, false, false,
+		"", "", "",
+		false, "SQL_Latin1_General_CP1_CI_AS",
+		nil, nil,
+		false,
+		"sys", false,
+		false, false,
+		false, false,
+		"",
+		int64(0), false, false,
+		int64(0), false,
+		"", "", "",
+		"", "", false,
+		int64(0), "",
+		"", "", "", "",
+		false,
+		false, false,
+	}
+	names := make([]string, len(row))
+	for i := range names {
+		names[i] = "column"
+	}
+	return cannedRow{match: "FROM   sys.all_columns c", cols: names, row: row}
+}
+
+func TestColumnsCancellationAfterScanIsNotSuccessful(t *testing.T) {
+	for _, method := range []string{"table", "object", "table type"} {
+		for _, cancelled := range []bool{false, true} {
+			t.Run(method+"/"+map[bool]string{false: "healthy", true: "cancelled"}[cancelled], func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					ctx, cancel := context.WithCancel(t.Context())
+					defer cancel()
+					connector := &mappingCompletionConnector{match: "FROM   sys.all_columns c"}
+					if cancelled {
+						connector.cancel = cancel
+					}
+					pool := sql.OpenDB(connector)
+					defer pool.Close()
+					captured.reset(columnCompletionFixture())
+					d := &Database{server: &Server{db: pool}, Name: "testdb"}
+					var columns []*Column
+					var err error
+					switch method {
+					case "table":
+						table := &Table{db: d, ObjectID: 1, Schema: "dbo", Name: "Contacts"}
+						columns, err = table.Columns(ctx)
+					case "object":
+						columns, err = d.ObjectColumns(ctx, "dbo", "Contacts")
+					case "table type":
+						tableType := &UserDefinedTableType{db: d, TypeTableObjectID: 1, Schema: "dbo", Name: "Contacts"}
+						columns, err = tableType.Columns(ctx)
+					}
+					if !connector.scanned {
+						t.Fatal("fixture did not scan the final column metadata field")
+					}
+					if cancelled {
+						if !errors.Is(err, context.Canceled) || columns != nil {
+							t.Fatalf("cancelled column read presented as success: columns=%v err=%v", columns, err)
+						}
+					} else if err != nil || len(columns) != 1 || columns[0].Name != "Email" ||
+						columns[0].TypeString() != "nvarchar(50)" {
+						t.Fatalf("healthy columns lost: columns=%v err=%v", columns, err)
+					}
+				})
+			})
+		}
 	}
 }

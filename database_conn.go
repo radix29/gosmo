@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	mssql "github.com/microsoft/go-mssqldb"
@@ -213,11 +214,27 @@ func (d *Database) execShown(ctx context.Context, q, shown string, args ...any) 
 // the *sql.Conn pinned for the read (see Database.query), which *sql.Rows.Close
 // alone leaves checked out of the pool, and the read's link to the Server's
 // lifetime (see Server.bound). Either may be nil; a server-scoped read off the
-// pool pins no connection.
+// pool pins no connection. The read context also preserves cancellation when
+// EOF closes sql.Rows before its cancellation watcher records an error.
 type dbRows struct {
 	*sql.Rows
 	conn    *sql.Conn
 	release func()
+	ctxMu   sync.Mutex
+	ctx     context.Context
+	ctxErr  error
+}
+
+func (r *dbRows) Err() error {
+	if err := r.Rows.Err(); err != nil {
+		return err
+	}
+	r.ctxMu.Lock()
+	defer r.ctxMu.Unlock()
+	if r.ctx != nil {
+		return r.ctx.Err()
+	}
+	return r.ctxErr
 }
 
 func (r *dbRows) Close() error {
@@ -227,6 +244,12 @@ func (r *dbRows) Close() error {
 			err = cerr
 		}
 	}
+	// Preserve cancellation before releasing the bound context cancels it for cleanup.
+	r.ctxMu.Lock()
+	if r.ctx != nil {
+		r.ctxErr, r.ctx = r.ctx.Err(), nil
+	}
+	r.ctxMu.Unlock()
 	if r.release != nil {
 		r.release()
 		r.release = nil
@@ -338,7 +361,7 @@ func (d *Database) query(ctx context.Context, q string, args ...any) (*dbRows, e
 			release()
 			return nil, err
 		}
-		return &dbRows{Rows: rows, release: release}, nil
+		return &dbRows{Rows: rows, release: release, ctx: ctx}, nil
 	}
 	query, qargs, err := d.procRead(q, args)
 	if err != nil {
@@ -368,7 +391,7 @@ func (d *Database) query(ctx context.Context, q string, args ...any) (*dbRows, e
 			conn.Close()
 			return nil, err
 		}
-		return &dbRows{Rows: rows, conn: conn, release: release}, nil
+		return &dbRows{Rows: rows, conn: conn, release: release, ctx: ctx}, nil
 	})
 	if err != nil {
 		release()
@@ -419,9 +442,14 @@ func (d *Database) queryOn(ctx context.Context, t *serverTx, q string, args ...a
 // from q's own failure, as query does — scan never sees a USE failure, which
 // it could otherwise wrap or map to something else, and sees the call's own
 // failed row for a failure in q.
-func (d *Database) queryRow(ctx context.Context, scan func(*sql.Row) error, q string, args ...any) error {
+func (d *Database) queryRow(ctx context.Context, scan func(*sql.Row) error, q string, args ...any) (err error) {
 	ctx, release := d.server.bound(ctx)
 	defer release()
+	defer func() {
+		if err == nil {
+			err = ctx.Err()
+		}
+	}()
 	if t := txFrom(ctx, d.server); t != nil {
 		if err := d.reachableIn(t); err != nil {
 			return err

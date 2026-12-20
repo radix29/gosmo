@@ -26,8 +26,10 @@
 // query's first parameter.
 //
 // A query no rule answers fails the test (t.Errorf) and returns an error to
-// gosmo, so an unexpected read is reported as one, naming the query. An
-// Exec no rule answers succeeds with no rows affected: writes are recorded,
+// gosmo, so an unexpected read is reported as one, naming the query. An OnFunc
+// matcher or responder that panics likewise fails the test and returns
+// an error before unwinding database/sql's connection locks.
+// An Exec no rule answers succeeds with no rows affected: writes are recorded,
 // not refused. The server metadata gosmo reads on connect (Server.Info) has
 // default rules, answered from Fake.Info, which a test may change before
 // its first call to Server.
@@ -382,8 +384,21 @@ func (f *Fake) TxLog() []string {
 // ErrNoRule is the error a query no rule answers returns to gosmo.
 var ErrNoRule = errors.New("gosmotest: no rule answers the query")
 
+// ErrResponderPanic identifies a panic in a rule's matcher or responder.
+var ErrResponderPanic = errors.New("gosmotest: rule panicked")
+
 // answer records q and finds its rule. ok is false when none matches.
-func (f *Fake) answer(q Query) (Result, bool) {
+func (f *Fake) answer(q Query) (res Result, found bool) {
+	defer func() {
+		if v := recover(); v != nil {
+			err := fmt.Errorf("%w: %v", ErrResponderPanic, v)
+			if cause, ok := v.(error); ok {
+				err = fmt.Errorf("%w: %w", ErrResponderPanic, cause)
+			}
+			f.t.Errorf("%v: %s", err, q)
+			res, found = Result{Err: err}, true
+		}
+	}()
 	f.mu.Lock()
 	f.queries = append(f.queries, q)
 	rules := append(append([]rule(nil), f.rules...), f.defaults...)

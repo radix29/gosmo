@@ -2,10 +2,66 @@ package gosmo
 
 import (
 	"context"
+	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"strings"
 	"testing"
+	"testing/synctest"
 )
+
+func TestScriptTableStatisticsCancellationAfterScanIsNotSuccessful(t *testing.T) {
+	for _, cancelled := range []bool{false, true} {
+		t.Run(map[bool]string{false: "healthy", true: "cancelled"}[cancelled], func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				connector := &mappingCompletionConnector{match: "s.user_created = 1"}
+				if cancelled {
+					connector.cancel = cancel
+				}
+				pool := sql.OpenDB(connector)
+				defer pool.Close()
+				options := []driver.Value{
+					false, "", "", int64(0), "", "TABLE", "", "", nil, "SQL_Latin1_General_CP1_CI_AS",
+					"SCHEMA_AND_DATA", "", false, "", int64(0), false, "", "", nil,
+					"", "", false, nil,
+					"", "", "", "", nil, nil, "", "", "", "", "", "",
+				}
+				names := make([]string, len(options))
+				for i := range names {
+					names[i] = "option"
+				}
+				captured.reset(
+					tableMetadataRow("dbo", "Contacts"),
+					columnCompletionFixture(),
+					cannedRow{match: "FROM   sys.tables AS t", cols: names, row: options},
+					cannedRow{match: "i.index_id IN (0, 1)",
+						cols: []string{"name", "partition_scheme", "default", "partition_column"},
+						row:  []driver.Value{"PRIMARY", false, true, ""}},
+					cannedRow{match: connector.match,
+						cols: []string{"name", "filter", "definition", "no_recompute", "incremental",
+							"auto_drop", "persisted_sample", "column", "object_id"},
+						row: []driver.Value{"ST_Contacts_Email", false, "", false, false, false, nil, "Email", int64(1)}},
+				)
+				d := &Database{server: &Server{db: pool, info: &ServerInfo{VersionMajor: 16, EngineEdition: EngineExpress}}, Name: "testdb"}
+				opts := DefaultScriptOptions()
+				opts.ExtendedProperties = false
+				script, err := NewScripter(d, opts).ScriptTable(ctx, "dbo", "Contacts")
+				if !connector.scanned {
+					t.Fatal("fixture did not scan the final statistic field")
+				}
+				if cancelled {
+					if !errors.Is(err, context.Canceled) || script != "" {
+						t.Fatalf("cancelled statistics presented as a successful script: script-present=%v err=%v", script != "", err)
+					}
+				} else if err != nil || !strings.Contains(script, "CREATE STATISTICS [ST_Contacts_Email] ON [dbo].[Contacts] ([Email])") {
+					t.Fatalf("healthy user statistic lost: script-present=%v err=%v", script != "", err)
+				}
+			})
+		})
+	}
+}
 
 func TestBuildIndexScriptFabricConstraints(t *testing.T) {
 	for _, fabric := range []bool{false, true} {

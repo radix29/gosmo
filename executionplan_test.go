@@ -4,10 +4,86 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
+	"errors"
 	"io"
 	"strings"
 	"testing"
+	"testing/synctest"
 )
+
+func TestCapturePlanCancellationAfterScanIsNotSuccessful(t *testing.T) {
+	completionErr := errors.New("driver completion failed")
+	for _, mode := range []PlanMode{PlanEstimated, PlanActual} {
+		for _, transactional := range []bool{false, true} {
+			for _, tc := range []struct {
+				name      string
+				cancelled bool
+				closeErr  error
+				wantErr   error
+			}{
+				{name: "healthy"},
+				{name: "cancelled", cancelled: true, wantErr: context.Canceled},
+				{name: "driver error", closeErr: completionErr, wantErr: completionErr},
+			} {
+				path := "pool"
+				if transactional {
+					path = "transaction"
+				}
+				t.Run(mode.String()+"/"+path+"/"+tc.name, func(t *testing.T) {
+					synctest.Test(t, func(t *testing.T) {
+						ctx, cancel := context.WithCancel(t.Context())
+						defer cancel()
+						query := "SELECT name FROM sys.databases WHERE name = N'master'"
+						connector := &mappingCompletionConnector{
+							match: query, closeErr: tc.closeErr, allowTx: transactional,
+						}
+						if tc.cancelled {
+							connector.cancel = cancel
+						}
+						pool := sql.OpenDB(connector)
+						defer pool.Close()
+						captured.reset(
+							cannedRow{match: "DECLARE @home sysname", cols: []string{"home"}, row: []driver.Value{"master"}},
+							cannedRow{match: query, cols: []string{ShowplanColumn}, row: []driver.Value{"<ShowPlanXML/>"}},
+						)
+						s := &Server{db: pool, info: &ServerInfo{VersionMajor: 16, EngineEdition: EngineExpress}}
+						if transactional {
+							tx, err := pool.BeginTx(t.Context(), nil)
+							if err != nil {
+								t.Fatal(err)
+							}
+							defer tx.Rollback()
+							ctx = context.WithValue(ctx, txCtxKey{}, &serverTx{
+								server: s, tx: tx, home: "master", current: "master",
+							})
+						}
+						db := s.DatabaseRef("master")
+						var plan *ExecutionPlan
+						var err error
+						if mode == PlanEstimated {
+							plan, err = db.EstimatedPlan(ctx, query)
+						} else {
+							plan, err = db.ActualPlan(ctx, query)
+						}
+						if !connector.scanned {
+							t.Fatal("fixture did not scan the final plan field")
+						}
+						if captured.find("SET "+mode.setOption()+" OFF") == "" {
+							t.Fatal("plan capture did not turn off after its read")
+						}
+						if tc.wantErr != nil {
+							if !errors.Is(err, tc.wantErr) || plan != nil {
+								t.Fatalf("failed plan read presented as success: plan=%+v err=%v", plan, err)
+							}
+						} else if err != nil || plan == nil || len(plan.All) != 1 || plan.XML != "<ShowPlanXML/>" {
+							t.Fatalf("healthy plan lost: plan=%+v err=%v", plan, err)
+						}
+					})
+				})
+			}
+		}
+	}
+}
 
 // -- fake driver returning scripted showplan result sets ---------------------
 
