@@ -131,9 +131,29 @@ func (t *Trigger) SetEnabled(ctx context.Context, on bool) error {
 	if err != nil {
 		return err
 	}
+	return t.SetEnabledOn(ctx, parent, on)
+}
+
+// SetEnabledOn enables or disables the trigger only on the expected table or
+// view in its schema. parent is a bare object name, not a qualified name.
+// No lookup is made: SQL Server checks the parent in the ENABLE/DISABLE
+// statement itself, so a trigger recreated on another object is not toggled.
+// A replacement on the same parent is not distinguished from the original.
+func (t *Trigger) SetEnabledOn(ctx context.Context, parent string, on bool) error {
+	verb := "DISABLE"
+	if on {
+		verb = "ENABLE"
+	}
+	if err := requireSchema(strings.ToLower(verb)+" trigger", t.Schema, t.Name); err != nil {
+		return err
+	}
+	if parent == "" {
+		return invalidf("gosmo: %s trigger %s: expected parent is required", strings.ToLower(verb), qualifiedName(t.Schema, t.Name))
+	}
 	stmt := fmt.Sprintf("%s TRIGGER %s ON %s", verb, qualifiedName(t.Schema, t.Name), qualifiedName(t.Schema, parent))
 	if _, err := t.db.exec(ctx, stmt); err != nil {
-		return fmt.Errorf("gosmo: %s: %w", what, err)
+		return fmt.Errorf("gosmo: %s trigger %s on %s in %q: %w",
+			strings.ToLower(verb), qualifiedName(t.Schema, t.Name), qualifiedName(t.Schema, parent), t.db.Name, err)
 	}
 	setIfApplied(ctx, &t.IsEnabled, on)
 	return nil

@@ -312,7 +312,40 @@ func TestScriptTriggerEnableDisable(t *testing.T) {
 			scriptUsePrefix + "ENABLE TRIGGER [Sales.Archive].[tr]]1] ON [Sales.Archive].[o'brien]"},
 		{"Disable", func(c context.Context) error { return tr().SetEnabled(c, false) },
 			scriptUsePrefix + "DISABLE TRIGGER [Sales.Archive].[tr]]1] ON [Sales.Archive].[o'brien]"},
+		{"Enable expected parent", func(c context.Context) error { return tr().SetEnabledOn(c, "other]parent", true) },
+			scriptUsePrefix + "ENABLE TRIGGER [Sales.Archive].[tr]]1] ON [Sales.Archive].[other]]parent]"},
+		{"Disable expected parent on Ref", func(c context.Context) error {
+			return scriptTestDB().TriggerRef("Sales.Archive", "tr]1").SetEnabledOn(c, "o'brien", false)
+		}, scriptUsePrefix + "DISABLE TRIGGER [Sales.Archive].[tr]]1] ON [Sales.Archive].[o'brien]"},
 	})
+}
+
+func TestTriggerSetEnabledOnRequiresParent(t *testing.T) {
+	ctx, script := WithScript(t.Context())
+	tr := scriptTestDB().TriggerRef("dbo", "trigger")
+	tr.IsEnabled = true
+	if err := tr.SetEnabledOn(ctx, "", false); !errors.Is(err, ErrInvalidRequest) {
+		t.Fatalf("empty parent: %v, want ErrInvalidRequest", err)
+	}
+	if len(script.Statements()) != 0 || !tr.IsEnabled {
+		t.Fatal("invalid request wrote SQL or changed trigger state")
+	}
+}
+
+func TestTriggerSetEnabledOnDoesNotReadOrReplaceParent(t *testing.T) {
+	s := captureServer(t, 17)
+	captured.reset()
+	tr := (&Database{server: s, Name: "appdb"}).TriggerRef("Sales.Archive", "tr]1")
+	if err := tr.SetEnabledOn(t.Context(), "expected]table", true); err != nil {
+		t.Fatal(err)
+	}
+	if captured.count("FROM   sys.triggers") != 0 ||
+		!strings.HasSuffix(captured.find("ENABLE TRIGGER"), "ENABLE TRIGGER [Sales.Archive].[tr]]1] ON [Sales.Archive].[expected]]table]") {
+		t.Fatal("expected-parent toggle looked up or substituted the parent")
+	}
+	if !tr.IsEnabled || tr.TableName != "" {
+		t.Fatal("successful toggle did not update state or cached a parent on the Ref")
+	}
 }
 
 // A TriggerRef has no TableName, and the toggle statement must name the
