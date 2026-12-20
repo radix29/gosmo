@@ -595,7 +595,7 @@ func (s *Server) query(ctx context.Context, q string, args ...any) (*dbRows, err
 		release()
 		return nil, err
 	}
-	return &dbRows{Rows: rows, release: release}, nil
+	return &dbRows{Rows: rows, release: release, ctx: ctx}, nil
 }
 
 // queryRow runs a server-scoped, single-row read and hands the result to
@@ -608,9 +608,14 @@ func (s *Server) query(ctx context.Context, q string, args ...any) (*dbRows, err
 // row types with a shared scanX(server, row.Scan) helper (see
 // agent_schedule.go/agent_alert.go/agent_operator.go) — a closure around
 // that call instead.
-func (s *Server) queryRow(ctx context.Context, scan func(*sql.Row) error, q string, args ...any) error {
+func (s *Server) queryRow(ctx context.Context, scan func(*sql.Row) error, q string, args ...any) (err error) {
 	ctx, release := s.bound(ctx)
 	defer release()
+	defer func() {
+		if err == nil {
+			err = ctx.Err()
+		}
+	}()
 	if t := txFrom(ctx, s); t != nil {
 		conn, err := t.serverConn(ctx)
 		if err != nil {
@@ -618,7 +623,7 @@ func (s *Server) queryRow(ctx context.Context, scan func(*sql.Row) error, q stri
 		}
 		return withAllMessages(scan(conn.QueryRowContext(ctx, q, args...)))
 	}
-	_, err := withRetry(ctx, func() (struct{}, error) {
+	_, err = withRetry(ctx, func() (struct{}, error) {
 		return struct{}{}, scan(s.db.QueryRowContext(ctx, q, args...))
 	})
 	return err

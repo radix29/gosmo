@@ -2,7 +2,6 @@ package gosmo
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 )
 
@@ -166,7 +165,7 @@ REVERT;`, QuoteLiteral(login))
 			conn.Close()
 			return nil, err
 		}
-		return &dbRows{Rows: rows, conn: conn}, nil
+		return &dbRows{Rows: rows, conn: conn, ctx: ctx}, nil
 	})
 	if err != nil {
 		return nil, fmt.Errorf("gosmo: effective server permissions for %q: %w", login, err)
@@ -198,7 +197,7 @@ REVERT;`, QuoteLiteral(login))
 // and discarding it again is harmless.
 func readImpersonated(rows *dbRows) ([]*EffectivePermission, error) {
 	defer rows.Close()
-	perms, err := scanEffectivePermissions(rows.Rows)
+	perms, err := scanEffectivePermissions(rows)
 	if err != nil {
 		rows.Rows.Close()
 		DiscardConn(rows.conn)
@@ -209,7 +208,7 @@ func readImpersonated(rows *dbRows) ([]*EffectivePermission, error) {
 
 // scanEffectivePermissions reads the three-column shape every
 // fn_my_permissions query above returns.
-func scanEffectivePermissions(rows *sql.Rows) ([]*EffectivePermission, error) {
+func scanEffectivePermissions(rows rowSource) ([]*EffectivePermission, error) {
 	var perms []*EffectivePermission
 	for rows.Next() {
 		p := &EffectivePermission{}

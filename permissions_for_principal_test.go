@@ -1,13 +1,60 @@
 package gosmo
 
 import (
+	"context"
+	"database/sql"
 	"database/sql/driver"
+	"errors"
 	"fmt"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 )
+
+func TestPermissionEntriesCancellationAfterScanIsNotSuccessful(t *testing.T) {
+	for _, scope := range []string{"object", "schema"} {
+		for _, cancelled := range []bool{false, true} {
+			t.Run(scope+"/"+map[bool]string{false: "healthy", true: "cancelled"}[cancelled], func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					ctx, cancel := context.WithCancel(t.Context())
+					defer cancel()
+					connector := &mappingCompletionConnector{match: "FROM   sys.database_permissions dp"}
+					if cancelled {
+						connector.cancel = cancel
+					}
+					pool := sql.OpenDB(connector)
+					defer pool.Close()
+					captured.reset(cannedRow{
+						match: connector.match,
+						cols:  []string{"principal", "principal_type", "grantor", "permission", "state"},
+						row:   []driver.Value{"app_reader", "DATABASE_ROLE", "dbo", "SELECT", "GRANT"},
+					})
+					d := &Database{server: &Server{db: pool}, Name: "testdb"}
+					var grants []*PermissionEntry
+					var err error
+					if scope == "object" {
+						grants, err = d.Permissions(ctx, "dbo", "Contacts")
+					} else {
+						grants, err = d.SchemaPermissions(ctx, "dbo")
+					}
+					if !connector.scanned {
+						t.Fatal("fixture did not scan the final permission field")
+					}
+					if cancelled {
+						if !errors.Is(err, context.Canceled) || grants != nil {
+							t.Fatalf("cancelled permission read presented as success: grants=%v err=%v", grants, err)
+						}
+					} else if err != nil || len(grants) != 1 || grants[0].Principal != "app_reader" ||
+						grants[0].Permission != PermSelect || grants[0].State != PermissionState("GRANT") {
+						t.Fatalf("healthy permissions lost: grants=%v err=%v", grants, err)
+					}
+				})
+			})
+		}
+	}
+}
 
 // PermissionsForPrincipal reports each row under the class ApplyPermission
 // takes back, so a Securables page can list a grant and revoke it. Before

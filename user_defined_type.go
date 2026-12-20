@@ -260,7 +260,7 @@ ORDER  BY c.column_id`
 	}
 	defer rows.Close()
 
-	cols, err := scanColumns(rows.Rows)
+	cols, err := scanColumns(rows)
 	if err != nil {
 		return nil, fmt.Errorf("gosmo: list columns for table type %s in %q: %w", t.FullName(), t.db.Name, err)
 	}

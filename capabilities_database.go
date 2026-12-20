@@ -605,7 +605,7 @@ func (d *Database) Capabilities(ctx context.Context) (*DatabaseCapabilities, err
 		ColumnPermissions:            map[string]map[string]CapabilityState{},
 		SecurablePermissions:         map[string]map[string]CapabilityState{},
 	}
-	if err := scanCapabilityRows(rows.Rows, capabilityDest{
+	if err := scanCapabilityRows(rows, capabilityDest{
 		roles:              c.Roles,
 		perms:              c.Permissions,
 		schemas:            c.SchemaPermissions,

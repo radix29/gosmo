@@ -10,8 +10,8 @@ import (
 	"strings"
 )
 
-// rowSource is what a list read iterates: *sql.Rows from Server.query, or the
-// *dbRows from Database.query that also releases its pinned connection.
+// rowSource is what a list read iterates. Server.query and Database.query return
+// *dbRows, retaining the read context and releasing any pinned connection.
 type rowSource interface {
 	Next() bool
 	Scan(dest ...any) error

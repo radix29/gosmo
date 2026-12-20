@@ -182,7 +182,7 @@ func (d *Database) capturePlan(ctx context.Context, mode PlanMode, sqlText strin
 				break
 			}
 		}
-		return nil
+		return ctx.Err()
 	})
 	if err != nil {
 		return nil, fmt.Errorf("gosmo: capture execution plan: %w", err)

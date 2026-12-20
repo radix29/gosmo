@@ -224,7 +224,7 @@ func (p *tablePrefetch) resultReaders(rows *dbRows, byID map[int]*Table, idxCols
 	}
 	if withStats {
 		reads = append(reads, func() error {
-			stats, err := scanUserStatistics(rows.Rows, func(id int) *Table { return byID[id] })
+			stats, err := scanUserStatistics(rows, func(id int) *Table { return byID[id] })
 			p.stats = stats
 			return err
 		})

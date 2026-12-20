@@ -340,7 +340,7 @@ ORDER  BY s.object_id, s.name, sc.stats_column_id`
 
 // scanUserStatistics groups userStatisticsSelect's rows by object_id. owner
 // gives the table each statistic is on, nil for one to drop.
-func scanUserStatistics(rows *sql.Rows, owner func(id int) *Table) (map[int][]scriptedStatistic, error) {
+func scanUserStatistics(rows rowSource, owner func(id int) *Table) (map[int][]scriptedStatistic, error) {
 	out := map[int][]scriptedStatistic{}
 	for rows.Next() {
 		var id int
@@ -385,7 +385,7 @@ func (sc *Scripter) scriptedStatistics(ctx context.Context, t *Table) ([]scripte
 		return nil, fmt.Errorf("gosmo: read statistics for %s: %w", t.FullName(), err)
 	}
 	defer rows.Close()
-	stats, err := scanUserStatistics(rows.Rows, func(int) *Table { return t })
+	stats, err := scanUserStatistics(rows, func(int) *Table { return t })
 	if err != nil {
 		return nil, fmt.Errorf("gosmo: read statistics for %s: %w", t.FullName(), err)
 	}

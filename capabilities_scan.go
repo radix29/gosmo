@@ -36,7 +36,7 @@ type capabilityDest struct {
 // scanCapabilityRows fills into from the probe's (kind, name, answer) rows. A
 // NULL answer is left out of the map entirely, which is what makes it read back
 // as CapabilityUnknown / false.
-func scanCapabilityRows(rows *sql.Rows, into capabilityDest) error {
+func scanCapabilityRows(rows rowSource, into capabilityDest) error {
 	for rows.Next() {
 		var kind, name string
 		var answer sql.NullInt64
