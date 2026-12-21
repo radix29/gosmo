@@ -157,6 +157,10 @@ const (
 // a type the login cannot see. Such a column binds nothing here — its type's
 // rule_object_id is unknown, so the column's own binding cannot be told from
 // the type's.
+// The primary-key columns come from sys.key_constraints.unique_index_id, the
+// one index the PK owns. Filtering sys.indexes on is_primary_key instead made
+// SQL Server visit every index of the table once per column: 2.3 s for a
+// 1000-column table with 498 indexes, against 0.14 s this way.
 // It reads sys.all_columns, the superset that also holds the columns of
 // shipped objects (sys.objects, INFORMATION_SCHEMA.TABLES), which sys.columns hides.
 // https://learn.microsoft.com/sql/relational-databases/system-catalog-views/sys-columns-transact-sql
@@ -213,9 +217,10 @@ LEFT   JOIN sys.identity_columns ic
        ON  ic.object_id  = c.object_id AND ic.column_id = c.column_id
 LEFT   JOIN (
        SELECT ic2.object_id, ic2.column_id
-       FROM   sys.index_columns ic2
-       JOIN   sys.indexes i ON i.object_id = ic2.object_id AND i.index_id = ic2.index_id
-       WHERE  i.is_primary_key = 1
+       FROM   sys.key_constraints k
+       JOIN   sys.index_columns ic2
+              ON ic2.object_id = k.parent_object_id AND ic2.index_id = k.unique_index_id
+       WHERE  k.type = 'PK'
        ) pk ON pk.object_id = c.object_id AND pk.column_id = c.column_id`
 }
 
