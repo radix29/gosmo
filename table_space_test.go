@@ -6,7 +6,10 @@ import (
 	"testing"
 )
 
-func TestStorageReadsUseAllocationContainerIdentity(t *testing.T) {
+// The storage reads join allocation units by equality only: an OR or a
+// correlated EXISTS in the join made them quadratic in the number of tables
+// (over 300 s for 2000 tables).
+func TestStorageReadsJoinAllocationUnitsByEquality(t *testing.T) {
 	for _, kind := range []string{"table", "tables", "sizes", "index"} {
 		t.Run(kind, func(t *testing.T) {
 			table := captureTable(t)
@@ -43,19 +46,13 @@ func TestStorageReadsUseAllocationContainerIdentity(t *testing.T) {
 			}
 			for _, needle := range needles {
 				query := captured.find(needle)
-				for _, clause := range []string{
-					"a.type = 2 AND a.container_id = p.partition_id",
-					"a.type IN (1,3) AND a.container_id <> 0",
-					"a.container_id = p.hobt_id",
-					"EXISTS (",
-					"sys.column_store_row_groups",
-					"rg.object_id = p.object_id",
-					"rg.index_id = p.index_id",
-					"rg.partition_number = p.partition_number",
-					"rg.delta_store_hobt_id = a.container_id",
-				} {
-					if !strings.Contains(query, clause) {
-						t.Errorf("%s query lacks allocation-container clause %q", needle, clause)
+				if !strings.Contains(query, "JOIN sys.allocation_units a ON a.container_id = p.partition_id") &&
+					!strings.Contains(query, "JOIN   sys.allocation_units a ON a.container_id = p.partition_id") {
+					t.Errorf("%s query does not join allocation units by partition_id:\n%s", needle, query)
+				}
+				for _, slow := range []string{"EXISTS (", "sys.column_store_row_groups", "p.hobt_id"} {
+					if strings.Contains(query, slow) {
+						t.Errorf("%s query has %q in the allocation-unit join", needle, slow)
 					}
 				}
 			}
