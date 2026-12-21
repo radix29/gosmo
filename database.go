@@ -180,8 +180,10 @@ func (d *Database) DiskUsage(ctx context.Context) (DiskUsage, error) {
 	// left out of the sum would show up as unallocated space that a shrink
 	// cannot reclaim. index_id 0/1 is the heap or clustered index, so its
 	// LOB and row-overflow units (type 2 and 3) are the table's own data;
-	// everything above is a nonclustered index.
-	const q = `
+	// everything above is a nonclustered index. The allocation units join by
+	// equality (allocationUnitContainer): a CASE on the unit's own type in the
+	// join made the read quadratic in the number of tables and indexes.
+	q := `
 SELECT
     f.data_files_mb, f.log_files_mb, f.unallocated_mb, f.avail_log_mb,
     a.data_mb, a.index_mb, a.unused_mb
@@ -203,9 +205,7 @@ CROSS JOIN (
         ISNULL(SUM(CASE WHEN i.index_id  > 1     THEN a.used_pages ELSE 0 END), 0) * 8.0 / 1024 AS index_mb,
         ISNULL(SUM(a.total_pages - a.used_pages), 0) * 8.0 / 1024                               AS unused_mb
     FROM sys.partitions p
-    JOIN sys.allocation_units a ON a.container_id = CASE WHEN a.type = 2
-                                                        THEN p.partition_id
-                                                        ELSE p.hobt_id END
+    JOIN sys.allocation_units a ON ` + allocationUnitContainer + `
     JOIN sys.indexes i ON i.object_id = p.object_id AND i.index_id = p.index_id
 ) a`
 
