@@ -46,9 +46,10 @@ LEFT   JOIN sys.identity_columns ic
        ON  ic.object_id  = c.object_id AND ic.column_id = c.column_id
 LEFT   JOIN (
        SELECT ic2.object_id, ic2.column_id
-       FROM   sys.index_columns ic2
-       JOIN   sys.indexes i ON i.object_id = ic2.object_id AND i.index_id = ic2.index_id
-       WHERE  i.is_primary_key = 1
+       FROM   sys.key_constraints k
+       JOIN   sys.index_columns ic2
+              ON ic2.object_id = k.parent_object_id AND ic2.index_id = k.unique_index_id
+       WHERE  k.type = 'PK'
        ) pk ON pk.object_id = c.object_id AND pk.column_id = c.column_id
 -- major 14
 
@@ -98,9 +99,10 @@ LEFT   JOIN sys.identity_columns ic
        ON  ic.object_id  = c.object_id AND ic.column_id = c.column_id
 LEFT   JOIN (
        SELECT ic2.object_id, ic2.column_id
-       FROM   sys.index_columns ic2
-       JOIN   sys.indexes i ON i.object_id = ic2.object_id AND i.index_id = ic2.index_id
-       WHERE  i.is_primary_key = 1
+       FROM   sys.key_constraints k
+       JOIN   sys.index_columns ic2
+              ON ic2.object_id = k.parent_object_id AND ic2.index_id = k.unique_index_id
+       WHERE  k.type = 'PK'
        ) pk ON pk.object_id = c.object_id AND pk.column_id = c.column_id
 -- major 15
 
@@ -150,9 +152,10 @@ LEFT   JOIN sys.identity_columns ic
        ON  ic.object_id  = c.object_id AND ic.column_id = c.column_id
 LEFT   JOIN (
        SELECT ic2.object_id, ic2.column_id
-       FROM   sys.index_columns ic2
-       JOIN   sys.indexes i ON i.object_id = ic2.object_id AND i.index_id = ic2.index_id
-       WHERE  i.is_primary_key = 1
+       FROM   sys.key_constraints k
+       JOIN   sys.index_columns ic2
+              ON ic2.object_id = k.parent_object_id AND ic2.index_id = k.unique_index_id
+       WHERE  k.type = 'PK'
        ) pk ON pk.object_id = c.object_id AND pk.column_id = c.column_id
 -- major 16
 
@@ -202,9 +205,10 @@ LEFT   JOIN sys.identity_columns ic
        ON  ic.object_id  = c.object_id AND ic.column_id = c.column_id
 LEFT   JOIN (
        SELECT ic2.object_id, ic2.column_id
-       FROM   sys.index_columns ic2
-       JOIN   sys.indexes i ON i.object_id = ic2.object_id AND i.index_id = ic2.index_id
-       WHERE  i.is_primary_key = 1
+       FROM   sys.key_constraints k
+       JOIN   sys.index_columns ic2
+              ON ic2.object_id = k.parent_object_id AND ic2.index_id = k.unique_index_id
+       WHERE  k.type = 'PK'
        ) pk ON pk.object_id = c.object_id AND pk.column_id = c.column_id
 -- major 17
 
@@ -254,7 +258,8 @@ LEFT   JOIN sys.identity_columns ic
        ON  ic.object_id  = c.object_id AND ic.column_id = c.column_id
 LEFT   JOIN (
        SELECT ic2.object_id, ic2.column_id
-       FROM   sys.index_columns ic2
-       JOIN   sys.indexes i ON i.object_id = ic2.object_id AND i.index_id = ic2.index_id
-       WHERE  i.is_primary_key = 1
+       FROM   sys.key_constraints k
+       JOIN   sys.index_columns ic2
+              ON ic2.object_id = k.parent_object_id AND ic2.index_id = k.unique_index_id
+       WHERE  k.type = 'PK'
        ) pk ON pk.object_id = c.object_id AND pk.column_id = c.column_id
