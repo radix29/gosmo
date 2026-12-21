@@ -10,7 +10,7 @@ import (
 // correlated EXISTS in the join made them quadratic in the number of tables
 // (over 300 s for 2000 tables).
 func TestStorageReadsJoinAllocationUnitsByEquality(t *testing.T) {
-	for _, kind := range []string{"table", "tables", "sizes", "index"} {
+	for _, kind := range []string{"table", "tables", "sizes", "index", "disk"} {
 		t.Run(kind, func(t *testing.T) {
 			table := captureTable(t)
 			captured.reset(
@@ -24,6 +24,8 @@ func TestStorageReadsJoinAllocationUnitsByEquality(t *testing.T) {
 					row: []driver.Value{"PRIMARY", "FG", "", "", int64(10), int64(144), int64(160)}},
 				cannedRow{match: "a.type_desc,", cols: []string{"type", "pages", "used"},
 					row: []driver.Value{"IN_ROW_DATA", int64(8), int64(64)}},
+				cannedRow{match: "a.unused_mb", cols: []string{"files", "log", "unallocated", "avail", "data", "index", "unused"},
+					row: []driver.Value{float64(100), float64(20), float64(30), float64(5), float64(40), float64(20), float64(10)}},
 			)
 			var err error
 			var needles []string
@@ -40,17 +42,19 @@ func TestStorageReadsJoinAllocationUnitsByEquality(t *testing.T) {
 			case "index":
 				_, err = table.IndexRef("IX").StorageInfo(t.Context())
 				needles = []string{"ds.name, ds.type", "a.type_desc,"}
+			case "disk":
+				_, err = table.db.DiskUsage(t.Context())
+				needles = []string{"a.unused_mb"}
 			}
 			if err != nil {
 				t.Fatal(err)
 			}
 			for _, needle := range needles {
 				query := captured.find(needle)
-				if !strings.Contains(query, "JOIN sys.allocation_units a ON a.container_id = p.partition_id") &&
-					!strings.Contains(query, "JOIN   sys.allocation_units a ON a.container_id = p.partition_id") {
+				if !strings.Contains(strings.Join(strings.Fields(query), " "), "JOIN sys.allocation_units a ON a.container_id = p.partition_id") {
 					t.Errorf("%s query does not join allocation units by partition_id:\n%s", needle, query)
 				}
-				for _, slow := range []string{"EXISTS (", "sys.column_store_row_groups", "p.hobt_id"} {
+				for _, slow := range []string{"EXISTS (", "sys.column_store_row_groups", "p.hobt_id", "= CASE WHEN a.type"} {
 					if strings.Contains(query, slow) {
 						t.Errorf("%s query has %q in the allocation-unit join", needle, slow)
 					}
