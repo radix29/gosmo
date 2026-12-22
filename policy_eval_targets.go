@@ -54,7 +54,9 @@ func (n policyNamedObject) props() map[string]policyProp {
 // ============================================================
 
 // policyFilter writes a level's condition as a predicate, which is how the
-// library applies it: the server compares, by its own rules.
+// library applies it: the server compares, by its own rules. One difference is
+// deliberate: for a bare True() the library sends a query the server refuses,
+// drops the error and evaluates no target.
 func (ev *policyEvaluator) policyFilter(object string, props map[string]policyProp, e PolicyExpr) (string, error) {
 	info, ok := PolicyFacetInfoByName(object)
 	if !ok {
@@ -64,13 +66,17 @@ func (ev *policyEvaluator) policyFilter(object string, props map[string]policyPr
 		return "", err
 	}
 	var write func(PolicyExpr) (string, error)
-	pair := func(l, r PolicyExpr, op string) (string, error) {
-		left, err := write(l)
-		if err != nil {
-			return "", err
+	// predicate writes what stands where T-SQL takes a predicate and no value:
+	// a Boolean that is not a comparison, a bare True(), becomes one.
+	predicate := func(e PolicyExpr) (string, error) {
+		for g, ok := e.(*PolicyGroup); ok; g, ok = e.(*PolicyGroup) {
+			e = g.Expr
 		}
-		right, err := write(r)
-		return "(" + left + " " + op + " " + right + ")", err
+		s, err := write(e)
+		if _, ok := e.(*PolicyOperator); err != nil || ok || e.Class() != policyClassBool {
+			return s, err
+		}
+		return "(" + s + " = CAST(1 AS bit))", nil
 	}
 	write = func(e PolicyExpr) (string, error) {
 		switch e := e.(type) {
@@ -84,7 +90,16 @@ func (ev *policyEvaluator) policyFilter(object string, props map[string]policyPr
 			case "!=":
 				op = "<>"
 			}
-			return pair(e.Left, e.Right, op)
+			side := write
+			if e.joins() {
+				side = predicate
+			}
+			left, err := side(e.Left)
+			if err != nil {
+				return "", err
+			}
+			right, err := side(e.Right)
+			return "(" + left + " " + op + " " + right + ")", err
 		case *PolicyAttribute:
 			prop := props[e.Name]
 			if err := ev.checkVersion(e.Name, prop); err != nil {
@@ -120,7 +135,7 @@ func (ev *policyEvaluator) policyFilter(object string, props map[string]policyPr
 		}
 		return "", unsupportedf("%s cannot restrict targets", e.Text())
 	}
-	return write(e)
+	return predicate(e)
 }
 
 func policyLiteral(v any) (string, error) {
@@ -142,20 +157,18 @@ func policyLiteral(v any) (string, error) {
 // it names one object. Without those the library adds its own restriction.
 func policyRestricted(e PolicyExpr) (system, access bool, named int) {
 	InspectPolicyExpr(e, func(e PolicyExpr) bool {
-		o, ok := e.(*PolicyOperator)
-		if !ok || o.joins() {
-			return true
-		}
-		for _, side := range []PolicyExpr{o.Left, o.Right} {
-			a, ok := side.(*PolicyAttribute)
-			switch {
-			case !ok:
-			case a.Name == "IsSystemObject":
-				system = true
-			case a.Name == "IsAccessible":
-				access = true
-			case (a.Name == "Name" || a.Name == "ID") && o.Op == "=":
-				named++
+		switch e := e.(type) {
+		case *PolicyAttribute: // compared or alone
+			system = system || e.Name == "IsSystemObject"
+			access = access || e.Name == "IsAccessible"
+		case *PolicyOperator:
+			if e.Op != "=" {
+				break
+			}
+			for _, side := range []PolicyExpr{e.Left, e.Right} {
+				if a, ok := side.(*PolicyAttribute); ok && (a.Name == "Name" || a.Name == "ID") {
+					named++
+				}
 			}
 		}
 		return true
