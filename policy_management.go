@@ -201,6 +201,7 @@ type PolicyCondition struct {
 	// name SSMS shows.
 	Facet string
 	// Expression is the condition's expression tree as stored: XML.
+	// ParseExpression parses it.
 	Expression  string
 	Description string
 	// IsSystem marks a condition SQL Server installed.

@@ -2,7 +2,8 @@ classDiagram
 
     %% =========================================================
     %% Policy-Based Management — msdb.dbo.syspolicy_*
-    %% (policy_management.go reads, policy_facet_catalog.go)
+    %% (policy_management.go reads, policy_facet_catalog.go,
+    %% policy_expression.go)
     %% =========================================================
 
     class Policies {
@@ -63,6 +64,40 @@ classDiagram
         +CreatedBy / CreateDate / ModifiedBy / ModifyDate
         +Server() *Server
         +DependentPolicies() []*Policy
+        +ParseExpression() PolicyExpr
+    }
+
+    class PolicyExpr {
+        <<interface>>
+        +Class() string
+        +String() string
+        +Text() string
+    }
+
+    class PolicyOperator {
+        +Op string
+        +Left / Right PolicyExpr
+    }
+
+    class PolicyGroup {
+        +Expr PolicyExpr
+    }
+
+    class PolicyAttribute {
+        +Name / TypeClass
+    }
+
+    class PolicyConstant {
+        +Type / Value
+    }
+
+    class PolicyFunction {
+        +Name string
+        +Args []PolicyExpr
+    }
+
+    class PolicyUnknownExpr {
+        +Name / XML
     }
 
     class PolicyFacet {
@@ -194,6 +229,13 @@ classDiagram
     Policy --> PolicyCategory : CategoryID
     Policy --> PolicyObjectSet : ObjectSetID
     PolicyCondition --> PolicyFacet : Facet
+    PolicyCondition ..> PolicyExpr : ParseExpression
+    PolicyExpr <|.. PolicyOperator
+    PolicyExpr <|.. PolicyGroup
+    PolicyExpr <|.. PolicyAttribute
+    PolicyExpr <|.. PolicyConstant
+    PolicyExpr <|.. PolicyFunction
+    PolicyExpr <|.. PolicyUnknownExpr
     PolicyFacet ..> PolicyFacetInfo : PolicyFacetInfoByName(Name)
     PolicyFacetInfo *-- PolicyFacetTarget : Targets
     PolicyFacetInfo *-- PolicyFacetProperty : Properties

@@ -97,6 +97,9 @@ write, drop them; never mutate pre-existing objects.
   Server's SQLPS module. After regenerating, run
   `go test . -run PolicyFacetCatalog` and `TestLivePolicyFacetCatalog` on every
   instance; never hand-edit it.
+- **`testdata/policy/expressions.json` holds Microsoft's library's answers**: add
+  a case as `name` and `xml`, then regenerate with
+  `scripts/policy-expressions.ps1` on the same kind of host.
 - Build and test **here** before relying on a change from gossms — a gossms
   build compiles only the packages it imports.
 

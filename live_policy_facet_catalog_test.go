@@ -10,6 +10,7 @@ package gosmo
 import (
 	"regexp"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -58,6 +59,13 @@ func TestLivePolicyFacetCatalog(t *testing.T) {
 			if p, ok := info.Property(m[2]); !ok || p.Type.Class != m[1] {
 				t.Errorf("condition %q: %s.%s is %s on the server, catalogue has %+v", c.Name, c.Facet, m[2], m[1], p)
 			}
+		}
+		// The offline cases hold these conditions as one server stored them.
+		if e, err := c.ParseExpression(); err != nil || hasUnknownPolicyExpr(e) {
+			t.Errorf("condition %q parsed as %v, %v", c.Name, e, err)
+		} else if written, err := FormatPolicyExpr(e); err != nil ||
+			strings.Join(strings.Fields(written), "") != strings.Join(strings.Fields(c.Expression), "") {
+			t.Errorf("condition %q written back as %s, %v; stored as %s", c.Name, written, err, c.Expression)
 		}
 	}
 	if checked == 0 {
