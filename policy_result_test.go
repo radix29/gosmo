@@ -74,3 +74,19 @@ func TestParsePolicyResultOfTheUnexpected(t *testing.T) {
 		}
 	}
 }
+
+// The library records a date as a number: GetDate()'s is negative, being UTC.
+func TestParsePolicyResultDates(t *testing.T) {
+	operand := func(name, value string) string {
+		return `<Function><TypeClass>DateTime</TypeClass><FunctionType>` + name + `</FunctionType><ReturnType>DateTime</ReturnType>` +
+			`<ResultObjType>System.DateTime</ResultObjType><ResultValue>` + value + `</ResultValue><Count>0</Count></Function>`
+	}
+	r, err := ParsePolicyResult(`<Operator><TypeClass>Bool</TypeClass><OpType>GT</OpType><ResultObjType>System.Boolean</ResultObjType><ResultValue>True</ResultValue><Count>2</Count>` +
+		operand("GetDate", "-8584036341095419843") + operand("DateTime", "637407836556780000") + `</Operator>`)
+	if err != nil || len(r.Clauses) != 1 {
+		t.Fatalf("%+v, %v", r, err)
+	}
+	if c := r.Clauses[0]; c.Actual != "2026-12-22 20:52:55.935 UTC" || c.Expected != "2020-11-12 13:14:15.678" {
+		t.Errorf("clause = %q, %q", c.Actual, c.Expected)
+	}
+}

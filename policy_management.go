@@ -28,8 +28,9 @@ import (
 //
 // The server stores a facet's name and evaluation modes and nothing else: its
 // properties, their types and its display name live in Microsoft's .NET
-// libraries, which policy_facet_catalog.go copies. A condition's expression is stored as XML and evaluated by a
-// client, or by the server's CLR host for a policy that is not on demand.
+// libraries, which policy_facet_catalog.go copies. A condition's expression is
+// stored as XML and evaluated by a client (policy_evaluate.go), or by the
+// server's CLR host for a policy that is not on demand.
 //
 // # Versions
 //

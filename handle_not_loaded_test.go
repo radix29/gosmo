@@ -137,6 +137,7 @@ func TestRefChildReadsAreRefused(t *testing.T) {
 		{"PolicyCondition.DependentPolicies", func(c context.Context) error {
 			return errOnly((&PolicyCondition{server: s, Name: "c"}).DependentPolicies(c))
 		}},
+		{"Policy.Evaluate", func(c context.Context) error { return errOnly(s.Policies().PolicyRef("p").Evaluate(c)) }},
 		{"BrokerQueue.MessageCount", func(c context.Context) error { return errOnly(d.ServiceBroker().QueueRef("dbo", "q").MessageCount(c)) }},
 	}
 	for _, tc := range cases {

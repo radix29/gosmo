@@ -54,6 +54,7 @@ classDiagram
         +Server() *Server
         +Alter(PolicyChanges) error
         +SetEnabled(on) error
+        +Evaluate() *PolicyEvaluation
         +Rename(newName) error
         +Drop() error
     }
@@ -135,6 +136,8 @@ classDiagram
         +Supports(mode) bool
         +AppliesTo(object) bool
         +Property(name) *PolicyFacetProperty
+        +CanEvaluate() bool
+        +CheckEvaluable(PolicyExpr) error
     }
 
     class PolicyFacetTarget {
@@ -263,6 +266,23 @@ classDiagram
         +Differs() bool
     }
 
+    class PolicyEvaluation {
+        +Policy *Policy
+        +ServerExcluded bool
+        +Targets []*PolicyTargetResult
+        +Passed() bool
+    }
+
+    class PolicyTargetResult {
+        +Object string
+        +Database string
+        +Schema string
+        +Name string
+        +Passed bool
+        +Result *PolicyResult
+        +Err error
+    }
+
     Server --> Policies : Policies()
     Policies "1" --> "*" Policy : Policies / PolicyByName
     Policies "1" --> "*" PolicyCondition : Conditions / ConditionByName
@@ -279,6 +299,8 @@ classDiagram
     PolicyImportPlan *-- PolicyImportCondition : Conditions
     PolicyCategorySubscription --> PolicyCategory : CategoryID
     Policy --> PolicyEvaluationMode
+    Policy ..> PolicyEvaluation : Evaluate
+    PolicyEvaluation *-- PolicyTargetResult : Targets
     Policy --> PolicyCondition : check condition, server restriction
     Policy --> PolicyCategory : CategoryID
     Policy --> PolicyObjectSet : ObjectSetID

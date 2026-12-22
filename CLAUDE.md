@@ -100,6 +100,11 @@ write, drop them; never mutate pre-existing objects.
 - **`testdata/policy/expressions.json` holds Microsoft's library's answers**: add
   a case as `name` and `xml`, then regenerate with
   `scripts/policy-expressions.ps1` on the same kind of host.
+- **`testdata/policy/evaluations.json` is the same for what an expression
+  evaluates to** (`scripts/policy-evaluations.ps1`). A change to a policy
+  property's SQL (`policy_eval_props.go`) or to how targets are picked runs
+  `TestLivePolicyFacetValues` and `TestLivePolicyEvaluate` with
+  `-policy-library <host>` on every instance: they compare with that library.
 - Build and test **here** before relying on a change from gossms — a gossms
   build compiles only the packages it imports.
 

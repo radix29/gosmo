@@ -186,6 +186,7 @@ func PolicyFacetInfoByName(name string) (*PolicyFacetInfo, bool) {
 type policyFacetIndex struct {
 	facets []*PolicyFacetInfo
 	byName map[string]*PolicyFacetInfo
+	types  map[string]*PolicyPropertyType
 }
 
 // policyFacetCatalog decodes the embedded catalogue on first use. Its content
@@ -234,7 +235,7 @@ func decodePolicyFacetCatalog(data []byte) (policyFacetIndex, error) {
 	for name, t := range file.Types {
 		types[name] = &PolicyPropertyType{Name: name, Class: t.Class, Operators: t.Ops, EnumValues: t.Values, IsFlags: t.Flags}
 	}
-	idx := policyFacetIndex{byName: make(map[string]*PolicyFacetInfo, len(file.Facets))}
+	idx := policyFacetIndex{byName: make(map[string]*PolicyFacetInfo, len(file.Facets)), types: types}
 	for _, in := range file.Facets {
 		f := &PolicyFacetInfo{Name: in.Name, DisplayName: in.Display, Description: in.Desc,
 			Modes: in.Modes, CanRestrictServer: in.Root}
