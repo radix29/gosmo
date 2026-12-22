@@ -4,6 +4,34 @@ All notable changes to gosmo are documented here, newest first, from
 `v0.0.4` onward — this is the history. `RELEASE.md` carries the current
 release only, as a short summary of the entry below it.
 
+## v0.6.2
+
+A performance and cancellation release for gossms: lean index and key listings,
+faster reads on wide and large databases, and a connection timeout that bounds
+login only. Not breaking.
+
+### Added
+
+- **`Database.IndexSummaries(ctx, schema, name)` and `Database.KeySummaries(ctx, schema, name)`** list a table's indexes (of a table or indexed view), and its primary key, unique constraints and foreign keys, with column names (`IndexSummary`, `KeySummary`, `KeyKind`). Each is one read with no `TableByName` lookup; `KeySummaries` takes two on Fabric Warehouse, which has no `FOR JSON` inside `UNION`. A missing or invisible object is `ErrNotFound`. On a table with 510 indexes: 34 ms and 2 ms, against about 510 ms through `Table.Indexes` / `Table.ForeignKeys`, which stay the reads for scripting and editing.
+- **`Trigger.SetEnabledOn(ctx, parent, on)`** enables or disables a trigger only on the expected table or view, with no lookup: SQL Server checks the parent in the statement, so a trigger recreated on another object is not toggled.
+- **`gosmotest.ErrResponderPanic`:** a panicking `OnFunc` matcher or responder fails the test and returns this error, instead of unwinding through `database/sql`'s locks.
+
+### Fixed
+
+- **`ConnectTimeout` limited queries too.** The driver's `connection timeout` applies to every socket read, so a statement the server took longer than `ConnectTimeout` to answer failed, and so could its cancellation. The bound now covers login I/O (sign-in probes included) and a stalled write only.
+- **Late cancellation.** A context ending as a result set finished could be lost, returning a partial or successful result. Reads, `CheckDB`, execution-plan capture, `AcquireConn` and `PinnedConn.Release` now return the context error; the last two discard the connection.
+- **Primary-key column detection** in `Table.Columns`, `Database.ObjectColumns`, table types and the scripter's batch read visited every index once per column. A table with 1004 columns and 510 indexes took 2.9 s; now 0.14 s on a fresh plan.
+- **`Database.DiskUsage`** joined allocation units through a `CASE`, which made it quadratic: 4.7–5.1 s on a database with 2000 tables, now under 0.1 s, with the same figures.
+- **`Table.SpaceUsed` and `Database.TableSpaceUsedAll`** no longer join `sys.indexes`: 0.6 s to 10 ms on a table with 510 indexes.
+- **EXECUTE script template:** a procedure with a `@return_value` parameter got the variable declared twice (Msg 134). The return code now goes to `@return_value_2`, `_3`, …
+
+### Changed
+
+- `ConnectionOptions.ConnectionString` carries `connection timeout=0`. Another client using the string must bound login I/O itself, besides the dial timeout it carries.
+- Dependencies: `golang.org/x/crypto` v0.62.0 (indirect).
+- A failed `Trigger.SetEnabled` names the trigger, its parent and the database.
+- `OPEN-THREADS.md` records that storage reads do not count columnstore delta stores, with the measured options.
+
 ## v0.6.1
 
 A small release: one new listing for Fabric Query Insights, a dependency bump

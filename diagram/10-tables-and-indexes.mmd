@@ -150,6 +150,34 @@ classDiagram
         backing no constraint.
     }
 
+    class IndexSummary {
+        +Name string
+        +Type IndexType
+        +IsUnique bool
+        +IsDisabled bool
+        +IsHypothetical bool
+        +FilterDefinition string
+        +IsFilterHidden bool
+        +KeyColumns []string
+        +IncludedColumns []string
+    }
+
+    class KeySummary {
+        +Name string
+        +Kind KeyKind
+        +IsDisabled bool
+        +Columns []string
+        +ReferencedSchema string
+        +ReferencedTable string
+    }
+
+    class KeyKind {
+        <<enumeration>>
+        KeyKindPrimaryKey
+        KeyKindUnique
+        KeyKindForeignKey
+    }
+
     class IndexStorageInfo {
         +FileGroup string
         +PartitionScheme string
@@ -232,6 +260,9 @@ classDiagram
     Database "1" --> "*" Table : contains
     Database "1" --> "*" Column : ObjectColumns() returns (table or view)
     UserDefinedTableType "1" --> "*" Column : Columns() returns
+    Database "1" --> "*" IndexSummary : IndexSummaries() returns
+    Database "1" --> "*" KeySummary : KeySummaries() returns
+    KeySummary --> KeyKind : kind
     Table "1" --> "*" Column : has
     Table "1" --> "*" Index : has
     Table "1" --> "*" XMLIndex : XMLIndexes() returns

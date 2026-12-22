@@ -179,6 +179,8 @@ classDiagram
         +ResourceGovernance() *UserDBResourceGovernance
         +TableRowCounts() map~int,int64~
         +TableSpaceUsedAll() map~int,TableSpaceInfo~
+        +IndexSummaries(schema, name) []*IndexSummary
+        +KeySummaries(schema, name) []*KeySummary
         +SetRecoveryModel(model) error
         +SetCompatibilityLevel(level) error
         +SetReadOnly(ro, term) error
