@@ -92,6 +92,11 @@ write, drop them; never mutate pre-existing objects.
   `go test -tags livedb . -run TestLiveCaseTables -update-case-tables -livedb '<dsn>'`
   (~4 min), then run it again without the flag on every instance; never
   hand-edit it.
+- **`policy_facet_catalog.json.gz` is generated** by
+  `scripts/policy-facet-catalog.ps1`, on a Windows host with the newest SQL
+  Server's SQLPS module. After regenerating, run
+  `go test . -run PolicyFacetCatalog` and `TestLivePolicyFacetCatalog` on every
+  instance; never hand-edit it.
 - Build and test **here** before relying on a change from gossms — a gossms
   build compiles only the packages it imports.
 

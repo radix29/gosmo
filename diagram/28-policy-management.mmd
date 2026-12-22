@@ -2,7 +2,7 @@ classDiagram
 
     %% =========================================================
     %% Policy-Based Management — msdb.dbo.syspolicy_*
-    %% (policy_management.go reads)
+    %% (policy_management.go reads, policy_facet_catalog.go)
     %% =========================================================
 
     class Policies {
@@ -70,6 +70,36 @@ classDiagram
         +Name string
         +Modes PolicyEvaluationMode
         +Supports(mode) bool
+    }
+
+    class PolicyFacetInfo {
+        <<embedded catalogue>>
+        +Name / DisplayName / Description
+        +Modes PolicyEvaluationMode
+        +CanRestrictServer bool
+        +Targets []PolicyFacetTarget
+        +Properties []PolicyFacetProperty
+        +Supports(mode) bool
+        +AppliesTo(object) bool
+        +Property(name) *PolicyFacetProperty
+    }
+
+    class PolicyFacetTarget {
+        +TypeSkeleton / Type / Object
+        +Levels []PolicyFacetTargetLevel
+    }
+
+    class PolicyFacetProperty {
+        +Name / DisplayName / Description
+        +Type *PolicyPropertyType
+    }
+
+    class PolicyPropertyType {
+        +Name / Class
+        +Operators []string
+        +EnumValues []PolicyEnumValue
+        +IsFlags bool
+        +IsEnum() bool
     }
 
     class PolicyCategory {
@@ -164,6 +194,10 @@ classDiagram
     Policy --> PolicyCategory : CategoryID
     Policy --> PolicyObjectSet : ObjectSetID
     PolicyCondition --> PolicyFacet : Facet
+    PolicyFacet ..> PolicyFacetInfo : PolicyFacetInfoByName(Name)
+    PolicyFacetInfo *-- PolicyFacetTarget : Targets
+    PolicyFacetInfo *-- PolicyFacetProperty : Properties
+    PolicyFacetProperty --> PolicyPropertyType : Type
     PolicyObjectSet *-- PolicyTargetSet : TargetSets
     PolicyTargetSet *-- PolicyTargetSetLevel : Levels
     PolicyTargetSetLevel --> PolicyCondition : ConditionID

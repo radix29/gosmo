@@ -28,7 +28,7 @@ import (
 //
 // The server stores a facet's name and evaluation modes and nothing else: its
 // properties, their types and its display name live in Microsoft's .NET
-// libraries. A condition's expression is stored as XML and evaluated by a
+// libraries, which policy_facet_catalog.go copies. A condition's expression is stored as XML and evaluated by a
 // client, or by the server's CLR host for a policy that is not on demand.
 //
 // # Versions
@@ -285,7 +285,7 @@ ORDER  BY p.name`, c.ID)
 // ============================================================
 
 // PolicyFacet is a facet as the server knows it —
-// msdb.dbo.syspolicy_management_facets.
+// msdb.dbo.syspolicy_management_facets. PolicyFacetInfoByName describes it.
 type PolicyFacet struct {
 	ID int
 	// Name is the internal name (IDatabaseOptions), the one conditions and

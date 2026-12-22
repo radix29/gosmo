@@ -43,6 +43,7 @@ func TestEveryArgumentRefusalWrapsErrInvalidRequest(t *testing.T) {
 		"extended_events_read.go": {"gosmo: %s: the server reports no error-log directory"},
 		"helpers.go":              {"a result set names database %q, which was not asked for"},
 		"index_management.go":     {"gosmo: partition %d listed at position %d"},
+		"policy_facet_catalog.go": {"%s.%s has undescribed type %q"}, // the embedded file
 		"scripter_index.go":       {"partition scheme %s has no partitioning column"},
 		"scripter_database_objects_order.go": {
 			"gosmo: script database objects: duplicate object key %q",
