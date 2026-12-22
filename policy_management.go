@@ -36,9 +36,9 @@ import (
 // The views have the same columns from 13 through 17; nothing here is gated.
 
 // Policies is the server's Policy-Based Management: its policies, conditions,
-// facets, categories, object sets, configuration and evaluation history. It is
-// a value handle over the server and issues no query of its own, so
-// s.Policies() is free and never fails.
+// facets, categories and their subscriptions, object sets, configuration,
+// evaluation history and health state. It is a value handle over the server and
+// issues no query of its own, so s.Policies() is free and never fails.
 type Policies struct{ server *Server }
 
 // Policies returns the handle to the server's Policy-Based Management.
@@ -364,6 +364,36 @@ func (pm Policies) CategoryByName(ctx context.Context, name string) (*PolicyCate
 		fmt.Sprintf("read policy category %q", name))
 }
 
+// PolicyCategorySubscription is a database's subscription to a category that
+// does not mandate them — msdb.dbo.syspolicy_policy_category_subscriptions.
+type PolicyCategorySubscription struct {
+	ID int
+	// TargetType is the kind of object subscribed; the server accepts only
+	// "DATABASE".
+	TargetType string
+	// Target is the database's name as given when it subscribed. The server
+	// does not follow a rename or a drop.
+	Target     string
+	CategoryID int
+	Category   string
+}
+
+// CategorySubscriptions returns every database's category subscriptions, by
+// database and category.
+func (pm Policies) CategorySubscriptions(ctx context.Context) ([]*PolicyCategorySubscription, error) {
+	rows, err := pm.server.query(ctx, `
+SELECT s.policy_category_subscription_id, s.target_type, s.target_object,
+       s.policy_category_id, ISNULL(pc.name, N'')
+FROM   msdb.dbo.syspolicy_policy_category_subscriptions s
+LEFT   JOIN msdb.dbo.syspolicy_policy_categories pc ON pc.policy_category_id = s.policy_category_id
+ORDER  BY s.target_object, pc.name, s.policy_category_subscription_id`)
+	return scanRows(rows, err, "list policy category subscriptions", func(scan func(...any) error) (*PolicyCategorySubscription, error) {
+		c := &PolicyCategorySubscription{}
+		err := scan(&c.ID, &c.TargetType, &c.Target, &c.CategoryID, &c.Category)
+		return c, err
+	})
+}
+
 // ============================================================
 // Object sets
 // ============================================================
@@ -686,5 +716,45 @@ LEFT   JOIN msdb.dbo.syspolicy_policies p ON p.policy_id = h.policy_id`, f.limit
 			&d.Target, &d.ExecutionDate, &d.Succeeded, &d.ResultDetail,
 			&d.ExceptionMessage, &d.Exception)
 		return d, err
+	})
+}
+
+// ============================================================
+// Health state
+// ============================================================
+
+// PolicyHealthState is a target currently in violation of an enabled policy —
+// msdb.dbo.syspolicy_system_health_state, which SSMS's Object Explorer health
+// icons come from. The date is server-local wall clock, as Policy's.
+type PolicyHealthState struct {
+	ID         int64
+	PolicyID   int
+	PolicyName string
+	// Target is the target's URN or path, as the evaluation recorded it, and
+	// TargetWithID the same with ids for names, which a rename leaves alone.
+	Target       string
+	TargetWithID string
+	LastRunDate  time.Time
+	// Succeeded is the stored result. The server records only failures, so it
+	// is false on every row it wrote itself.
+	Succeeded bool
+}
+
+// HealthState returns the targets whose latest evaluation failed, by policy
+// and target. The server clears a policy's rows when the policy is disabled,
+// changes condition or is evaluated in full again, so a target with no row is
+// either compliant or not evaluated.
+func (pm Policies) HealthState(ctx context.Context) ([]*PolicyHealthState, error) {
+	rows, err := pm.server.query(ctx, `
+SELECT hs.health_state_id, hs.policy_id, ISNULL(p.name, N''),
+       hs.target_query_expression, hs.target_query_expression_with_id,
+       hs.last_run_date, hs.result
+FROM   msdb.dbo.syspolicy_system_health_state hs
+LEFT   JOIN msdb.dbo.syspolicy_policies p ON p.policy_id = hs.policy_id
+ORDER  BY p.name, hs.target_query_expression, hs.health_state_id`)
+	return scanRows(rows, err, "read policy health state", func(scan func(...any) error) (*PolicyHealthState, error) {
+		h := &PolicyHealthState{}
+		err := scan(&h.ID, &h.PolicyID, &h.PolicyName, &h.Target, &h.TargetWithID, &h.LastRunDate, &h.Succeeded)
+		return h, err
 	})
 }

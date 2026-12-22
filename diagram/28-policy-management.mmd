@@ -15,11 +15,13 @@ classDiagram
         +Facets() []*PolicyFacet
         +Categories() []*PolicyCategory
         +CategoryByName(name) *PolicyCategory
+        +CategorySubscriptions() []*PolicyCategorySubscription
         +ObjectSets() []*PolicyObjectSet
         +ObjectSetByName(name) *PolicyObjectSet
         +Configuration() *PolicyConfiguration
         +History(filter) []*PolicyExecution
         +HistoryDetails(filter) []*PolicyExecutionDetail
+        +HealthState() []*PolicyHealthState
     }
 
     class Policy {
@@ -78,6 +80,13 @@ classDiagram
         +Server() *Server
     }
 
+    class PolicyCategorySubscription {
+        +ID int
+        +TargetType string
+        +Target string
+        +CategoryID / Category
+    }
+
     class PolicyObjectSet {
         -server *Server
         +ID int
@@ -130,15 +139,26 @@ classDiagram
         +ExceptionMessage / Exception
     }
 
+    class PolicyHealthState {
+        +ID int64
+        +PolicyID / PolicyName
+        +Target / TargetWithID
+        +LastRunDate time.Time
+        +Succeeded bool
+    }
+
     Server --> Policies : Policies()
     Policies "1" --> "*" Policy : Policies / PolicyByName
     Policies "1" --> "*" PolicyCondition : Conditions / ConditionByName
     Policies "1" --> "*" PolicyFacet : Facets
     Policies "1" --> "*" PolicyCategory : Categories / CategoryByName
     Policies "1" --> "*" PolicyObjectSet : ObjectSets / ObjectSetByName
+    Policies ..> PolicyCategorySubscription : CategorySubscriptions
     Policies ..> PolicyConfiguration : Configuration
     Policies ..> PolicyExecution : History(PolicyHistoryFilter)
     Policies ..> PolicyExecutionDetail : HistoryDetails(PolicyHistoryFilter)
+    Policies ..> PolicyHealthState : HealthState
+    PolicyCategorySubscription --> PolicyCategory : CategoryID
     Policy --> PolicyEvaluationMode
     Policy --> PolicyCondition : check condition, server restriction
     Policy --> PolicyCategory : CategoryID

@@ -134,6 +134,9 @@ func TestRefChildReadsAreRefused(t *testing.T) {
 			return errOnly(d.TableRef("dbo", "t").FullTextIndexRef().Populations(c))
 		}},
 		{"ResourcePool.WorkloadGroups", func(c context.Context) error { return errOnly(s.ResourcePoolRef("p").WorkloadGroups(c)) }},
+		{"PolicyCondition.DependentPolicies", func(c context.Context) error {
+			return errOnly((&PolicyCondition{server: s, Name: "c"}).DependentPolicies(c))
+		}},
 		{"BrokerQueue.MessageCount", func(c context.Context) error { return errOnly(d.ServiceBroker().QueueRef("dbo", "q").MessageCount(c)) }},
 	}
 	for _, tc := range cases {

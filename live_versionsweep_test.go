@@ -213,7 +213,7 @@ var sweepMustCall = []string{
 	"Mail.Items",
 	"Mail.ItemByID",
 	"Mail.Events",
-	// Policy-Based Management. Its seven ctx-only listings are reflective;
+	// Policy-Based Management. Its ctx-only listings are reflective;
 	// these take a name or a filter.
 	"Policies.PolicyByName",
 	"Policies.ConditionByName",

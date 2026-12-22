@@ -64,6 +64,9 @@ IF EXISTS (SELECT 1 FROM msdb.dbo.syspolicy_policies WHERE name = @p1) EXEC msdb
 IF EXISTS (SELECT 1 FROM msdb.dbo.syspolicy_object_sets WHERE object_set_name = @p2) EXEC msdb.dbo.sp_syspolicy_delete_object_set @object_set_name = @p2;
 IF EXISTS (SELECT 1 FROM msdb.dbo.syspolicy_conditions WHERE name = @p3) EXEC msdb.dbo.sp_syspolicy_delete_condition @name = @p3;
 IF EXISTS (SELECT 1 FROM msdb.dbo.syspolicy_conditions WHERE name = @p4) EXEC msdb.dbo.sp_syspolicy_delete_condition @name = @p4;
+DECLARE @sub int = (SELECT MAX(s.policy_category_subscription_id) FROM msdb.dbo.syspolicy_policy_category_subscriptions s
+                    JOIN msdb.dbo.syspolicy_policy_categories pc ON pc.policy_category_id = s.policy_category_id WHERE pc.name = @p5);
+IF @sub IS NOT NULL EXEC msdb.dbo.sp_syspolicy_delete_policy_category_subscription @policy_category_subscription_id = @sub;
 IF EXISTS (SELECT 1 FROM msdb.dbo.syspolicy_policy_categories WHERE name = @p5) EXEC msdb.dbo.sp_syspolicy_delete_policy_category @name = @p5;`,
 			livePolicy, livePolicySet, livePolicyCheck, livePolicyLevel, livePolicyCategory)
 		return err
@@ -168,6 +171,13 @@ EXEC msdb.dbo.sp_syspolicy_add_target_set_level @target_set_id = @ts, @type_skel
 	if cats, err := pm.Categories(ctx); err != nil || !slices.ContainsFunc(cats, func(x *PolicyCategory) bool { return x.ID == cat.ID }) {
 		t.Errorf("Categories = %d, %v; want the fixture among them", len(cats), err)
 	}
+	exec(`EXEC msdb.dbo.sp_syspolicy_add_policy_category_subscription @target_type = N'DATABASE', @target_object = N'tempdb',
+     @policy_category = @p1`, livePolicyCategory)
+	if subs, err := pm.CategorySubscriptions(ctx); err != nil || !slices.ContainsFunc(subs, func(x *PolicyCategorySubscription) bool {
+		return x.ID != 0 && x.TargetType == "DATABASE" && x.Target == "tempdb" && x.CategoryID == cat.ID && x.Category == livePolicyCategory
+	}) {
+		t.Errorf("CategorySubscriptions = %d, %v; want tempdb's among them", len(subs), err)
+	}
 	set, err := pm.ObjectSetByName(ctx, livePolicySet)
 	if err != nil {
 		t.Fatalf("ObjectSetByName: %v", err)
@@ -248,6 +258,18 @@ EXEC msdb.dbo.sp_syspolicy_log_policy_execution_detail @history_id = @h, @target
 		}
 	}
 
+	// The server writes health state only for an enabled policy, which this one
+	// must not become, so the row goes in by hand; deleting the policy clears it.
+	exec(`INSERT INTO msdb.dbo.syspolicy_system_health_state_internal
+     (policy_id, last_run_date, target_query_expression_with_id, target_query_expression, result)
+VALUES (@p1, GETDATE(), N'SQLSERVER:\id', N'SQLSERVER:\name', 0)`, p.ID)
+	if hs, err := pm.HealthState(ctx); err != nil || !slices.ContainsFunc(hs, func(x *PolicyHealthState) bool {
+		return x.ID != 0 && x.PolicyID == p.ID && x.PolicyName == livePolicy && x.Target == `SQLSERVER:\name` &&
+			x.TargetWithID == `SQLSERVER:\id` && !x.LastRunDate.IsZero() && !x.Succeeded
+	}) {
+		t.Errorf("HealthState = %d, %v; want the fixture's row", len(hs), err)
+	}
+
 	// -- Lesser logins ------------------------------------------------------------
 	// Everything is public but the facets, which even
 	// PolicyAdministratorRole is not granted.
@@ -283,6 +305,8 @@ EXEC msdb.sys.sp_executesql N'IF USER_ID(N''` + login + `'') IS NOT NULL DROP US
 		"Configuration":  func() error { return errOnly(public.Configuration(ctx)) },
 		"History":        func() error { return errOnly(public.History(ctx, PolicyHistoryFilter{})) },
 		"HistoryDetails": func() error { return errOnly(public.HistoryDetails(ctx, PolicyHistoryFilter{})) },
+		"Subscriptions":  func() error { return errOnly(public.CategorySubscriptions(ctx)) },
+		"HealthState":    func() error { return errOnly(public.HealthState(ctx)) },
 	} {
 		if err := read(); err != nil {
 			t.Errorf("public %s: %v", name, err)

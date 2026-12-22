@@ -144,6 +144,33 @@ func TestPolicyHistoryFilter(t *testing.T) {
 	}
 }
 
+// Each column lands in its own field: the two target columns of a health row,
+// and a subscription's target and category, are all strings and swap silently.
+func TestPolicySubscriptionsAndHealthStateFillEveryField(t *testing.T) {
+	ran := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	pm := policyServer(t,
+		cannedRow{match: "syspolicy_policy_category_subscriptions s", cols: make([]string, 5),
+			row: []driver.Value{int64(1), "DATABASE", "AppDB", int64(7), "Cat"}},
+		cannedRow{match: "syspolicy_system_health_state hs", cols: make([]string, 7),
+			row: []driver.Value{int64(2), int64(9), "Pol", "by name", "by id", ran, true}},
+	).Policies()
+
+	subs, err := pm.CategorySubscriptions(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []*PolicyCategorySubscription{{ID: 1, TargetType: "DATABASE", Target: "AppDB", CategoryID: 7, Category: "Cat"}}; !reflect.DeepEqual(subs, want) {
+		t.Errorf("CategorySubscriptions = %+v, want %+v", subs, want)
+	}
+	health, err := pm.HealthState(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []*PolicyHealthState{{ID: 2, PolicyID: 9, PolicyName: "Pol", Target: "by name", TargetWithID: "by id", LastRunDate: ran, Succeeded: true}}; !reflect.DeepEqual(health, want) {
+		t.Errorf("HealthState = %+v, want %+v", health, want)
+	}
+}
+
 func TestPolicyFacetSupports(t *testing.T) {
 	logOnly := &PolicyFacet{Modes: PolicyOnChangeLogOnly | PolicyOnSchedule}
 	for mode, want := range map[PolicyEvaluationMode]bool{
