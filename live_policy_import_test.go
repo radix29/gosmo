@@ -147,6 +147,45 @@ func TestLivePolicyImport(t *testing.T) {
 		t.Errorf("replaced policy exports as %+v, %v", back, err)
 	}
 
+	// Off schedule, the policy outlives its schedule and keeps the uid: what it
+	// exports still imports, over the policy and as a new one.
+	demand, disabled := PolicyOnDemand, false
+	if err := p.Alter(ctx, PolicyChanges{EvaluationMode: &demand, IsEnabled: &disabled}); err != nil {
+		t.Fatalf("take the policy off schedule: %v", err)
+	}
+	s, err := srv.ScheduleByUID(ctx, p.ScheduleUID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Drop(ctx); err != nil {
+		t.Fatalf("drop the schedule: %v", err)
+	}
+	for _, replace := range []bool{true, false} {
+		if back, err = pm.ExportPolicy(ctx, p.Name); err != nil {
+			t.Fatalf("export with a deleted schedule: %v", err)
+		}
+		if replace && (back.Schedule != nil || !strings.EqualFold(back.Policy.ScheduleUID, s.UID)) {
+			t.Errorf("exported with schedule %+v, uid %q, want only the uid %s", back.Schedule, back.Policy.ScheduleUID, s.UID)
+		}
+		back.Policy.ScheduleUID = s.UID // the replace cleared it on the server
+		data, err := FormatPolicyFile(back)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !replace {
+			if err := p.Drop(ctx); err != nil {
+				t.Fatal(err)
+			}
+		}
+		got, err := pm.ImportPolicy(ctx, parsePolicyTestFile(t, data), PolicyImportOptions{Replace: replace})
+		if err != nil {
+			t.Fatalf("import with a deleted schedule, replace %t: %v", replace, err)
+		}
+		if p, err = pm.PolicyByName(ctx, got.Name); err != nil || p.ScheduleUID != "" || p.EvaluationMode != PolicyOnDemand {
+			t.Fatalf("imported with a deleted schedule, replace %t: %+v, %v", replace, p, err)
+		}
+	}
+
 	// A failure at the very end takes the rest back: the server vets the level
 	// of a policy evaluated on change last.
 	left(ctx, true)
