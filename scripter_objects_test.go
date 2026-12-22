@@ -136,7 +136,7 @@ func TestBuildIndexScriptConstraintBackedIndexIsAConstraint(t *testing.T) {
 }
 
 func TestBuildIndexScriptOrdinaryIndex(t *testing.T) {
-	idx := &Index{AllowRowLocks: true, AllowPageLocks: true, Name: "IX_T_a", KeyColumns: []IndexColumn{{Name: "a"}}}
+	idx := &Index{AllowRowLocks: true, AllowPageLocks: true, Name: "IX_T_a", Type: IndexTypeNonClustered, KeyColumns: []IndexColumn{{Name: "a"}}}
 	opts := DefaultScriptOptions()
 
 	got := buildIndexScript(idx, "[dbo].[T]", DataSpace{}, opts, false)

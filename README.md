@@ -43,7 +43,7 @@ driver, test fake); ownership passes to the `Server`, whose `Close` closes it.
 
 Every object family SSMS shows, read and — where it makes sense — written:
 
-- **Server** — info, configuration, logins and roles, permissions, sessions, Database Mail, Resource Governor, Extended Events, linked servers, error log, server filesystem, DMVs, trace flags, plan cache, deadlock graphs.
+- **Server** — info, configuration, logins and roles, permissions, sessions, Database Mail, Policy Management, Resource Governor, Extended Events, linked servers, error log, server filesystem, DMVs, trace flags, plan cache, deadlock graphs.
 - **Database** — files and filegroups, options, scoped configurations, space usage, change tracking, users, roles, schemas, permissions to column scope, detach/attach, snapshots, shrink, `CHECKDB`, security scripting.
 - **Objects** — tables (incl. system, FileTable, external, graph), columns, indexes, keys, constraints, statistics, partitions, views, procedures, functions, sequences, synonyms, triggers.
 - **Programmability** — user-defined types, XML schema collections, rules, defaults, CLR assemblies, plan guides, external data sources, file formats, libraries.

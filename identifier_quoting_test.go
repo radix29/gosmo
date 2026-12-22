@@ -38,7 +38,7 @@ func (c *captureConn) QueryContext(ctx context.Context, query string, args []dri
 		query, args = inner, innerArgs
 	}
 	captured.add(query, args)
-	return captured.replyFor(query), nil
+	return captured.replyFor(query, args), nil
 }
 
 // captureRows yields the canned row registered for the statement, or no rows
@@ -73,6 +73,7 @@ func (r *captureRows) Next(dest []driver.Value) error {
 // test that cares about ordering or grouping across rows needs the latter.
 type cannedRow struct {
 	match string
+	arg   any // when set, the first parameter's value must equal it
 	cols  []string
 	row   []driver.Value
 	rows  [][]driver.Value
@@ -118,11 +119,11 @@ func (l *captureLog) add(q string, args []driver.NamedValue) {
 }
 
 // replyFor returns the canned reply for q, or an empty result set.
-func (l *captureLog) replyFor(q string) *captureRows {
+func (l *captureLog) replyFor(q string, args []driver.NamedValue) *captureRows {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	for _, c := range l.canned {
-		if strings.Contains(q, c.match) {
+		if strings.Contains(q, c.match) && (c.arg == nil || len(args) > 0 && args[0].Value == c.arg) {
 			return c.reply()
 		}
 	}

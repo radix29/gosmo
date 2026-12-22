@@ -256,6 +256,8 @@ const (
 	IndexTypeClusteredColumnStore IndexType = "CLUSTERED COLUMNSTORE"
 	// IndexTypeNonClusteredHash is a memory-optimized table's hash index.
 	IndexTypeNonClusteredHash IndexType = "NONCLUSTERED HASH"
+	// IndexTypeJSON is a JSON index (SQL Server 2025).
+	IndexTypeJSON IndexType = "JSON"
 )
 
 // IsColumnStore reports whether t is either columnstore index type.

@@ -32,9 +32,10 @@ func indexColumnList(cols []IndexColumn) string {
 // takes columns but rejects ASC/DESC, and XML/spatial indexes have their own
 // syntax entirely (a USING/primary-XML-index clause, a selective index's
 // promoted paths, a bounding box). Pasting the type_desc into the B-tree
-// form — which is what this once did — emits DDL SQL Server rejects. An XML
-// or spatial index whose form was not read is emitted as a comment naming
-// what was skipped rather than as a statement that cannot run.
+// form — which is what this once did — emits DDL SQL Server rejects, or that
+// builds a different index under the same name. So the B-tree form is only for
+// the types that are B-trees: an index isScriptable refuses is emitted as a
+// comment naming what was skipped.
 //
 // A hypothetical index is a comment too. It has no data, only the
 // statistics the tuning advisor reads, and no documented DDL recreates one:
@@ -47,6 +48,17 @@ func scriptIndex(idx *Index, tableName string, tableDS DataSpace, opts ScriptOpt
 	case idx.IsHypothetical:
 		fmt.Fprintf(&sb, "-- hypothetical index %s on %s (tuning advisor) not scripted\n\n",
 			tsql.CommentSafe(QuoteName(idx.Name)), tsql.CommentSafe(tableName))
+		return sb.String()
+	case !idx.isScriptable():
+		fmt.Fprintf(&sb, "-- %s index %s on %s is not scripted (its DDL has no generic form here).\n\n",
+			tsql.CommentSafe(string(idx.Type)), tsql.CommentSafe(QuoteName(idx.Name)), tsql.CommentSafe(tableName))
+		return sb.String()
+	case idx.Type == IndexTypeJSON:
+		if opts.IncludeIfNotExists {
+			sb.WriteString(indexExistenceGuard(idx.Name, tableName))
+		}
+		sb.WriteString(jsonIndexCreate(idx, tableName))
+		sb.WriteString(";\nGO\n\n")
 		return sb.String()
 	case idx.Type == IndexTypeClusteredColumnStore:
 		if opts.IncludeIfNotExists {
@@ -83,17 +95,12 @@ func scriptIndex(idx *Index, tableName string, tableDS DataSpace, opts ScriptOpt
 		sb.WriteString(selectiveXMLIndexCreate(idx, tableName))
 		sb.WriteString(";\nGO\n\n")
 		return sb.String()
-	case idx.Type == IndexTypeXML && (idx.IsPrimaryXML || idx.PrimaryXMLIndex != ""),
-		idx.Type == IndexTypeSpatial && idx.Tessellation != "":
+	case idx.Type == IndexTypeXML, idx.Type == IndexTypeSpatial:
 		if opts.IncludeIfNotExists {
 			sb.WriteString(indexExistenceGuard(idx.Name, tableName))
 		}
 		sb.WriteString(xmlOrSpatialIndexCreate(idx, tableName, tableDS))
 		sb.WriteString(";\nGO\n\n")
-		return sb.String()
-	case idx.Type == IndexTypeXML || idx.Type == IndexTypeSpatial:
-		fmt.Fprintf(&sb, "-- %s index %s on %s is not scripted (its DDL has no generic form here).\n\n",
-			idx.Type, tsql.CommentSafe(QuoteName(idx.Name)), tsql.CommentSafe(tableName))
 		return sb.String()
 	}
 
@@ -103,6 +110,25 @@ func scriptIndex(idx *Index, tableName string, tableDS DataSpace, opts ScriptOpt
 	sb.WriteString(rowstoreIndexCreate(idx, tableName, indexWithClause(idx, "\n    "), indexDataSpaceClause(idx.DataSpace, tableDS)))
 	sb.WriteString(";\nGO\n\n")
 	return sb.String()
+}
+
+// isScriptable reports whether scriptIndex has a CREATE for idx: a type it
+// knows the grammar of, with the parts that grammar needs read. It is an
+// allow-list, so a type a newer SQL Server adds is refused, not scripted as a
+// B-tree. A hash index is not on it: it exists only on a memory-optimized
+// table, whose script declares it inline — CREATE INDEX is refused there.
+func (idx *Index) isScriptable() bool {
+	switch idx.Type {
+	case IndexTypeClustered, IndexTypeNonClustered, IndexTypeColumnStore, IndexTypeClusteredColumnStore:
+		return true
+	case IndexTypeXML:
+		return idx.IsPrimaryXML || idx.PrimaryXMLIndex != "" || idx.IsSelectiveXML || idx.SelectiveXMLPath != ""
+	case IndexTypeSpatial:
+		return idx.Tessellation != ""
+	case IndexTypeJSON:
+		return len(idx.JSONPaths) > 0
+	}
+	return false
 }
 
 // columnstoreOrderClause renders an ordered columnstore index's ORDER (…),
@@ -396,9 +422,11 @@ func partitionRuns[T comparable](parts []T) ([]T, map[T][]string) {
 
 // indexDisableStatement renders the ALTER INDEX ... DISABLE that leaves a
 // recreated index disabled as its source was, or "" for an enabled one —
-// and for a hypothetical one, which scriptIndex does not recreate.
+// and for one scriptIndex does not recreate, hypothetical or not scriptable
+// (a constraint's index is recreated by the constraint, whatever its type).
 func indexDisableStatement(idx *Index, tableName string) string {
-	if !idx.IsDisabled || idx.IsHypothetical {
+	isConstraint := idx.IsPrimaryKey || idx.IsUniqueConstraint
+	if !idx.IsDisabled || idx.IsHypothetical || !isConstraint && !idx.isScriptable() {
 		return ""
 	}
 	return fmt.Sprintf("ALTER INDEX %s ON %s DISABLE;\nGO\n\n", QuoteName(idx.Name), tableName)

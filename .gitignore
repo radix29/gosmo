@@ -5,3 +5,4 @@ dist/
 vendor/
 .DS_Store
 *.ps1
+!/scripts/*.ps1

@@ -1,0 +1,323 @@
+classDiagram
+
+    %% =========================================================
+    %% Policy-Based Management — msdb.dbo.syspolicy_*
+    %% (policy_management.go reads, policy_management_write.go,
+    %% policy_facet_catalog.go, policy_expression.go, policy_file.go,
+    %% policy_import.go)
+    %% =========================================================
+
+    class Policies {
+        <<facet>>
+        +Server() *Server
+        +Policies() []*Policy
+        +PolicyByName(name) *Policy
+        +PolicyRef(name) *Policy
+        +CreatePolicy(req) *Policy
+        +Conditions() []*PolicyCondition
+        +ConditionByName(name) *PolicyCondition
+        +ConditionRef(name) *PolicyCondition
+        +CreateCondition(req) *PolicyCondition
+        +Facets() []*PolicyFacet
+        +Categories() []*PolicyCategory
+        +CategoryByName(name) *PolicyCategory
+        +CategoryRef(name) *PolicyCategory
+        +CreateCategory(req) *PolicyCategory
+        +CategorySubscriptions() []*PolicyCategorySubscription
+        +ObjectSets() []*PolicyObjectSet
+        +ObjectSetByName(name) *PolicyObjectSet
+        +Configuration() *PolicyConfiguration
+        +SetConfiguration(PolicyConfigurationChanges) error
+        +History(filter) []*PolicyExecution
+        +HistoryDetails(filter) []*PolicyExecutionDetail
+        +HealthState() []*PolicyHealthState
+        +ExportPolicy(name) *PolicyFile
+        +PlanImport(*PolicyFile) *PolicyImportPlan
+        +ImportPolicy(*PolicyFile, PolicyImportOptions) *Policy
+    }
+
+    class Policy {
+        -server *Server
+        +ID int
+        +Name string
+        +IsEnabled bool
+        +IsSystem bool
+        +EvaluationMode PolicyEvaluationMode
+        +ConditionID / ConditionName / Facet
+        +RootConditionID / RootConditionName
+        +CategoryID / Category
+        +ObjectSetID / ObjectSetName
+        +ScheduleUID string
+        +JobID string
+        +Description / HelpText / HelpLink
+        +CreatedBy / CreateDate / ModifiedBy / ModifyDate
+        +Server() *Server
+        +Alter(PolicyChanges) error
+        +SetEnabled(on) error
+        +Evaluate() *PolicyEvaluation
+        +Rename(newName) error
+        +Drop() error
+    }
+
+    class PolicyEvaluationMode {
+        <<enumeration>>
+        PolicyOnDemand
+        PolicyOnChangePrevent
+        PolicyOnChangeLogOnly
+        PolicyOnSchedule
+    }
+
+    class PolicyCondition {
+        -server *Server
+        +ID int
+        +Name string
+        +Facet string
+        +Expression string
+        +Description string
+        +IsSystem bool
+        +NameConditionType int
+        +ObjectName string
+        +CreatedBy / CreateDate / ModifiedBy / ModifyDate
+        +Server() *Server
+        +DependentPolicies() []*Policy
+        +ParseExpression() PolicyExpr
+        +Alter(PolicyConditionChanges) error
+        +Rename(newName) error
+        +Drop() error
+    }
+
+    class PolicyExpr {
+        <<interface>>
+        +Class() string
+        +String() string
+        +Text() string
+    }
+
+    class PolicyOperator {
+        +Op string
+        +Left / Right PolicyExpr
+    }
+
+    class PolicyGroup {
+        +Expr PolicyExpr
+    }
+
+    class PolicyAttribute {
+        +Name / TypeClass
+    }
+
+    class PolicyConstant {
+        +Type / Value
+    }
+
+    class PolicyFunction {
+        +Name string
+        +Args []PolicyExpr
+    }
+
+    class PolicyUnknownExpr {
+        +Name / XML
+    }
+
+    class PolicyFacet {
+        +ID int
+        +Name string
+        +Modes PolicyEvaluationMode
+        +Supports(mode) bool
+    }
+
+    class PolicyFacetInfo {
+        <<embedded catalogue>>
+        +Name / DisplayName / Description
+        +Modes PolicyEvaluationMode
+        +CanRestrictServer bool
+        +Targets []PolicyFacetTarget
+        +Properties []PolicyFacetProperty
+        +Supports(mode) bool
+        +AppliesTo(object) bool
+        +Property(name) *PolicyFacetProperty
+        +CanEvaluate() bool
+        +CheckEvaluable(PolicyExpr) error
+    }
+
+    class PolicyFacetTarget {
+        +TypeSkeleton / Type / Object
+        +Levels []PolicyFacetTargetLevel
+    }
+
+    class PolicyFacetProperty {
+        +Name / DisplayName / Description
+        +Type *PolicyPropertyType
+    }
+
+    class PolicyPropertyType {
+        +Name / Class
+        +Operators []string
+        +EnumValues []PolicyEnumValue
+        +IsFlags bool
+        +IsEnum() bool
+    }
+
+    class PolicyCategory {
+        -server *Server
+        +ID int
+        +Name string
+        +MandateDatabaseSubscriptions bool
+        +Server() *Server
+        +SetMandateDatabaseSubscriptions(on) error
+        +Rename(newName) error
+        +Drop() error
+    }
+
+    class PolicyCategorySubscription {
+        +ID int
+        +TargetType string
+        +Target string
+        +CategoryID / Category
+    }
+
+    class PolicyObjectSet {
+        -server *Server
+        +ID int
+        +Name string
+        +Facet string
+        +IsSystem bool
+        +TargetSets []*PolicyTargetSet
+        +Server() *Server
+    }
+
+    class PolicyTargetSet {
+        +ID int
+        +TypeSkeleton string
+        +Type string
+        +IsEnabled bool
+        +Levels []*PolicyTargetSetLevel
+    }
+
+    class PolicyTargetSpec {
+        +TypeSkeleton string
+        +IsEnabled bool
+        +Levels []PolicyTargetLevelSpec
+    }
+
+    class PolicyTargetSetLevel {
+        +ID int
+        +TypeSkeleton string
+        +Name string
+        +ConditionID int
+        +ConditionName string
+    }
+
+    class PolicyConfiguration {
+        +Enabled bool
+        +HistoryRetentionDays int
+        +LogOnSuccess bool
+        +PurgeHistoryJobID string
+    }
+
+    class PolicyExecution {
+        +ID int64
+        +PolicyID / PolicyName
+        +StartDate / EndDate
+        +Succeeded bool
+        +ExceptionMessage / Exception
+    }
+
+    class PolicyExecutionDetail {
+        +ID int64
+        +ExecutionID int64
+        +PolicyID / PolicyName
+        +Target string
+        +ExecutionDate time.Time
+        +Succeeded bool
+        +ResultDetail string
+        +ExceptionMessage / Exception
+    }
+
+    class PolicyHealthState {
+        +ID int64
+        +PolicyID / PolicyName
+        +Target / TargetWithID
+        +LastRunDate time.Time
+        +Succeeded bool
+    }
+
+    class PolicyFile {
+        +Policy CreatePolicyRequest
+        +ObjectSet string
+        +Conditions []CreatePolicyConditionRequest
+        +Schedule *CreateScheduleRequest
+        +Validate() error
+    }
+
+    class PolicyImportPlan {
+        +File *PolicyFile
+        +Policy *Policy
+        +Conditions []PolicyImportCondition
+        +NewCategory bool
+        +NewSchedule bool
+        +ScheduleUID string
+    }
+
+    class PolicyImportCondition {
+        +Request CreatePolicyConditionRequest
+        +Existing *PolicyCondition
+        +Same bool
+        +Differs() bool
+    }
+
+    class PolicyEvaluation {
+        +Policy *Policy
+        +ServerExcluded bool
+        +Targets []*PolicyTargetResult
+        +Passed() bool
+    }
+
+    class PolicyTargetResult {
+        +Object string
+        +Database string
+        +Schema string
+        +Name string
+        +Passed bool
+        +Result *PolicyResult
+        +Err error
+    }
+
+    Server --> Policies : Policies()
+    Policies "1" --> "*" Policy : Policies / PolicyByName
+    Policies "1" --> "*" PolicyCondition : Conditions / ConditionByName
+    Policies "1" --> "*" PolicyFacet : Facets
+    Policies "1" --> "*" PolicyCategory : Categories / CategoryByName
+    Policies "1" --> "*" PolicyObjectSet : ObjectSets / ObjectSetByName
+    Policies ..> PolicyCategorySubscription : CategorySubscriptions
+    Policies ..> PolicyConfiguration : Configuration
+    Policies ..> PolicyExecution : History(PolicyHistoryFilter)
+    Policies ..> PolicyExecutionDetail : HistoryDetails(PolicyHistoryFilter)
+    Policies ..> PolicyHealthState : HealthState
+    Policies ..> PolicyFile : ExportPolicy / ImportPolicy
+    Policies ..> PolicyImportPlan : PlanImport
+    PolicyImportPlan *-- PolicyImportCondition : Conditions
+    PolicyCategorySubscription --> PolicyCategory : CategoryID
+    Policy --> PolicyEvaluationMode
+    Policy ..> PolicyEvaluation : Evaluate
+    PolicyEvaluation *-- PolicyTargetResult : Targets
+    Policy --> PolicyCondition : check condition, server restriction
+    Policy --> PolicyCategory : CategoryID
+    Policy --> PolicyObjectSet : ObjectSetID
+    PolicyCondition --> PolicyFacet : Facet
+    PolicyCondition ..> PolicyExpr : ParseExpression
+    PolicyExpr <|.. PolicyOperator
+    PolicyExpr <|.. PolicyGroup
+    PolicyExpr <|.. PolicyAttribute
+    PolicyExpr <|.. PolicyConstant
+    PolicyExpr <|.. PolicyFunction
+    PolicyExpr <|.. PolicyUnknownExpr
+    PolicyFacet ..> PolicyFacetInfo : PolicyFacetInfoByName(Name)
+    PolicyFacetInfo *-- PolicyFacetTarget : Targets
+    PolicyFacetInfo *-- PolicyFacetProperty : Properties
+    PolicyFacetProperty --> PolicyPropertyType : Type
+    PolicyObjectSet *-- PolicyTargetSet : TargetSets
+    PolicyTargetSet *-- PolicyTargetSetLevel : Levels
+    Policy ..> PolicyTargetSpec : CreatePolicyRequest / PolicyChanges
+    PolicyTargetSetLevel --> PolicyCondition : ConditionID
+    PolicyExecution "1" --> "*" PolicyExecutionDetail : ExecutionID

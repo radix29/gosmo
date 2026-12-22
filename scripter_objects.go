@@ -24,6 +24,10 @@ import (
 // recreate it. The index's extended properties follow, and a constraint's
 // own with them (ScriptOptions.ExtendedProperties).
 //
+// An index of a type with no CREATE form here — a vector index, a type a
+// newer SQL Server adds — is refused with ErrUnsupported unless only its
+// DROP is asked for.
+//
 // As in ScriptTable, a graph table's internal columns are written as their
 // pseudo-columns ($node_id, $from_id, ...), and an index of a
 // memory-optimized table as the ALTER TABLE ... ADD/DROP INDEX such a table
@@ -47,6 +51,13 @@ func (sc *Scripter) ScriptIndex(ctx context.Context, schema, table, name string)
 	if err := hiddenDefinitionRefusal("index "+QuoteName(idx.Name)+" on "+qualifiedName(schema, table),
 		sc.opts.verb(), nil, []*Index{idx}, nil); err != nil {
 		return "", err
+	}
+	// Refused before the DROP is written: DROP + CREATE with nothing to
+	// create would lose the index.
+	if sc.opts.verb() != ScriptDrop && !idx.IsPrimaryKey && !idx.IsUniqueConstraint && !idx.isScriptable() &&
+		!(t.IsMemoryOptimized && idx.Type == IndexTypeNonClusteredHash) {
+		return "", unsupportedf("gosmo: script index %s on %s: no CREATE form for this %s index",
+			QuoteName(idx.Name), qualifiedName(schema, table), idx.Type)
 	}
 	if t.IsNode || t.IsEdge {
 		// As in ScriptTable: a graph table's internal columns carry a

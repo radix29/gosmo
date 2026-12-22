@@ -1,0 +1,92 @@
+ApplicationRole|Application Role|Enforce, CheckOnChanges, CheckOnSchedule
+AsymmetricKey|Asymmetric Key|Enforce, CheckOnChanges, CheckOnSchedule
+Audit|Audit|CheckOnSchedule
+AvailabilityDatabase|Availability Database|CheckOnSchedule
+AvailabilityGroup|Availability Group|CheckOnSchedule
+IAvailabilityGroupState|Availability Group State|CheckOnSchedule
+AvailabilityReplica|Availability Replica|CheckOnSchedule
+BackupDevice|Backup Device|CheckOnSchedule
+BrokerPriority|Broker Priority|CheckOnSchedule
+BrokerService|Broker Service|CheckOnSchedule
+Certificate|Certificate|CheckOnSchedule
+ColumnEncryptionKey|Column Encryption Key|Enforce, CheckOnChanges, CheckOnSchedule
+ColumnEncryptionKeyValue|Column Encryption Key Value|Enforce, CheckOnChanges, CheckOnSchedule
+ColumnMasterKey|Column Master Key|Enforce, CheckOnChanges, CheckOnSchedule
+Computer|Computer|CheckOnSchedule
+Credential|Credential|CheckOnSchedule
+CryptographicProvider|Cryptographic Provider|CheckOnSchedule
+DataFile|Data File|CheckOnSchedule
+IDataFilePerformanceFacet|Data File Performance|CheckOnChanges, CheckOnSchedule
+Database|Database|CheckOnSchedule
+DatabaseAuditSpecification|Database Audit Specification|CheckOnSchedule
+DatabaseDdlTrigger|Database DDL Trigger|CheckOnSchedule
+IDatabaseMaintenanceFacet|Database Maintenance|CheckOnSchedule
+IDatabaseOptions|Database Options|CheckOnChanges, CheckOnSchedule
+IDatabasePerformanceFacet|Database Performance|CheckOnSchedule
+DatabaseReplicaState|Database Replica State|CheckOnSchedule
+DatabaseRole|Database Role|Enforce, CheckOnChanges, CheckOnSchedule
+IDatabaseSecurityFacet|Database Security|CheckOnSchedule
+Default|Default|CheckOnSchedule
+DeployedDac|Deployed data-tier application|CheckOnSchedule
+Endpoint|Endpoint|Enforce, CheckOnChanges, CheckOnSchedule
+FileGroup|Filegroup|CheckOnSchedule
+FullTextCatalog|Full Text Catalog|CheckOnSchedule
+FullTextIndex|Full Text Index|CheckOnSchedule
+FullTextStopList|Full Text Stop List|CheckOnSchedule
+Index|Index|CheckOnSchedule
+LinkedServer|Linked Server|CheckOnSchedule
+LogFile|Log File|CheckOnSchedule
+ILogFilePerformanceFacet|Log File Performance|CheckOnChanges, CheckOnSchedule
+Login|Login|CheckOnSchedule
+ILoginOptions|Login Options|Enforce, CheckOnChanges, CheckOnSchedule
+MessageType|Message Type|CheckOnSchedule
+IMultipartNameFacet|Multipart Name|Enforce, CheckOnChanges, CheckOnSchedule
+INameFacet|Name|CheckOnSchedule
+PartitionFunction|Partition Function|CheckOnSchedule
+PartitionScheme|Partition Scheme|CheckOnSchedule
+PlanGuide|Plan Guide|CheckOnSchedule
+RemoteServiceBinding|Remote Service Binding|CheckOnSchedule
+ResourceGovernor|Resource Governor|CheckOnSchedule
+ResourcePool|Resource Pool|Enforce, CheckOnChanges, CheckOnSchedule
+Rule|Rule|CheckOnSchedule
+Schema|Schema|Enforce, CheckOnChanges, CheckOnSchedule
+SearchPropertyList|Search Property List|CheckOnChanges, CheckOnSchedule
+Sequence|Sequence|Enforce, CheckOnChanges, CheckOnSchedule
+Server|Server|CheckOnSchedule
+IServerAuditFacet|Server Audit|CheckOnSchedule
+ServerAuditSpecification|Server Audit Specification|CheckOnSchedule
+IServerConfigurationFacet|Server Configuration|CheckOnChanges, CheckOnSchedule
+ServerDdlTrigger|Server DDL Trigger|CheckOnSchedule
+IServerInformation|Server Information|CheckOnSchedule
+IServerSetupFacet|Server Installation Settings|CheckOnSchedule
+IServerPerformanceFacet|Server Performance|CheckOnSchedule
+ServerRole|Server Role|Enforce, CheckOnChanges, CheckOnSchedule
+IServerSecurityFacet|Server Security|CheckOnSchedule
+IServerSelectionFacet|Server Selection|None
+IServerSettings|Server Settings|CheckOnSchedule
+ServiceContract|Service Contract|CheckOnSchedule
+ServiceQueue|Service Queue|CheckOnSchedule
+ServiceRoute|Service Route|CheckOnSchedule
+SmartAdmin|Smart Admin|CheckOnSchedule
+ISmartAdminState|SmartAdmin State|CheckOnSchedule
+Statistic|Statistic|CheckOnSchedule
+StoredProcedure|Stored Procedure|Enforce, CheckOnChanges, CheckOnSchedule
+ISurfaceAreaFacet|Surface Area Configuration|CheckOnChanges, CheckOnSchedule
+SymmetricKey|Symmetric Key|CheckOnSchedule
+Synonym|Synonym|CheckOnSchedule
+Table|Table|CheckOnSchedule
+ITableOptions|Table Options|Enforce, CheckOnChanges, CheckOnSchedule
+Trigger|Trigger|CheckOnSchedule
+User|User|CheckOnSchedule
+UserDefinedAggregate|User Defined Aggregate|CheckOnSchedule
+UserDefinedDataType|User Defined Data Type|CheckOnSchedule
+UserDefinedFunction|User Defined Function|Enforce, CheckOnChanges, CheckOnSchedule
+UserDefinedType|User Defined Type|CheckOnSchedule
+IUserOptions|User Options|Enforce, CheckOnChanges, CheckOnSchedule
+UserDefinedTableType|User-Defined Table Type|CheckOnSchedule
+Utility|Utility|CheckOnSchedule
+View|View|CheckOnSchedule
+IViewOptions|View Options|Enforce, CheckOnChanges, CheckOnSchedule
+Volume|Volume|CheckOnSchedule
+WorkloadGroup|Workload Group|Enforce, CheckOnChanges, CheckOnSchedule
+XmlSchemaCollection|Xml Schema Collection|CheckOnSchedule

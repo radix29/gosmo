@@ -126,6 +126,7 @@ flowchart TB
         N21["21 · The master key, module signatures, and EKM keys"]
         N22["22 · Resource Governor"]
         N23["23 · Database Mail"]
+        N28["28 · Policy Management"]
         N24["24 · Extended Events"]
         N25["25 · Replication"]
         N26["26 · Full-Text Search"]
@@ -144,6 +145,7 @@ flowchart TB
     N02 -- "exposes the Azure instance views" --> N19
     N02 -- "owns the Resource Governor configuration" --> N22
     N02 -- "exposes the Database Mail facet" --> N23
+    N02 -- "exposes the Policy Management facet" --> N28
     N02 -- "exposes the Extended Events facet" --> N24
     N02 -- "reads the replication configuration" --> N25
     N02 -- "reads the full-text component" --> N26
@@ -187,6 +189,7 @@ flowchart TB
     click N25 href "diagram/25-replication.mmd"
     click N26 href "diagram/26-fulltext.mmd"
     click N27 href "diagram/27-query-store.mmd"
+    click N28 href "diagram/28-policy-management.mmd"
 ```
 
 ### Connecting and the `Server` object
@@ -285,6 +288,7 @@ server's own filesystem.
 | [`24-extended-events.mmd`](diagram/24-extended-events.mmd) | Extended Events: sessions with their events and targets, session specs and templates, live status, event-file and ring-buffer readers, and the package/object library; their writes and scripts. |
 | [`25-replication.mmd`](diagram/25-replication.mmd) | Replication, read-only: the distributor and publisher configuration, publications with their articles and publisher-side subscriptions, the subscriptions databases here hold, and the Replication Monitor reads (publishers, publications, subscriptions, agents, sessions, errors). |
 | [`26-fulltext.mmd`](diagram/26-fulltext.mmd) | Full-Text Search: the instance's component (languages, document types), a database's catalogs, stoplists and search property lists, and full-text indexes with their columns and running populations; each family's `Ref` handle, create request and writes. |
+| [`28-policy-management.mmd`](diagram/28-policy-management.mmd) | Policy-Based Management, reads and writes: policies, conditions and their expression trees, facets and their embedded catalogue, categories and their database subscriptions, object sets with their target sets and levels, configuration, evaluation history and health state, evaluation on demand, and policy files with their import. |
 
 ### Azure instance resources
 
@@ -340,6 +344,7 @@ The instance and database halves pair up: `ServerResourceStat` and
 | Kill session            | `srv.KillSession(ctx, id)`                      |
 | Error log               | `srv.ReadLog(ctx, logType, n, search)` (zero `LogSearch` = whole file) / `srv.EnumErrorLogs(ctx, logType)` / `srv.CycleLog(ctx, logType)` — see [Error log](#error-log) |
 | Database Mail           | `srv.Mail().Accounts(ctx)` / `srv.Mail().AccountByName(ctx, name)` / `srv.Mail().Profiles(ctx)` / `srv.Mail().ProfileByName(ctx, name)` (each with its ordered `Accounts`) / `srv.Mail().PrincipalProfiles(ctx)` (SID 0x00 = public) / `srv.Mail().Configuration(ctx)` / `srv.Mail().Status(ctx)` (`MailDisabled` while 'Database Mail XPs' is 0, not an error) / `srv.Mail().Queues(ctx)` (VIEW SERVER STATE) / `srv.Mail().Items(ctx, gosmo.MailItemFilter{...})` / `srv.Mail().ItemByID(ctx, id)` / `srv.Mail().Events(ctx, gosmo.MailEventFilter{...})`. Writes: `srv.Mail().CreateAccount(ctx, req)` / `srv.Mail().AccountRef(name).Alter(ctx, gosmo.MailAccountChanges{...})` (nil `Credentials` keeps the stored user and password) / `.Drop(ctx)`; `srv.Mail().CreateProfile(ctx, req)` / `srv.Mail().ProfileRef(name).Alter` / `.Drop` / `.SetAccounts(ctx, ordered)` / `.Grant(ctx, principal, gosmo.MailDefaultProfile)` (or `MailNotDefaultProfile`) / `.SetGrantDefault` / `.Revoke`; `srv.Mail().SetConfiguration(ctx, opts)`; `srv.Mail().Start(ctx)` / `.Stop(ctx)`; `srv.Mail().Send(ctx, gosmo.MailMessage{Profile, To, Subject, Body})` → mailitem_id (never retried); `srv.Mail().DeleteItems(ctx, before, status)` / `.DeleteLog(ctx, before, eventType)`. The log also reads as `ReadLog(ctx, gosmo.ErrorLogDatabaseMail, 0, gosmo.LogSearch{})`. Scripts: `ScriptMailAccount` / `ScriptMailProfile` / `ScriptDatabaseMail`, the password as `<insert password here>` (also under `WithScript` and to a statement observer) — msdb permission, not sysadmin; see `database_mail.go`, `database_mail_write.go`, `database_mail_service.go` |
+| Policy Management       | `srv.Policies().Policies(ctx)` / `.PolicyByName(ctx, name)`; `.Conditions(ctx)` / `.ConditionByName(ctx, name)` (`Expression` is the stored XML) and `cond.DependentPolicies(ctx)`; `cond.ParseExpression()` / `gosmo.ParsePolicyExpr(xml)` (a tree with `.Text()` and `.String()`; unrecognized elements are kept), `gosmo.FormatPolicyExpr(e)` (back to XML), `gosmo.InspectPolicyExpr(e, fn)` and `gosmo.PolicyNameCondition(e)` — see `policy_expression.go`; `.Facets(ctx)` (names and evaluation modes only; needs SELECT on an msdb table that even `PolicyAdministratorRole` lacks); `gosmo.PolicyFacetCatalog()` / `gosmo.PolicyFacetInfoByName(name)` (embedded, no connection: display name, properties with types, operators and enum values, targets — see `policy_facet_catalog.go`); `.Categories(ctx)` / `.CategoryByName(ctx, name)`; `.CategorySubscriptions(ctx)`; `.ObjectSets(ctx)` / `.ObjectSetByName(ctx, name)` (each with its target sets and levels); `.Configuration(ctx)`; `.History(ctx, gosmo.PolicyHistoryFilter{...})` / `.HistoryDetails(ctx, ...)` (`detail.ParseResult()` / `gosmo.ParsePolicyResult(xml)`: each clause with its actual and expected value — see `policy_result.go`); `.HealthState(ctx)` (targets now in violation); `policy.Evaluate(ctx)` (reads only: each target with its clauses, for the facets and properties `facet.CanEvaluate()` / `facet.CheckEvaluable(expr)` accept, `ErrUnsupported` for the rest — see `policy_evaluate.go`). Writes: `.CreateCondition(ctx, req)` / `.ConditionRef(name).Alter(ctx, gosmo.PolicyConditionChanges{...})` / `.Rename` / `.Drop`; `.CreatePolicy(ctx, req)` (with its object set, target sets and levels, all or nothing) / `.PolicyRef(name).Alter(ctx, gosmo.PolicyChanges{...})` (a `Facet` replaces the object set) / `.SetEnabled` / `.Rename` / `.Drop`; `.CreateCategory(ctx, req)` / `.CategoryRef(name).SetMandateDatabaseSubscriptions` / `.Rename` / `.Drop`; `.SetConfiguration(ctx, gosmo.PolicyConfigurationChanges{...})`. Policy files, SSMS's Export and Import Policy: `.ExportPolicy(ctx, name)` gives a `*PolicyFile`, `gosmo.FormatPolicyFile(f)` / `gosmo.ParsePolicyFile(data)` write and read (and validate) the XML — see `policy_file.go`; `.PlanImport(ctx, f)` (what is on the server already) and `.ImportPolicy(ctx, f, gosmo.PolicyImportOptions{Replace, State})` (all or nothing) — see `policy_import.go`. Every read but `Facets` is open to public, a write needs `PolicyAdministratorRole` or sysadmin (msdb `db_owner` and CONTROL SERVER are refused), and turning `Enabled` on or off needs more than the role; the server does not protect system objects — see `policy_management.go`, `policy_management_write.go`. Scripts: `ScriptPolicy` / `ScriptPolicyCondition` — see `scripter_policy_management.go` |
 | Create login (safe)     | `srv.CreateLogin(ctx, gosmo.CreateLoginRequest{Name, Password, Source, ...})` — SQL, Windows, external provider, certificate or asymmetric key |
 | Authentication mode     | `srv.SecurityInfo(ctx)`                       |
 | Server-level permissions | `srv.ServerPermissions(ctx)` / `srv.ApplyPermission(ctx, verb, gosmo.Securable{Class: gosmo.SecurableServer}, perm, principal, opts)` / `srv.ServerPermissionNames()` |
@@ -483,6 +488,7 @@ The instance and database halves pair up: `ServerResourceStat` and
 | `Table.Indexes`       | `t.Indexes(ctx)` / `t.IndexByName(ctx, name)` |
 | Index and key listings, names and flags only | `db.IndexSummaries(ctx, schema, name)` (table or indexed view) / `db.KeySummaries(ctx, schema, name)` (primary key, unique constraints, foreign keys) — one lean read, no `TableByName`; `ErrNotFound` when missing or invisible |
 | XML indexes           | `t.XMLIndexes(ctx)` → `[]*XMLIndex` (primary/secondary/selective, and which primary) |
+| JSON indexes (SQL Server 2025) | `Index.JSONPaths` / `Index.OptimizeForArraySearch` on an index of type `IndexTypeJSON`, scripted as `CREATE JSON INDEX`; an index type with no `CREATE` form (vector, hash) is refused by `ScriptIndex` with `ErrUnsupported` and left as a comment by `ScriptTable` |
 | `Table.ForeignKeys`   | `t.ForeignKeys(ctx)` / `t.ForeignKeyByName(ctx, name)`; `t.ReferencingForeignKeys(ctx)` — the keys that reference the table, with their `DeleteAction`/`UpdateAction` (`ForeignKey.Schema`/`TableName` name the table a key is on), and `complete`: false when a key on a table the login cannot see does or may reference it |
 | `Table.Checks`        | `t.CheckConstraints(ctx)`             |
 | Graph edge constraints | `t.EdgeConstraints(ctx)` → `[]*EdgeConstraint` (2019+; empty below); `t.ReferencingEdgeConstraints(ctx)` — the constraints naming a node table in a clause (`Schema`/`TableName` set), with `complete` as for `ReferencingForeignKeys` |
@@ -1217,6 +1223,8 @@ ddl, _ := ssc.ScriptResourceGovernor(ctx) // classifier, I/O, RECONFIGURE or DIS
 ddl, _ := ssc.ScriptResourcePool(ctx, "reporting")
 ddl, _ := ssc.ScriptWorkloadGroup(ctx, "reports")
 ddl, _ := ssc.ScriptExternalResourcePool(ctx, "ml")
+ddl, _ := ssc.ScriptPolicyCondition(ctx, "AutoClose off")
+ddl, _ := ssc.ScriptPolicy(ctx, "Database options") // + its object set and targets; conditions, category and schedule must exist
 ```
 
 A Resource Governor pool, group or external-pool script ends in a comment,
@@ -2827,8 +2835,8 @@ and audit specifications (server and database), credentials (server and
 database scoped), server triggers, database DDL triggers, error log, server
 filesystem, Azure instance and per-database resources, database snapshots,
 table kinds, the Programmability families (types, rules, defaults, assemblies,
-plan guides), external resources, the Service Broker families, replication
-and full-text search.
+plan guides), external resources, the Service Broker families, replication,
+full-text search and Policy Management.
 
 The class diagrams need the same treatment. They live in `diagram/`, one
 `.mmd` file per group of types, and § Architecture above links every one of

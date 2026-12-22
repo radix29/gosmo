@@ -213,6 +213,15 @@ var sweepMustCall = []string{
 	"Mail.Items",
 	"Mail.ItemByID",
 	"Mail.Events",
+	// Policy-Based Management. Its ctx-only listings are reflective;
+	// these take a name or a filter.
+	"Policies.PolicyByName",
+	"Policies.ConditionByName",
+	"Policies.CategoryByName",
+	"Policies.ObjectSetByName",
+	"Policies.History",
+	"Policies.HistoryDetails",
+	"PolicyCondition.DependentPolicies",
 
 	// Table-valued function result shapes in the bulk catalog snapshots,
 	// asserted against the sweep's own inline function and a system DMF.
@@ -484,6 +493,7 @@ func TestLiveVersionSweep(t *testing.T) {
 	sw.reflectSweep("ServiceBroker", d.Name, d.ServiceBroker())
 	sw.reflectSweep("FullText", d.Name, d.FullText())
 	sw.reflectSweep("Mail", srv.Name(), srv.Mail())
+	sw.reflectSweep("Policies", srv.Name(), srv.Policies())
 	sw.reflectSweep("XEvents", srv.Name(), srv.XEvents())
 	sw.reflectSweep("XEvents", d.Name, d.XEvents()) // refused off Azure
 
@@ -1436,6 +1446,38 @@ func sweepServerCalls(sw *sweep, srv *Server, info *ServerInfo) {
 	})
 	sw.call("Mail.Events", func() error {
 		_, err := srv.Mail().Events(sw.ctx, MailEventFilter{MailItemID: 1, EventType: MailEventError, Before: time.Now(), Max: 5})
+		return err
+	})
+
+	// Policy-Based Management: the finders' not-found is the query having run.
+	sw.call("Policies.PolicyByName", func() error {
+		_, err := srv.Policies().PolicyByName(sw.ctx, "sweep_absent")
+		return notFound(err)
+	})
+	sw.call("Policies.ConditionByName", func() error {
+		_, err := srv.Policies().ConditionByName(sw.ctx, "sweep_absent")
+		return notFound(err)
+	})
+	sw.call("Policies.CategoryByName", func() error {
+		_, err := srv.Policies().CategoryByName(sw.ctx, "sweep_absent")
+		return notFound(err)
+	})
+	sw.call("Policies.ObjectSetByName", func() error {
+		_, err := srv.Policies().ObjectSetByName(sw.ctx, "sweep_absent")
+		return notFound(err)
+	})
+	policyFilter := PolicyHistoryFilter{PolicyID: 1, ExecutionID: 1, FailedOnly: true,
+		Since: time.Now(), Before: time.Now(), Max: 5}
+	sw.call("Policies.History", func() error {
+		_, err := srv.Policies().History(sw.ctx, policyFilter)
+		return err
+	})
+	sw.call("Policies.HistoryDetails", func() error {
+		_, err := srv.Policies().HistoryDetails(sw.ctx, policyFilter)
+		return err
+	})
+	sw.call("PolicyCondition.DependentPolicies", func() error {
+		_, err := (&PolicyCondition{server: srv, ID: 1}).DependentPolicies(sw.ctx)
 		return err
 	})
 

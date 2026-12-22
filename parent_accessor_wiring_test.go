@@ -39,7 +39,8 @@ import (
 // it, and an entry here is a claim that a caller holding the child must not
 // be able to reach its parent.
 var parentAccessorExceptions = map[string]string{
-	"serverTx": "unexported InTransaction state, never handed to a caller; the field is the identity txFrom matches, not a parent",
+	"serverTx":        "unexported InTransaction state, never handed to a caller; the field is the identity txFrom matches, not a parent",
+	"policyEvaluator": "the state of one Policy.Evaluate, never handed to a caller",
 }
 
 func TestEveryParentBackPointerHasItsAccessor(t *testing.T) {

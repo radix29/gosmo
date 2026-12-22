@@ -80,6 +80,9 @@ func (sc *Scripter) scriptTable(ctx context.Context, t *Table) (string, error) {
 		if err := t.attachSelectiveXML(ctx, p.indexes); err != nil {
 			return "", err
 		}
+		if err := t.attachJSONIndexes(ctx, p.indexes); err != nil {
+			return "", err
+		}
 	} else {
 		if p.indexes, err = t.Indexes(ctx); err != nil {
 			return "", err

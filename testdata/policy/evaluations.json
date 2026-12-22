@@ -1,0 +1,1339 @@
+[
+  {
+    "name": "1 = 1",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>1</Value>\r\n  </Constant>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>1</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "1",
+    "expected": "1"
+  },
+  {
+    "name": "1 != 1",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>NE</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>1</Value>\r\n  </Constant>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>1</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": false,
+    "actual": "1",
+    "expected": "1"
+  },
+  {
+    "name": "1 < 2",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>LT</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>1</Value>\r\n  </Constant>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>2</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "1",
+    "expected": "2"
+  },
+  {
+    "name": "2 <= 1",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>LE</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>2</Value>\r\n  </Constant>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>1</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": false,
+    "actual": "2",
+    "expected": "1"
+  },
+  {
+    "name": "1.5 >= 1.5",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>GE</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>1.5</Value>\r\n  </Constant>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>1.5</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "1.5",
+    "expected": "1.5"
+  },
+  {
+    "name": "0.1 = Add(0.05, 0.05)",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>0.1</Value>\r\n  </Constant>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>Add</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>0.05</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>0.05</Value>\r\n    </Constant>\r\n  </Function>\r\n</Operator>",
+    "result": true,
+    "actual": "0.1",
+    "expected": "0.1"
+  },
+  {
+    "name": "0.3 = Add(0.1, 0.2)",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>0.3</Value>\r\n  </Constant>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>Add</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>0.1</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>0.2</Value>\r\n    </Constant>\r\n  </Function>\r\n</Operator>",
+    "result": false,
+    "actual": "0.3",
+    "expected": "0.3"
+  },
+  {
+    "name": "'abc' = 'ABC'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>abc</Value>\r\n  </Constant>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>ABC</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "abc",
+    "expected": "ABC"
+  },
+  {
+    "name": "'abc' != 'ABC'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>NE</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>abc</Value>\r\n  </Constant>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>ABC</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": false,
+    "actual": "abc",
+    "expected": "ABC"
+  },
+  {
+    "name": "'abc' = 'abc  '",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>abc</Value>\r\n  </Constant>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>abc  </Value>\r\n  </Constant>\r\n</Operator>",
+    "result": false,
+    "actual": "abc",
+    "expected": "abc  "
+  },
+  {
+    "name": "'cafe' = 'café'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>cafe</Value>\r\n  </Constant>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>café</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": false,
+    "actual": "cafe",
+    "expected": "café"
+  },
+  {
+    "name": "'' = ''",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value />\r\n  </Constant>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value />\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "",
+    "expected": ""
+  },
+  {
+    "name": "'abc' LIKE 'A%'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>LIKE</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>abc</Value>\r\n  </Constant>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>A%</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "abc",
+    "expected": "A%"
+  },
+  {
+    "name": "'abc' LIKE 'a_c'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>LIKE</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>abc</Value>\r\n  </Constant>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>a_c</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "abc",
+    "expected": "a_c"
+  },
+  {
+    "name": "'abc' LIKE 'b%'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>LIKE</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>abc</Value>\r\n  </Constant>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>b%</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": false,
+    "actual": "abc",
+    "expected": "b%"
+  },
+  {
+    "name": "'abc' NOT LIKE 'b%'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>NOT_LIKE</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>abc</Value>\r\n  </Constant>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>b%</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "abc",
+    "expected": "b%"
+  },
+  {
+    "name": "'a%c' LIKE 'a[%]c'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>LIKE</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>a%c</Value>\r\n  </Constant>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>a[%]c</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "a%c",
+    "expected": "a[%]c"
+  },
+  {
+    "name": "'abc' LIKE 'a[%]c'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>LIKE</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>abc</Value>\r\n  </Constant>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>a[%]c</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": false,
+    "actual": "abc",
+    "expected": "a[%]c"
+  },
+  {
+    "name": "'a_c' LIKE 'a\\_c'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>LIKE</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>a_c</Value>\r\n  </Constant>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>a\\_c</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "a_c",
+    "expected": "a\\_c"
+  },
+  {
+    "name": "'abc' LIKE 'a\\_c'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>LIKE</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>abc</Value>\r\n  </Constant>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>a\\_c</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": false,
+    "actual": "abc",
+    "expected": "a\\_c"
+  },
+  {
+    "name": "'abc' LIKE '[a-c]bc'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>LIKE</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>abc</Value>\r\n  </Constant>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>[a-c]bc</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "abc",
+    "expected": "[a-c]bc"
+  },
+  {
+    "name": "'abc' LIKE '[^a]bc'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>LIKE</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>abc</Value>\r\n  </Constant>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>[^a]bc</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": false,
+    "actual": "abc",
+    "expected": "[^a]bc"
+  },
+  {
+    "name": "'xbc' LIKE '[^a]bc'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>LIKE</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>xbc</Value>\r\n  </Constant>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>[^a]bc</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "xbc",
+    "expected": "[^a]bc"
+  },
+  {
+    "name": "'abc' LIKE '[abc'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>LIKE</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>abc</Value>\r\n  </Constant>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>[abc</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": false,
+    "actual": "abc",
+    "expected": "[abc"
+  },
+  {
+    "name": "'abc' NOT LIKE '[abc'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>NOT_LIKE</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>abc</Value>\r\n  </Constant>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>[abc</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "abc",
+    "expected": "[abc"
+  },
+  {
+    "name": "'a.c' LIKE 'a.c'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>LIKE</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>a.c</Value>\r\n  </Constant>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>a.c</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "a.c",
+    "expected": "a.c"
+  },
+  {
+    "name": "'abc' LIKE 'a.c'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>LIKE</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>abc</Value>\r\n  </Constant>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>a.c</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": false,
+    "actual": "abc",
+    "expected": "a.c"
+  },
+  {
+    "name": "'a*c' LIKE 'a*c'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>LIKE</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>a*c</Value>\r\n  </Constant>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>a*c</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "a*c",
+    "expected": "a*c"
+  },
+  {
+    "name": "'a|c' LIKE 'a|x'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>LIKE</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>a|c</Value>\r\n  </Constant>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>a|x</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "a|c",
+    "expected": "a|x"
+  },
+  {
+    "name": "'a{2}' LIKE 'a{2}'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>LIKE</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>a{2}</Value>\r\n  </Constant>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>a{2}</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": false,
+    "actual": "a{2}",
+    "expected": "a{2}"
+  },
+  {
+    "name": "'aa' LIKE 'a{2}'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>LIKE</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>aa</Value>\r\n  </Constant>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>a{2}</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "aa",
+    "expected": "a{2}"
+  },
+  {
+    "name": "'a+c' LIKE 'a+c'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>LIKE</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>a+c</Value>\r\n  </Constant>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>a+c</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "a+c",
+    "expected": "a+c"
+  },
+  {
+    "name": "'a(b)' LIKE 'a(b)'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>LIKE</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>a(b)</Value>\r\n  </Constant>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>a(b)</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "a(b)",
+    "expected": "a(b)"
+  },
+  {
+    "name": "'a]c' LIKE 'a]c'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>LIKE</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>a]c</Value>\r\n  </Constant>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>a]c</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "a]c",
+    "expected": "a]c"
+  },
+  {
+    "name": "'a^b$?' LIKE 'a^b$?'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>LIKE</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>a^b$?</Value>\r\n  </Constant>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>a^b$?</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "a^b$?",
+    "expected": "a^b$?"
+  },
+  {
+    "name": "'a''b' LIKE 'a''''b'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>LIKE</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>a''b</Value>\r\n  </Constant>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>a''''b</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "a'b",
+    "expected": "a''b"
+  },
+  {
+    "name": "'a\\b' LIKE 'a\\\\b'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>LIKE</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>a\\b</Value>\r\n  </Constant>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>a\\\\b</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "a\\b",
+    "expected": "a\\\\b"
+  },
+  {
+    "name": "'a-c' LIKE 'a[-]c'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>LIKE</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>a-c</Value>\r\n  </Constant>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>a[-]c</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "a-c",
+    "expected": "a[-]c"
+  },
+  {
+    "name": "'a[c' LIKE 'a[[]c'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>LIKE</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>a[c</Value>\r\n  </Constant>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>a[[]c</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "a[c",
+    "expected": "a[[]c"
+  },
+  {
+    "name": "'' LIKE ''",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>LIKE</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value />\r\n  </Constant>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value />\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "",
+    "expected": ""
+  },
+  {
+    "name": "'' LIKE '%'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>LIKE</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value />\r\n  </Constant>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>%</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "",
+    "expected": "%"
+  },
+  {
+    "name": "'abc' LIKE ''",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>LIKE</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>abc</Value>\r\n  </Constant>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value />\r\n  </Constant>\r\n</Operator>",
+    "result": false,
+    "actual": "abc",
+    "expected": ""
+  },
+  {
+    "name": "1 IN Array(1, 2)",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>IN</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>1</Value>\r\n  </Constant>\r\n  <Function>\r\n    <TypeClass>Array</TypeClass>\r\n    <FunctionType>Array</FunctionType>\r\n    <ReturnType>Array</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>1</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>2</Value>\r\n    </Constant>\r\n  </Function>\r\n</Operator>",
+    "result": true,
+    "actual": "1",
+    "expected": null
+  },
+  {
+    "name": "3 IN Array(1, 2)",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>IN</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>3</Value>\r\n  </Constant>\r\n  <Function>\r\n    <TypeClass>Array</TypeClass>\r\n    <FunctionType>Array</FunctionType>\r\n    <ReturnType>Array</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>1</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>2</Value>\r\n    </Constant>\r\n  </Function>\r\n</Operator>",
+    "result": false,
+    "actual": "3",
+    "expected": null
+  },
+  {
+    "name": "3 NOT IN Array(1, 2)",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>NOT_IN</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>3</Value>\r\n  </Constant>\r\n  <Function>\r\n    <TypeClass>Array</TypeClass>\r\n    <FunctionType>Array</FunctionType>\r\n    <ReturnType>Array</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>1</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>2</Value>\r\n    </Constant>\r\n  </Function>\r\n</Operator>",
+    "result": true,
+    "actual": "3",
+    "expected": null
+  },
+  {
+    "name": "'a' IN Array('A', 'b')",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>IN</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>a</Value>\r\n  </Constant>\r\n  <Function>\r\n    <TypeClass>Array</TypeClass>\r\n    <FunctionType>Array</FunctionType>\r\n    <ReturnType>Array</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>A</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>b</Value>\r\n    </Constant>\r\n  </Function>\r\n</Operator>",
+    "result": true,
+    "actual": "a",
+    "expected": null
+  },
+  {
+    "name": "'x' NOT IN Array('A', 'b')",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>NOT_IN</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>x</Value>\r\n  </Constant>\r\n  <Function>\r\n    <TypeClass>Array</TypeClass>\r\n    <FunctionType>Array</FunctionType>\r\n    <ReturnType>Array</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>A</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>b</Value>\r\n    </Constant>\r\n  </Function>\r\n</Operator>",
+    "result": true,
+    "actual": "x",
+    "expected": null
+  },
+  {
+    "name": "Array(1, 2) = Array(2, 1)",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Array</TypeClass>\r\n    <FunctionType>Array</FunctionType>\r\n    <ReturnType>Array</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>1</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>2</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Function>\r\n    <TypeClass>Array</TypeClass>\r\n    <FunctionType>Array</FunctionType>\r\n    <ReturnType>Array</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>2</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>1</Value>\r\n    </Constant>\r\n  </Function>\r\n</Operator>",
+    "result": true,
+    "actual": null,
+    "expected": null
+  },
+  {
+    "name": "Array(1, 2) = Array(1, 2, 3)",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Array</TypeClass>\r\n    <FunctionType>Array</FunctionType>\r\n    <ReturnType>Array</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>1</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>2</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Function>\r\n    <TypeClass>Array</TypeClass>\r\n    <FunctionType>Array</FunctionType>\r\n    <ReturnType>Array</ReturnType>\r\n    <Count>3</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>1</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>2</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>3</Value>\r\n    </Constant>\r\n  </Function>\r\n</Operator>",
+    "result": false,
+    "actual": null,
+    "expected": null
+  },
+  {
+    "name": "Array('a', 'b') = Array('b', 'a')",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Array</TypeClass>\r\n    <FunctionType>Array</FunctionType>\r\n    <ReturnType>Array</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>a</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>b</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Function>\r\n    <TypeClass>Array</TypeClass>\r\n    <FunctionType>Array</FunctionType>\r\n    <ReturnType>Array</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>b</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>a</Value>\r\n    </Constant>\r\n  </Function>\r\n</Operator>",
+    "result": true,
+    "actual": null,
+    "expected": null
+  },
+  {
+    "name": "Array('a') = Array('A')",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Array</TypeClass>\r\n    <FunctionType>Array</FunctionType>\r\n    <ReturnType>Array</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>a</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Function>\r\n    <TypeClass>Array</TypeClass>\r\n    <FunctionType>Array</FunctionType>\r\n    <ReturnType>Array</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>A</Value>\r\n    </Constant>\r\n  </Function>\r\n</Operator>",
+    "result": false,
+    "actual": null,
+    "expected": null
+  },
+  {
+    "name": "Array('a') != Array('A')",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>NE</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Array</TypeClass>\r\n    <FunctionType>Array</FunctionType>\r\n    <ReturnType>Array</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>a</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Function>\r\n    <TypeClass>Array</TypeClass>\r\n    <FunctionType>Array</FunctionType>\r\n    <ReturnType>Array</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>A</Value>\r\n    </Constant>\r\n  </Function>\r\n</Operator>",
+    "result": true,
+    "actual": null,
+    "expected": null
+  },
+  {
+    "name": "True() = True()",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Bool</TypeClass>\r\n    <FunctionType>True</FunctionType>\r\n    <ReturnType>Bool</ReturnType>\r\n    <Count>0</Count>\r\n  </Function>\r\n  <Function>\r\n    <TypeClass>Bool</TypeClass>\r\n    <FunctionType>True</FunctionType>\r\n    <ReturnType>Bool</ReturnType>\r\n    <Count>0</Count>\r\n  </Function>\r\n</Operator>",
+    "result": true,
+    "actual": "True",
+    "expected": "True"
+  },
+  {
+    "name": "True() != False()",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>NE</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Bool</TypeClass>\r\n    <FunctionType>True</FunctionType>\r\n    <ReturnType>Bool</ReturnType>\r\n    <Count>0</Count>\r\n  </Function>\r\n  <Function>\r\n    <TypeClass>Bool</TypeClass>\r\n    <FunctionType>False</FunctionType>\r\n    <ReturnType>Bool</ReturnType>\r\n    <Count>0</Count>\r\n  </Function>\r\n</Operator>",
+    "result": true,
+    "actual": "True",
+    "expected": "False"
+  },
+  {
+    "name": "True() = False()",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Bool</TypeClass>\r\n    <FunctionType>True</FunctionType>\r\n    <ReturnType>Bool</ReturnType>\r\n    <Count>0</Count>\r\n  </Function>\r\n  <Function>\r\n    <TypeClass>Bool</TypeClass>\r\n    <FunctionType>False</FunctionType>\r\n    <ReturnType>Bool</ReturnType>\r\n    <Count>0</Count>\r\n  </Function>\r\n</Operator>",
+    "result": false,
+    "actual": "True",
+    "expected": "False"
+  },
+  {
+    "name": "True() = True() AND 1 = 2",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>AND</OpType>\r\n  <Count>2</Count>\r\n  <Operator>\r\n    <TypeClass>Bool</TypeClass>\r\n    <OpType>EQ</OpType>\r\n    <Count>2</Count>\r\n    <Function>\r\n      <TypeClass>Bool</TypeClass>\r\n      <FunctionType>True</FunctionType>\r\n      <ReturnType>Bool</ReturnType>\r\n      <Count>0</Count>\r\n    </Function>\r\n    <Function>\r\n      <TypeClass>Bool</TypeClass>\r\n      <FunctionType>True</FunctionType>\r\n      <ReturnType>Bool</ReturnType>\r\n      <Count>0</Count>\r\n    </Function>\r\n  </Operator>\r\n  <Operator>\r\n    <TypeClass>Bool</TypeClass>\r\n    <OpType>EQ</OpType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>1</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>2</Value>\r\n    </Constant>\r\n  </Operator>\r\n</Operator>",
+    "result": false
+  },
+  {
+    "name": "True() = True() OR 1 = 2",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>OR</OpType>\r\n  <Count>2</Count>\r\n  <Operator>\r\n    <TypeClass>Bool</TypeClass>\r\n    <OpType>EQ</OpType>\r\n    <Count>2</Count>\r\n    <Function>\r\n      <TypeClass>Bool</TypeClass>\r\n      <FunctionType>True</FunctionType>\r\n      <ReturnType>Bool</ReturnType>\r\n      <Count>0</Count>\r\n    </Function>\r\n    <Function>\r\n      <TypeClass>Bool</TypeClass>\r\n      <FunctionType>True</FunctionType>\r\n      <ReturnType>Bool</ReturnType>\r\n      <Count>0</Count>\r\n    </Function>\r\n  </Operator>\r\n  <Operator>\r\n    <TypeClass>Bool</TypeClass>\r\n    <OpType>EQ</OpType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>1</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>2</Value>\r\n    </Constant>\r\n  </Operator>\r\n</Operator>",
+    "result": true
+  },
+  {
+    "name": "(1 = 2 AND 1 = 1) OR 1 = 1",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>OR</OpType>\r\n  <Count>2</Count>\r\n  <Group>\r\n    <TypeClass>Bool</TypeClass>\r\n    <Count>1</Count>\r\n    <Operator>\r\n      <TypeClass>Bool</TypeClass>\r\n      <OpType>AND</OpType>\r\n      <Count>2</Count>\r\n      <Operator>\r\n        <TypeClass>Bool</TypeClass>\r\n        <OpType>EQ</OpType>\r\n        <Count>2</Count>\r\n        <Constant>\r\n          <TypeClass>Numeric</TypeClass>\r\n          <ObjType>System.Double</ObjType>\r\n          <Value>1</Value>\r\n        </Constant>\r\n        <Constant>\r\n          <TypeClass>Numeric</TypeClass>\r\n          <ObjType>System.Double</ObjType>\r\n          <Value>2</Value>\r\n        </Constant>\r\n      </Operator>\r\n      <Operator>\r\n        <TypeClass>Bool</TypeClass>\r\n        <OpType>EQ</OpType>\r\n        <Count>2</Count>\r\n        <Constant>\r\n          <TypeClass>Numeric</TypeClass>\r\n          <ObjType>System.Double</ObjType>\r\n          <Value>1</Value>\r\n        </Constant>\r\n        <Constant>\r\n          <TypeClass>Numeric</TypeClass>\r\n          <ObjType>System.Double</ObjType>\r\n          <Value>1</Value>\r\n        </Constant>\r\n      </Operator>\r\n    </Operator>\r\n  </Group>\r\n  <Operator>\r\n    <TypeClass>Bool</TypeClass>\r\n    <OpType>EQ</OpType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>1</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>1</Value>\r\n    </Constant>\r\n  </Operator>\r\n</Operator>",
+    "result": true
+  },
+  {
+    "name": "1 = 2 AND (1 = 1 OR 1 = 1)",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>AND</OpType>\r\n  <Count>2</Count>\r\n  <Operator>\r\n    <TypeClass>Bool</TypeClass>\r\n    <OpType>EQ</OpType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>1</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>2</Value>\r\n    </Constant>\r\n  </Operator>\r\n  <Group>\r\n    <TypeClass>Bool</TypeClass>\r\n    <Count>1</Count>\r\n    <Operator>\r\n      <TypeClass>Bool</TypeClass>\r\n      <OpType>OR</OpType>\r\n      <Count>2</Count>\r\n      <Operator>\r\n        <TypeClass>Bool</TypeClass>\r\n        <OpType>EQ</OpType>\r\n        <Count>2</Count>\r\n        <Constant>\r\n          <TypeClass>Numeric</TypeClass>\r\n          <ObjType>System.Double</ObjType>\r\n          <Value>1</Value>\r\n        </Constant>\r\n        <Constant>\r\n          <TypeClass>Numeric</TypeClass>\r\n          <ObjType>System.Double</ObjType>\r\n          <Value>1</Value>\r\n        </Constant>\r\n      </Operator>\r\n      <Operator>\r\n        <TypeClass>Bool</TypeClass>\r\n        <OpType>EQ</OpType>\r\n        <Count>2</Count>\r\n        <Constant>\r\n          <TypeClass>Numeric</TypeClass>\r\n          <ObjType>System.Double</ObjType>\r\n          <Value>1</Value>\r\n        </Constant>\r\n        <Constant>\r\n          <TypeClass>Numeric</TypeClass>\r\n          <ObjType>System.Double</ObjType>\r\n          <Value>1</Value>\r\n        </Constant>\r\n      </Operator>\r\n    </Operator>\r\n  </Group>\r\n</Operator>",
+    "result": false
+  },
+  {
+    "name": "Add(1, 2) = 3",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>Add</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>1</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>2</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>3</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "3",
+    "expected": "3"
+  },
+  {
+    "name": "Subtract(1, 2) = -1",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>Subtract</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>1</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>2</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>-1</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "-1",
+    "expected": "-1"
+  },
+  {
+    "name": "Multiply(2, 3.5) = 7",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>Multiply</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>2</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>3.5</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>7</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "7",
+    "expected": "7"
+  },
+  {
+    "name": "Divide(7, 2) = 3.5",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>Divide</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>7</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>2</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>3.5</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "3.5",
+    "expected": "3.5"
+  },
+  {
+    "name": "Divide(1, 0) > 1",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>GT</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>Divide</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>1</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>0</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>1</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "∞",
+    "expected": "1"
+  },
+  {
+    "name": "Divide(0, 0) = 0",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>Divide</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>0</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>0</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>0</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": false,
+    "actual": "NaN",
+    "expected": "0"
+  },
+  {
+    "name": "Divide(0, 0) != 0",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>NE</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>Divide</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>0</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>0</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>0</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "NaN",
+    "expected": "0"
+  },
+  {
+    "name": "Divide(-1, 0) < 0",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>LT</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>Divide</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>-1</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>0</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>0</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "-∞",
+    "expected": "0"
+  },
+  {
+    "name": "Power(2, 10) = 1024",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>Power</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>2</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>10</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>1024</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "1024",
+    "expected": "1024"
+  },
+  {
+    "name": "Mod(7, 3) = 1",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>Mod</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>7</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>3</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>1</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "1",
+    "expected": "1"
+  },
+  {
+    "name": "Mod(-7, 3) = -1",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>Mod</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>-7</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>3</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>-1</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "-1",
+    "expected": "-1"
+  },
+  {
+    "name": "Mod(7.5, 2) = 1.5",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>Mod</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>7.5</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>2</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>1.5</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "1.5",
+    "expected": "1.5"
+  },
+  {
+    "name": "Mod(7, 0) = 0",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>Mod</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>7</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>0</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>0</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": false,
+    "actual": "NaN",
+    "expected": "0"
+  },
+  {
+    "name": "Round(2.5, 0) = 2",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>Round</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>2.5</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>0</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>2</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "2",
+    "expected": "2"
+  },
+  {
+    "name": "Round(3.5, 0) = 4",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>Round</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>3.5</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>0</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>4</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "4",
+    "expected": "4"
+  },
+  {
+    "name": "Round(1.005, 2) = 1",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>Round</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>1.005</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>2</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>1</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "1",
+    "expected": "1"
+  },
+  {
+    "name": "Round(1.25, 1) = 1.2",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>Round</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>1.25</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>1</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>1.2</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "1.2",
+    "expected": "1.2"
+  },
+  {
+    "name": "Round(2.675, 2) = 2.68",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>Round</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>2.675</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>2</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>2.68</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "2.68",
+    "expected": "2.68"
+  },
+  {
+    "name": "Round(-2.5, 0) = -2",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>Round</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>-2.5</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>0</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>-2</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "-2",
+    "expected": "-2"
+  },
+  {
+    "name": "Round(1.5, 20) = 1.5",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>Round</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>1.5</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>20</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>1.5</Value>\r\n  </Constant>\r\n</Operator>",
+    "error": "ArgumentOutOfRangeException"
+  },
+  {
+    "name": "Round(1.55, -1) = 0",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>Round</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>1.55</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>-1</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>0</Value>\r\n  </Constant>\r\n</Operator>",
+    "error": "ArgumentOutOfRangeException"
+  },
+  {
+    "name": "BitwiseAnd(6, 3) = 2",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>BitwiseAnd</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>6</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>3</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>2</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "2",
+    "expected": "2"
+  },
+  {
+    "name": "BitwiseOr(6, 3) = 7",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>BitwiseOr</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>6</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>3</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>7</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "7",
+    "expected": "7"
+  },
+  {
+    "name": "BitwiseAnd(2.5, 3) = 2",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>BitwiseAnd</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>2.5</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>3</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>2</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "2",
+    "expected": "2"
+  },
+  {
+    "name": "BitwiseAnd(3.5, 255) = 4",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>BitwiseAnd</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>3.5</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>255</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>4</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "4",
+    "expected": "4"
+  },
+  {
+    "name": "Sum(1, 2, 3) = 6",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>Sum</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>3</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>1</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>2</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>3</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>6</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "6",
+    "expected": "6"
+  },
+  {
+    "name": "Avg(1, 2) = 1.5",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>Avg</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>1</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>2</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>1.5</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "1.5",
+    "expected": "1.5"
+  },
+  {
+    "name": "Count(1, 2, 3) = 3",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>Count</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>3</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>1</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>2</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>3</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>3</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "3",
+    "expected": "3"
+  },
+  {
+    "name": "Count('a', 'b') = 2",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>Count</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>a</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>b</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>2</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "2",
+    "expected": "2"
+  },
+  {
+    "name": "Sum('1', '2') = 3",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>Sum</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>1</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>2</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>3</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "3",
+    "expected": "3"
+  },
+  {
+    "name": "Len('abc ') = 4",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>Len</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>abc </Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>4</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "4",
+    "expected": "4"
+  },
+  {
+    "name": "Len('') = 0",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>Len</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value />\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>0</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "0",
+    "expected": "0"
+  },
+  {
+    "name": "Upper('abc') = 'ABC'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>String</TypeClass>\r\n    <FunctionType>Upper</FunctionType>\r\n    <ReturnType>String</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>abc</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>ABC</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "ABC",
+    "expected": "ABC"
+  },
+  {
+    "name": "Upper('straße') = 'STRASSE'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>String</TypeClass>\r\n    <FunctionType>Upper</FunctionType>\r\n    <ReturnType>String</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>straße</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>STRASSE</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "STRAßE",
+    "expected": "STRASSE"
+  },
+  {
+    "name": "Lower('ABC') = 'abc'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>String</TypeClass>\r\n    <FunctionType>Lower</FunctionType>\r\n    <ReturnType>String</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>ABC</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>abc</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "abc",
+    "expected": "abc"
+  },
+  {
+    "name": "Concatenate('a', 'b') = 'ab'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>String</TypeClass>\r\n    <FunctionType>Concatenate</FunctionType>\r\n    <ReturnType>String</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>a</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>b</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>ab</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "ab",
+    "expected": "ab"
+  },
+  {
+    "name": "Escape('a%b', '%', '\\') = 'a\\%b'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>String</TypeClass>\r\n    <FunctionType>Escape</FunctionType>\r\n    <ReturnType>String</ReturnType>\r\n    <Count>3</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>a%b</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>%</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>\\</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>a\\%b</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "a\\%b",
+    "expected": "a\\%b"
+  },
+  {
+    "name": "Escape('ab', '', 'x') = 'ab'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>String</TypeClass>\r\n    <FunctionType>Escape</FunctionType>\r\n    <ReturnType>String</ReturnType>\r\n    <Count>3</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>ab</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value />\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>x</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>ab</Value>\r\n  </Constant>\r\n</Operator>",
+    "error": "ArgumentException"
+  },
+  {
+    "name": "String(1) = '1'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>String</TypeClass>\r\n    <FunctionType>String</FunctionType>\r\n    <ReturnType>String</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>1</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>1</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "1",
+    "expected": "1"
+  },
+  {
+    "name": "String(1.5) = '1.5'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>String</TypeClass>\r\n    <FunctionType>String</FunctionType>\r\n    <ReturnType>String</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>1.5</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>1.5</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "1.5",
+    "expected": "1.5"
+  },
+  {
+    "name": "String(1000000) = '1000000'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>String</TypeClass>\r\n    <FunctionType>String</FunctionType>\r\n    <ReturnType>String</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>1000000</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>1000000</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "1000000",
+    "expected": "1000000"
+  },
+  {
+    "name": "String(0.00001) = '0.00001'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>String</TypeClass>\r\n    <FunctionType>String</FunctionType>\r\n    <ReturnType>String</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>0.00001</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>0.00001</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": false,
+    "actual": "1E-05",
+    "expected": "0.00001"
+  },
+  {
+    "name": "String(0.1) = '0.1'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>String</TypeClass>\r\n    <FunctionType>String</FunctionType>\r\n    <ReturnType>String</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>0.1</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>0.1</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "0.1",
+    "expected": "0.1"
+  },
+  {
+    "name": "String(123456789012345678) = '1'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>String</TypeClass>\r\n    <FunctionType>String</FunctionType>\r\n    <ReturnType>String</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>123456789012345678</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>1</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": false,
+    "actual": "1.23456789012346E+17",
+    "expected": "1"
+  },
+  {
+    "name": "String(100000000000000) = '1'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>String</TypeClass>\r\n    <FunctionType>String</FunctionType>\r\n    <ReturnType>String</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>100000000000000</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>1</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": false,
+    "actual": "100000000000000",
+    "expected": "1"
+  },
+  {
+    "name": "String(1000000000000000) = '1'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>String</TypeClass>\r\n    <FunctionType>String</FunctionType>\r\n    <ReturnType>String</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>1000000000000000</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>1</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": false,
+    "actual": "1E+15",
+    "expected": "1"
+  },
+  {
+    "name": "String(Divide(1, 3)) = '1'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>String</TypeClass>\r\n    <FunctionType>String</FunctionType>\r\n    <ReturnType>String</ReturnType>\r\n    <Count>1</Count>\r\n    <Function>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <FunctionType>Divide</FunctionType>\r\n      <ReturnType>Numeric</ReturnType>\r\n      <Count>2</Count>\r\n      <Constant>\r\n        <TypeClass>Numeric</TypeClass>\r\n        <ObjType>System.Double</ObjType>\r\n        <Value>1</Value>\r\n      </Constant>\r\n      <Constant>\r\n        <TypeClass>Numeric</TypeClass>\r\n        <ObjType>System.Double</ObjType>\r\n        <Value>3</Value>\r\n      </Constant>\r\n    </Function>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>1</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": false,
+    "actual": "0.333333333333333",
+    "expected": "1"
+  },
+  {
+    "name": "String(Divide(1, 0)) = 'x'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>String</TypeClass>\r\n    <FunctionType>String</FunctionType>\r\n    <ReturnType>String</ReturnType>\r\n    <Count>1</Count>\r\n    <Function>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <FunctionType>Divide</FunctionType>\r\n      <ReturnType>Numeric</ReturnType>\r\n      <Count>2</Count>\r\n      <Constant>\r\n        <TypeClass>Numeric</TypeClass>\r\n        <ObjType>System.Double</ObjType>\r\n        <Value>1</Value>\r\n      </Constant>\r\n      <Constant>\r\n        <TypeClass>Numeric</TypeClass>\r\n        <ObjType>System.Double</ObjType>\r\n        <Value>0</Value>\r\n      </Constant>\r\n    </Function>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>x</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": false,
+    "actual": "∞",
+    "expected": "x"
+  },
+  {
+    "name": "String(Divide(2, 3)) = '1'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>String</TypeClass>\r\n    <FunctionType>String</FunctionType>\r\n    <ReturnType>String</ReturnType>\r\n    <Count>1</Count>\r\n    <Function>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <FunctionType>Divide</FunctionType>\r\n      <ReturnType>Numeric</ReturnType>\r\n      <Count>2</Count>\r\n      <Constant>\r\n        <TypeClass>Numeric</TypeClass>\r\n        <ObjType>System.Double</ObjType>\r\n        <Value>2</Value>\r\n      </Constant>\r\n      <Constant>\r\n        <TypeClass>Numeric</TypeClass>\r\n        <ObjType>System.Double</ObjType>\r\n        <Value>3</Value>\r\n      </Constant>\r\n    </Function>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>1</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": false,
+    "actual": "0.666666666666667",
+    "expected": "1"
+  },
+  {
+    "name": "String(True()) = 'True'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>String</TypeClass>\r\n    <FunctionType>String</FunctionType>\r\n    <ReturnType>String</ReturnType>\r\n    <Count>1</Count>\r\n    <Function>\r\n      <TypeClass>Bool</TypeClass>\r\n      <FunctionType>True</FunctionType>\r\n      <ReturnType>Bool</ReturnType>\r\n      <Count>0</Count>\r\n    </Function>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>True</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "True",
+    "expected": "True"
+  },
+  {
+    "name": "String(DateTime('2020-01-02 03:04:05')) = 'x'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>String</TypeClass>\r\n    <FunctionType>String</FunctionType>\r\n    <ReturnType>String</ReturnType>\r\n    <Count>1</Count>\r\n    <Function>\r\n      <TypeClass>DateTime</TypeClass>\r\n      <FunctionType>DateTime</FunctionType>\r\n      <ReturnType>DateTime</ReturnType>\r\n      <Count>1</Count>\r\n      <Constant>\r\n        <TypeClass>String</TypeClass>\r\n        <ObjType>System.String</ObjType>\r\n        <Value>2020-01-02 03:04:05</Value>\r\n      </Constant>\r\n    </Function>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>x</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": false,
+    "actual": "1/2/2020 3:04:05 AM",
+    "expected": "x"
+  },
+  {
+    "name": "String(DateTime('2020-11-12 13:14:15.678')) = 'x'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>String</TypeClass>\r\n    <FunctionType>String</FunctionType>\r\n    <ReturnType>String</ReturnType>\r\n    <Count>1</Count>\r\n    <Function>\r\n      <TypeClass>DateTime</TypeClass>\r\n      <FunctionType>DateTime</FunctionType>\r\n      <ReturnType>DateTime</ReturnType>\r\n      <Count>1</Count>\r\n      <Constant>\r\n        <TypeClass>String</TypeClass>\r\n        <ObjType>System.String</ObjType>\r\n        <Value>2020-11-12 13:14:15.678</Value>\r\n      </Constant>\r\n    </Function>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>x</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": false,
+    "actual": "11/12/2020 1:14:15 PM",
+    "expected": "x"
+  },
+  {
+    "name": "String(Guid('6F9619FF-8B86-D011-B42D-00C04FC964FF')) = '6f9619ff-8b86-d011-b42d-00c04fc964ff'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>String</TypeClass>\r\n    <FunctionType>String</FunctionType>\r\n    <ReturnType>String</ReturnType>\r\n    <Count>1</Count>\r\n    <Function>\r\n      <TypeClass>Guid</TypeClass>\r\n      <FunctionType>Guid</FunctionType>\r\n      <ReturnType>Guid</ReturnType>\r\n      <Count>1</Count>\r\n      <Constant>\r\n        <TypeClass>String</TypeClass>\r\n        <ObjType>System.String</ObjType>\r\n        <Value>6F9619FF-8B86-D011-B42D-00C04FC964FF</Value>\r\n      </Constant>\r\n    </Function>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>6f9619ff-8b86-d011-b42d-00c04fc964ff</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "6f9619ff-8b86-d011-b42d-00c04fc964ff",
+    "expected": "6f9619ff-8b86-d011-b42d-00c04fc964ff"
+  },
+  {
+    "name": "Guid('6F9619FF-8B86-D011-B42D-00C04FC964FF') = Guid('{6f9619ff-8b86-d011-b42d-00c04fc964ff}')",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Guid</TypeClass>\r\n    <FunctionType>Guid</FunctionType>\r\n    <ReturnType>Guid</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>6F9619FF-8B86-D011-B42D-00C04FC964FF</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Function>\r\n    <TypeClass>Guid</TypeClass>\r\n    <FunctionType>Guid</FunctionType>\r\n    <ReturnType>Guid</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>{6f9619ff-8b86-d011-b42d-00c04fc964ff}</Value>\r\n    </Constant>\r\n  </Function>\r\n</Operator>",
+    "result": true,
+    "actual": "6f9619ff-8b86-d011-b42d-00c04fc964ff",
+    "expected": "6f9619ff-8b86-d011-b42d-00c04fc964ff"
+  },
+  {
+    "name": "Guid('6F9619FF8B86D011B42D00C04FC964FF') != Guid('6f9619ff-8b86-d011-b42d-00c04fc964ff')",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>NE</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Guid</TypeClass>\r\n    <FunctionType>Guid</FunctionType>\r\n    <ReturnType>Guid</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>6F9619FF8B86D011B42D00C04FC964FF</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Function>\r\n    <TypeClass>Guid</TypeClass>\r\n    <FunctionType>Guid</FunctionType>\r\n    <ReturnType>Guid</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>6f9619ff-8b86-d011-b42d-00c04fc964ff</Value>\r\n    </Constant>\r\n  </Function>\r\n</Operator>",
+    "result": false,
+    "actual": "6f9619ff-8b86-d011-b42d-00c04fc964ff",
+    "expected": "6f9619ff-8b86-d011-b42d-00c04fc964ff"
+  },
+  {
+    "name": "Guid('nope') = Guid('6f9619ff-8b86-d011-b42d-00c04fc964ff')",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Guid</TypeClass>\r\n    <FunctionType>Guid</FunctionType>\r\n    <ReturnType>Guid</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>nope</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Function>\r\n    <TypeClass>Guid</TypeClass>\r\n    <FunctionType>Guid</FunctionType>\r\n    <ReturnType>Guid</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>6f9619ff-8b86-d011-b42d-00c04fc964ff</Value>\r\n    </Constant>\r\n  </Function>\r\n</Operator>",
+    "error": "FormatException"
+  },
+  {
+    "name": "DateTime('2020-01-02') = DateTime('01/02/2020')",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>DateTime</TypeClass>\r\n    <FunctionType>DateTime</FunctionType>\r\n    <ReturnType>DateTime</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>2020-01-02</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Function>\r\n    <TypeClass>DateTime</TypeClass>\r\n    <FunctionType>DateTime</FunctionType>\r\n    <ReturnType>DateTime</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>01/02/2020</Value>\r\n    </Constant>\r\n  </Function>\r\n</Operator>",
+    "result": true,
+    "actual": null,
+    "expected": null
+  },
+  {
+    "name": "DateTime('2020-01-02') < DateTime('2020-01-02 00:00:01')",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>LT</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>DateTime</TypeClass>\r\n    <FunctionType>DateTime</FunctionType>\r\n    <ReturnType>DateTime</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>2020-01-02</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Function>\r\n    <TypeClass>DateTime</TypeClass>\r\n    <FunctionType>DateTime</FunctionType>\r\n    <ReturnType>DateTime</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>2020-01-02 00:00:01</Value>\r\n    </Constant>\r\n  </Function>\r\n</Operator>",
+    "result": true,
+    "actual": null,
+    "expected": null
+  },
+  {
+    "name": "DateTime('2020-01-02T03:04:05') = DateTime('2020-01-02 03:04:05')",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>DateTime</TypeClass>\r\n    <FunctionType>DateTime</FunctionType>\r\n    <ReturnType>DateTime</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>2020-01-02T03:04:05</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Function>\r\n    <TypeClass>DateTime</TypeClass>\r\n    <FunctionType>DateTime</FunctionType>\r\n    <ReturnType>DateTime</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>2020-01-02 03:04:05</Value>\r\n    </Constant>\r\n  </Function>\r\n</Operator>",
+    "result": true,
+    "actual": null,
+    "expected": null
+  },
+  {
+    "name": "DateTime('20200102') = DateTime('2020-01-02')",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>DateTime</TypeClass>\r\n    <FunctionType>DateTime</FunctionType>\r\n    <ReturnType>DateTime</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>20200102</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Function>\r\n    <TypeClass>DateTime</TypeClass>\r\n    <FunctionType>DateTime</FunctionType>\r\n    <ReturnType>DateTime</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>2020-01-02</Value>\r\n    </Constant>\r\n  </Function>\r\n</Operator>",
+    "error": "FormatException"
+  },
+  {
+    "name": "DateTime('Jan 2, 2020') = DateTime('2020-01-02')",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>DateTime</TypeClass>\r\n    <FunctionType>DateTime</FunctionType>\r\n    <ReturnType>DateTime</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>Jan 2, 2020</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Function>\r\n    <TypeClass>DateTime</TypeClass>\r\n    <FunctionType>DateTime</FunctionType>\r\n    <ReturnType>DateTime</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>2020-01-02</Value>\r\n    </Constant>\r\n  </Function>\r\n</Operator>",
+    "result": true,
+    "actual": null,
+    "expected": null
+  },
+  {
+    "name": "DateTime('2 January 2020') = DateTime('2020-01-02')",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>DateTime</TypeClass>\r\n    <FunctionType>DateTime</FunctionType>\r\n    <ReturnType>DateTime</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>2 January 2020</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Function>\r\n    <TypeClass>DateTime</TypeClass>\r\n    <FunctionType>DateTime</FunctionType>\r\n    <ReturnType>DateTime</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>2020-01-02</Value>\r\n    </Constant>\r\n  </Function>\r\n</Operator>",
+    "result": true,
+    "actual": null,
+    "expected": null
+  },
+  {
+    "name": "DateTime('2020-13-01') = DateTime('2020-01-02')",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>DateTime</TypeClass>\r\n    <FunctionType>DateTime</FunctionType>\r\n    <ReturnType>DateTime</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>2020-13-01</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Function>\r\n    <TypeClass>DateTime</TypeClass>\r\n    <FunctionType>DateTime</FunctionType>\r\n    <ReturnType>DateTime</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>2020-01-02</Value>\r\n    </Constant>\r\n  </Function>\r\n</Operator>",
+    "error": "FormatException"
+  },
+  {
+    "name": "DateTime('2020-01-02 3:04 PM') = DateTime('2020-01-02 15:04')",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>DateTime</TypeClass>\r\n    <FunctionType>DateTime</FunctionType>\r\n    <ReturnType>DateTime</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>2020-01-02 3:04 PM</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Function>\r\n    <TypeClass>DateTime</TypeClass>\r\n    <FunctionType>DateTime</FunctionType>\r\n    <ReturnType>DateTime</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>2020-01-02 15:04</Value>\r\n    </Constant>\r\n  </Function>\r\n</Operator>",
+    "result": true,
+    "actual": null,
+    "expected": null
+  },
+  {
+    "name": "DateTime('1/2/2020 3:04:05 PM') = DateTime('2020-01-02 15:04:05')",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>DateTime</TypeClass>\r\n    <FunctionType>DateTime</FunctionType>\r\n    <ReturnType>DateTime</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>1/2/2020 3:04:05 PM</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Function>\r\n    <TypeClass>DateTime</TypeClass>\r\n    <FunctionType>DateTime</FunctionType>\r\n    <ReturnType>DateTime</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>2020-01-02 15:04:05</Value>\r\n    </Constant>\r\n  </Function>\r\n</Operator>",
+    "result": true,
+    "actual": null,
+    "expected": null
+  },
+  {
+    "name": "DateTime('2020-01-02 03:04:05.123') = DateTime('2020-01-02 03:04:05.1230')",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>DateTime</TypeClass>\r\n    <FunctionType>DateTime</FunctionType>\r\n    <ReturnType>DateTime</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>2020-01-02 03:04:05.123</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Function>\r\n    <TypeClass>DateTime</TypeClass>\r\n    <FunctionType>DateTime</FunctionType>\r\n    <ReturnType>DateTime</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>2020-01-02 03:04:05.1230</Value>\r\n    </Constant>\r\n  </Function>\r\n</Operator>",
+    "result": true,
+    "actual": null,
+    "expected": null
+  },
+  {
+    "name": "DateTime('2020/1/2') = DateTime('2020-01-02')",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>DateTime</TypeClass>\r\n    <FunctionType>DateTime</FunctionType>\r\n    <ReturnType>DateTime</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>2020/1/2</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Function>\r\n    <TypeClass>DateTime</TypeClass>\r\n    <FunctionType>DateTime</FunctionType>\r\n    <ReturnType>DateTime</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>2020-01-02</Value>\r\n    </Constant>\r\n  </Function>\r\n</Operator>",
+    "result": true,
+    "actual": null,
+    "expected": null
+  },
+  {
+    "name": "DateAdd('month', 1, DateTime('2020-01-31')) = DateTime('2020-02-29')",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>DateTime</TypeClass>\r\n    <FunctionType>DateAdd</FunctionType>\r\n    <ReturnType>DateTime</ReturnType>\r\n    <Count>3</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>month</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>1</Value>\r\n    </Constant>\r\n    <Function>\r\n      <TypeClass>DateTime</TypeClass>\r\n      <FunctionType>DateTime</FunctionType>\r\n      <ReturnType>DateTime</ReturnType>\r\n      <Count>1</Count>\r\n      <Constant>\r\n        <TypeClass>String</TypeClass>\r\n        <ObjType>System.String</ObjType>\r\n        <Value>2020-01-31</Value>\r\n      </Constant>\r\n    </Function>\r\n  </Function>\r\n  <Function>\r\n    <TypeClass>DateTime</TypeClass>\r\n    <FunctionType>DateTime</FunctionType>\r\n    <ReturnType>DateTime</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>2020-02-29</Value>\r\n    </Constant>\r\n  </Function>\r\n</Operator>",
+    "result": true,
+    "actual": null,
+    "expected": null
+  },
+  {
+    "name": "DateAdd('year', -1, DateTime('2020-02-29')) = DateTime('2019-02-28')",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>DateTime</TypeClass>\r\n    <FunctionType>DateAdd</FunctionType>\r\n    <ReturnType>DateTime</ReturnType>\r\n    <Count>3</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>year</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>-1</Value>\r\n    </Constant>\r\n    <Function>\r\n      <TypeClass>DateTime</TypeClass>\r\n      <FunctionType>DateTime</FunctionType>\r\n      <ReturnType>DateTime</ReturnType>\r\n      <Count>1</Count>\r\n      <Constant>\r\n        <TypeClass>String</TypeClass>\r\n        <ObjType>System.String</ObjType>\r\n        <Value>2020-02-29</Value>\r\n      </Constant>\r\n    </Function>\r\n  </Function>\r\n  <Function>\r\n    <TypeClass>DateTime</TypeClass>\r\n    <FunctionType>DateTime</FunctionType>\r\n    <ReturnType>DateTime</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>2019-02-28</Value>\r\n    </Constant>\r\n  </Function>\r\n</Operator>",
+    "result": true,
+    "actual": null,
+    "expected": null
+  },
+  {
+    "name": "DateAdd('dd', 1.5, DateTime('2020-01-31')) = DateTime('2020-02-02')",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>DateTime</TypeClass>\r\n    <FunctionType>DateAdd</FunctionType>\r\n    <ReturnType>DateTime</ReturnType>\r\n    <Count>3</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>dd</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>1.5</Value>\r\n    </Constant>\r\n    <Function>\r\n      <TypeClass>DateTime</TypeClass>\r\n      <FunctionType>DateTime</FunctionType>\r\n      <ReturnType>DateTime</ReturnType>\r\n      <Count>1</Count>\r\n      <Constant>\r\n        <TypeClass>String</TypeClass>\r\n        <ObjType>System.String</ObjType>\r\n        <Value>2020-01-31</Value>\r\n      </Constant>\r\n    </Function>\r\n  </Function>\r\n  <Function>\r\n    <TypeClass>DateTime</TypeClass>\r\n    <FunctionType>DateTime</FunctionType>\r\n    <ReturnType>DateTime</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>2020-02-02</Value>\r\n    </Constant>\r\n  </Function>\r\n</Operator>",
+    "result": true,
+    "actual": null,
+    "expected": null
+  },
+  {
+    "name": "DateAdd('DAY', 2.5, DateTime('2020-01-31')) = DateTime('2020-02-02')",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>DateTime</TypeClass>\r\n    <FunctionType>DateAdd</FunctionType>\r\n    <ReturnType>DateTime</ReturnType>\r\n    <Count>3</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>DAY</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>2.5</Value>\r\n    </Constant>\r\n    <Function>\r\n      <TypeClass>DateTime</TypeClass>\r\n      <FunctionType>DateTime</FunctionType>\r\n      <ReturnType>DateTime</ReturnType>\r\n      <Count>1</Count>\r\n      <Constant>\r\n        <TypeClass>String</TypeClass>\r\n        <ObjType>System.String</ObjType>\r\n        <Value>2020-01-31</Value>\r\n      </Constant>\r\n    </Function>\r\n  </Function>\r\n  <Function>\r\n    <TypeClass>DateTime</TypeClass>\r\n    <FunctionType>DateTime</FunctionType>\r\n    <ReturnType>DateTime</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>2020-02-02</Value>\r\n    </Constant>\r\n  </Function>\r\n</Operator>",
+    "result": true,
+    "actual": null,
+    "expected": null
+  },
+  {
+    "name": "DateAdd('week', 1, DateTime('2020-01-31')) = DateTime('2020-02-07')",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>DateTime</TypeClass>\r\n    <FunctionType>DateAdd</FunctionType>\r\n    <ReturnType>DateTime</ReturnType>\r\n    <Count>3</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>week</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>1</Value>\r\n    </Constant>\r\n    <Function>\r\n      <TypeClass>DateTime</TypeClass>\r\n      <FunctionType>DateTime</FunctionType>\r\n      <ReturnType>DateTime</ReturnType>\r\n      <Count>1</Count>\r\n      <Constant>\r\n        <TypeClass>String</TypeClass>\r\n        <ObjType>System.String</ObjType>\r\n        <Value>2020-01-31</Value>\r\n      </Constant>\r\n    </Function>\r\n  </Function>\r\n  <Function>\r\n    <TypeClass>DateTime</TypeClass>\r\n    <FunctionType>DateTime</FunctionType>\r\n    <ReturnType>DateTime</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>2020-02-07</Value>\r\n    </Constant>\r\n  </Function>\r\n</Operator>",
+    "error": "FunctionBadDatePartException"
+  },
+  {
+    "name": "DateAdd('quarter', 1, DateTime('2020-01-31')) = DateTime('2020-02-07')",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>DateTime</TypeClass>\r\n    <FunctionType>DateAdd</FunctionType>\r\n    <ReturnType>DateTime</ReturnType>\r\n    <Count>3</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>quarter</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>1</Value>\r\n    </Constant>\r\n    <Function>\r\n      <TypeClass>DateTime</TypeClass>\r\n      <FunctionType>DateTime</FunctionType>\r\n      <ReturnType>DateTime</ReturnType>\r\n      <Count>1</Count>\r\n      <Constant>\r\n        <TypeClass>String</TypeClass>\r\n        <ObjType>System.String</ObjType>\r\n        <Value>2020-01-31</Value>\r\n      </Constant>\r\n    </Function>\r\n  </Function>\r\n  <Function>\r\n    <TypeClass>DateTime</TypeClass>\r\n    <FunctionType>DateTime</FunctionType>\r\n    <ReturnType>DateTime</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>2020-02-07</Value>\r\n    </Constant>\r\n  </Function>\r\n</Operator>",
+    "error": "FunctionBadDatePartException"
+  },
+  {
+    "name": "DateAdd('hh', 25, DateTime('2020-01-31')) = DateTime('2020-02-01 01:00')",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>DateTime</TypeClass>\r\n    <FunctionType>DateAdd</FunctionType>\r\n    <ReturnType>DateTime</ReturnType>\r\n    <Count>3</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>hh</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>25</Value>\r\n    </Constant>\r\n    <Function>\r\n      <TypeClass>DateTime</TypeClass>\r\n      <FunctionType>DateTime</FunctionType>\r\n      <ReturnType>DateTime</ReturnType>\r\n      <Count>1</Count>\r\n      <Constant>\r\n        <TypeClass>String</TypeClass>\r\n        <ObjType>System.String</ObjType>\r\n        <Value>2020-01-31</Value>\r\n      </Constant>\r\n    </Function>\r\n  </Function>\r\n  <Function>\r\n    <TypeClass>DateTime</TypeClass>\r\n    <FunctionType>DateTime</FunctionType>\r\n    <ReturnType>DateTime</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>2020-02-01 01:00</Value>\r\n    </Constant>\r\n  </Function>\r\n</Operator>",
+    "result": true,
+    "actual": null,
+    "expected": null
+  },
+  {
+    "name": "DateAdd('n', 61, DateTime('2020-01-31')) = DateTime('2020-01-31 01:01')",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>DateTime</TypeClass>\r\n    <FunctionType>DateAdd</FunctionType>\r\n    <ReturnType>DateTime</ReturnType>\r\n    <Count>3</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>n</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>61</Value>\r\n    </Constant>\r\n    <Function>\r\n      <TypeClass>DateTime</TypeClass>\r\n      <FunctionType>DateTime</FunctionType>\r\n      <ReturnType>DateTime</ReturnType>\r\n      <Count>1</Count>\r\n      <Constant>\r\n        <TypeClass>String</TypeClass>\r\n        <ObjType>System.String</ObjType>\r\n        <Value>2020-01-31</Value>\r\n      </Constant>\r\n    </Function>\r\n  </Function>\r\n  <Function>\r\n    <TypeClass>DateTime</TypeClass>\r\n    <FunctionType>DateTime</FunctionType>\r\n    <ReturnType>DateTime</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>2020-01-31 01:01</Value>\r\n    </Constant>\r\n  </Function>\r\n</Operator>",
+    "result": true,
+    "actual": null,
+    "expected": null
+  },
+  {
+    "name": "DateAdd('ss', 61, DateTime('2020-01-31')) = DateTime('2020-01-31 00:01:01')",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>DateTime</TypeClass>\r\n    <FunctionType>DateAdd</FunctionType>\r\n    <ReturnType>DateTime</ReturnType>\r\n    <Count>3</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>ss</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>61</Value>\r\n    </Constant>\r\n    <Function>\r\n      <TypeClass>DateTime</TypeClass>\r\n      <FunctionType>DateTime</FunctionType>\r\n      <ReturnType>DateTime</ReturnType>\r\n      <Count>1</Count>\r\n      <Constant>\r\n        <TypeClass>String</TypeClass>\r\n        <ObjType>System.String</ObjType>\r\n        <Value>2020-01-31</Value>\r\n      </Constant>\r\n    </Function>\r\n  </Function>\r\n  <Function>\r\n    <TypeClass>DateTime</TypeClass>\r\n    <FunctionType>DateTime</FunctionType>\r\n    <ReturnType>DateTime</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>2020-01-31 00:01:01</Value>\r\n    </Constant>\r\n  </Function>\r\n</Operator>",
+    "result": true,
+    "actual": null,
+    "expected": null
+  },
+  {
+    "name": "DateAdd('ms', 1001, DateTime('2020-01-31')) = DateTime('2020-01-31 00:00:01.001')",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>DateTime</TypeClass>\r\n    <FunctionType>DateAdd</FunctionType>\r\n    <ReturnType>DateTime</ReturnType>\r\n    <Count>3</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>ms</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>1001</Value>\r\n    </Constant>\r\n    <Function>\r\n      <TypeClass>DateTime</TypeClass>\r\n      <FunctionType>DateTime</FunctionType>\r\n      <ReturnType>DateTime</ReturnType>\r\n      <Count>1</Count>\r\n      <Constant>\r\n        <TypeClass>String</TypeClass>\r\n        <ObjType>System.String</ObjType>\r\n        <Value>2020-01-31</Value>\r\n      </Constant>\r\n    </Function>\r\n  </Function>\r\n  <Function>\r\n    <TypeClass>DateTime</TypeClass>\r\n    <FunctionType>DateTime</FunctionType>\r\n    <ReturnType>DateTime</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>2020-01-31 00:00:01.001</Value>\r\n    </Constant>\r\n  </Function>\r\n</Operator>",
+    "result": true,
+    "actual": null,
+    "expected": null
+  },
+  {
+    "name": "DatePart('yyyy', DateTime('2020-02-03 04:05:06.789')) = 2020",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>DatePart</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>yyyy</Value>\r\n    </Constant>\r\n    <Function>\r\n      <TypeClass>DateTime</TypeClass>\r\n      <FunctionType>DateTime</FunctionType>\r\n      <ReturnType>DateTime</ReturnType>\r\n      <Count>1</Count>\r\n      <Constant>\r\n        <TypeClass>String</TypeClass>\r\n        <ObjType>System.String</ObjType>\r\n        <Value>2020-02-03 04:05:06.789</Value>\r\n      </Constant>\r\n    </Function>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>2020</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "2020",
+    "expected": "2020"
+  },
+  {
+    "name": "DatePart('m', DateTime('2020-02-03 04:05:06.789')) = 2",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>DatePart</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>m</Value>\r\n    </Constant>\r\n    <Function>\r\n      <TypeClass>DateTime</TypeClass>\r\n      <FunctionType>DateTime</FunctionType>\r\n      <ReturnType>DateTime</ReturnType>\r\n      <Count>1</Count>\r\n      <Constant>\r\n        <TypeClass>String</TypeClass>\r\n        <ObjType>System.String</ObjType>\r\n        <Value>2020-02-03 04:05:06.789</Value>\r\n      </Constant>\r\n    </Function>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>2</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "2",
+    "expected": "2"
+  },
+  {
+    "name": "DatePart('y', DateTime('2020-02-03 04:05:06.789')) = 34",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>DatePart</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>y</Value>\r\n    </Constant>\r\n    <Function>\r\n      <TypeClass>DateTime</TypeClass>\r\n      <FunctionType>DateTime</FunctionType>\r\n      <ReturnType>DateTime</ReturnType>\r\n      <Count>1</Count>\r\n      <Constant>\r\n        <TypeClass>String</TypeClass>\r\n        <ObjType>System.String</ObjType>\r\n        <Value>2020-02-03 04:05:06.789</Value>\r\n      </Constant>\r\n    </Function>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>34</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "34",
+    "expected": "34"
+  },
+  {
+    "name": "DatePart('d', DateTime('2020-02-03 04:05:06.789')) = 3",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>DatePart</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>d</Value>\r\n    </Constant>\r\n    <Function>\r\n      <TypeClass>DateTime</TypeClass>\r\n      <FunctionType>DateTime</FunctionType>\r\n      <ReturnType>DateTime</ReturnType>\r\n      <Count>1</Count>\r\n      <Constant>\r\n        <TypeClass>String</TypeClass>\r\n        <ObjType>System.String</ObjType>\r\n        <Value>2020-02-03 04:05:06.789</Value>\r\n      </Constant>\r\n    </Function>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>3</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "3",
+    "expected": "3"
+  },
+  {
+    "name": "DatePart('dw', DateTime('2020-02-03 04:05:06.789')) = 2",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>DatePart</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>dw</Value>\r\n    </Constant>\r\n    <Function>\r\n      <TypeClass>DateTime</TypeClass>\r\n      <FunctionType>DateTime</FunctionType>\r\n      <ReturnType>DateTime</ReturnType>\r\n      <Count>1</Count>\r\n      <Constant>\r\n        <TypeClass>String</TypeClass>\r\n        <ObjType>System.String</ObjType>\r\n        <Value>2020-02-03 04:05:06.789</Value>\r\n      </Constant>\r\n    </Function>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>2</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "2",
+    "expected": "2"
+  },
+  {
+    "name": "DatePart('hour', DateTime('2020-02-03 04:05:06.789')) = 4",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>DatePart</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>hour</Value>\r\n    </Constant>\r\n    <Function>\r\n      <TypeClass>DateTime</TypeClass>\r\n      <FunctionType>DateTime</FunctionType>\r\n      <ReturnType>DateTime</ReturnType>\r\n      <Count>1</Count>\r\n      <Constant>\r\n        <TypeClass>String</TypeClass>\r\n        <ObjType>System.String</ObjType>\r\n        <Value>2020-02-03 04:05:06.789</Value>\r\n      </Constant>\r\n    </Function>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>4</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "4",
+    "expected": "4"
+  },
+  {
+    "name": "DatePart('mi', DateTime('2020-02-03 04:05:06.789')) = 5",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>DatePart</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>mi</Value>\r\n    </Constant>\r\n    <Function>\r\n      <TypeClass>DateTime</TypeClass>\r\n      <FunctionType>DateTime</FunctionType>\r\n      <ReturnType>DateTime</ReturnType>\r\n      <Count>1</Count>\r\n      <Constant>\r\n        <TypeClass>String</TypeClass>\r\n        <ObjType>System.String</ObjType>\r\n        <Value>2020-02-03 04:05:06.789</Value>\r\n      </Constant>\r\n    </Function>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>5</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "5",
+    "expected": "5"
+  },
+  {
+    "name": "DatePart('s', DateTime('2020-02-03 04:05:06.789')) = 6",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>DatePart</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>s</Value>\r\n    </Constant>\r\n    <Function>\r\n      <TypeClass>DateTime</TypeClass>\r\n      <FunctionType>DateTime</FunctionType>\r\n      <ReturnType>DateTime</ReturnType>\r\n      <Count>1</Count>\r\n      <Constant>\r\n        <TypeClass>String</TypeClass>\r\n        <ObjType>System.String</ObjType>\r\n        <Value>2020-02-03 04:05:06.789</Value>\r\n      </Constant>\r\n    </Function>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>6</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "6",
+    "expected": "6"
+  },
+  {
+    "name": "DatePart('ms', DateTime('2020-02-03 04:05:06.789')) = 789",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>DatePart</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>ms</Value>\r\n    </Constant>\r\n    <Function>\r\n      <TypeClass>DateTime</TypeClass>\r\n      <FunctionType>DateTime</FunctionType>\r\n      <ReturnType>DateTime</ReturnType>\r\n      <Count>1</Count>\r\n      <Constant>\r\n        <TypeClass>String</TypeClass>\r\n        <ObjType>System.String</ObjType>\r\n        <Value>2020-02-03 04:05:06.789</Value>\r\n      </Constant>\r\n    </Function>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>789</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "789",
+    "expected": "789"
+  },
+  {
+    "name": "DatePart('week', DateTime('2020-02-03 04:05:06.789')) = 6",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>DatePart</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>week</Value>\r\n    </Constant>\r\n    <Function>\r\n      <TypeClass>DateTime</TypeClass>\r\n      <FunctionType>DateTime</FunctionType>\r\n      <ReturnType>DateTime</ReturnType>\r\n      <Count>1</Count>\r\n      <Constant>\r\n        <TypeClass>String</TypeClass>\r\n        <ObjType>System.String</ObjType>\r\n        <Value>2020-02-03 04:05:06.789</Value>\r\n      </Constant>\r\n    </Function>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>6</Value>\r\n  </Constant>\r\n</Operator>",
+    "error": "FunctionBadDatePartException"
+  },
+  {
+    "name": "IsNull(1, 2) = 1",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>IsNull</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>1</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>2</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>1</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "1",
+    "expected": "1"
+  },
+  {
+    "name": "IsNull('', 'x') = 'x'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>String</TypeClass>\r\n    <FunctionType>IsNull</FunctionType>\r\n    <ReturnType>String</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value />\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>x</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>x</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": false,
+    "actual": "",
+    "expected": "x"
+  },
+  {
+    "name": "Enum('Smo.RecoveryModel', 'Simple') = Enum('Smo.RecoveryModel', 'Simple')",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>Enum</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>Microsoft.SqlServer.Management.Smo.RecoveryModel</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>Simple</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>Enum</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>Microsoft.SqlServer.Management.Smo.RecoveryModel</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>Simple</Value>\r\n    </Constant>\r\n  </Function>\r\n</Operator>",
+    "result": true,
+    "actual": "Simple",
+    "expected": "Simple"
+  },
+  {
+    "name": "Enum('Smo.RecoveryModel', 'Simple') != Enum('Smo.RecoveryModel', 'Full')",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>NE</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>Enum</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>Microsoft.SqlServer.Management.Smo.RecoveryModel</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>Simple</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>Enum</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>Microsoft.SqlServer.Management.Smo.RecoveryModel</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>Full</Value>\r\n    </Constant>\r\n  </Function>\r\n</Operator>",
+    "result": true,
+    "actual": "Simple",
+    "expected": "Full"
+  },
+  {
+    "name": "Enum('Smo.RecoveryModel', 'Simple') = 3",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>Enum</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>Microsoft.SqlServer.Management.Smo.RecoveryModel</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>Simple</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>3</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "Simple",
+    "expected": "3"
+  },
+  {
+    "name": "Enum('Smo.RecoveryModel', 'Simple') < 4",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>LT</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>Enum</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>Microsoft.SqlServer.Management.Smo.RecoveryModel</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>Simple</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>4</Value>\r\n  </Constant>\r\n</Operator>",
+    "error": "OperatorNotApplicableException"
+  },
+  {
+    "name": "Enum('Smo.RecoveryModel', 'simple') = 3",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>Enum</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>Microsoft.SqlServer.Management.Smo.RecoveryModel</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>simple</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>3</Value>\r\n  </Constant>\r\n</Operator>",
+    "error": "ArgumentException"
+  },
+  {
+    "name": "Enum('Smo.RecoveryModel', 'Nope') = 3",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>Enum</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>Microsoft.SqlServer.Management.Smo.RecoveryModel</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>Nope</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>3</Value>\r\n  </Constant>\r\n</Operator>",
+    "error": "ArgumentException"
+  },
+  {
+    "name": "Enum('Smo.Nope', 'Simple') = 3",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>Enum</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>Microsoft.SqlServer.Management.Smo.Nope</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>Simple</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>3</Value>\r\n  </Constant>\r\n</Operator>",
+    "error": "FileNotFoundException"
+  },
+  {
+    "name": "Enum('Smo.RecoveryModel', 'Simple') IN Array(1, 3)",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>IN</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>Enum</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>Microsoft.SqlServer.Management.Smo.RecoveryModel</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>Simple</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Function>\r\n    <TypeClass>Array</TypeClass>\r\n    <FunctionType>Array</FunctionType>\r\n    <ReturnType>Array</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>1</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>3</Value>\r\n    </Constant>\r\n  </Function>\r\n</Operator>",
+    "error": "OperatorNotApplicableException"
+  },
+  {
+    "name": "Enum('Smo.AuditLevel', 'All') = Enum('Smo.AuditLevel', 'Failure')",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>Enum</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>Microsoft.SqlServer.Management.Smo.AuditLevel</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>All</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>Enum</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>Microsoft.SqlServer.Management.Smo.AuditLevel</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>Failure</Value>\r\n    </Constant>\r\n  </Function>\r\n</Operator>",
+    "result": false,
+    "actual": "All",
+    "expected": "Failure"
+  },
+  {
+    "name": "Enum('Smo.ReplicationOptions', 'Published') = Enum('Smo.ReplicationOptions', 'Published')",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>Enum</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>Microsoft.SqlServer.Management.Smo.ReplicationOptions</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>Published</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>Enum</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>Microsoft.SqlServer.Management.Smo.ReplicationOptions</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>Published</Value>\r\n    </Constant>\r\n  </Function>\r\n</Operator>",
+    "result": true,
+    "actual": "Published",
+    "expected": "Published"
+  },
+  {
+    "name": "Enum('Smo.ReplicationOptions', 'Published') = 3",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>Enum</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>Microsoft.SqlServer.Management.Smo.ReplicationOptions</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>Published</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>3</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": false,
+    "actual": "Published",
+    "expected": "3"
+  },
+  {
+    "name": "3 = Enum('Smo.ReplicationOptions', 'Published')",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>3</Value>\r\n  </Constant>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>Enum</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>Microsoft.SqlServer.Management.Smo.ReplicationOptions</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>Published</Value>\r\n    </Constant>\r\n  </Function>\r\n</Operator>",
+    "result": false,
+    "actual": "3",
+    "expected": "Published"
+  },
+  {
+    "name": "String(Enum('Smo.RecoveryModel', 'Simple')) = 'Simple'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>String</TypeClass>\r\n    <FunctionType>String</FunctionType>\r\n    <ReturnType>String</ReturnType>\r\n    <Count>1</Count>\r\n    <Function>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <FunctionType>Enum</FunctionType>\r\n      <ReturnType>Numeric</ReturnType>\r\n      <Count>2</Count>\r\n      <Constant>\r\n        <TypeClass>String</TypeClass>\r\n        <ObjType>System.String</ObjType>\r\n        <Value>Microsoft.SqlServer.Management.Smo.RecoveryModel</Value>\r\n      </Constant>\r\n      <Constant>\r\n        <TypeClass>String</TypeClass>\r\n        <ObjType>System.String</ObjType>\r\n        <Value>Simple</Value>\r\n      </Constant>\r\n    </Function>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>Simple</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "Simple",
+    "expected": "Simple"
+  },
+  {
+    "name": "Add(Enum('Smo.RecoveryModel', 'Simple'), 1) = 4",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>Add</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Function>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <FunctionType>Enum</FunctionType>\r\n      <ReturnType>Numeric</ReturnType>\r\n      <Count>2</Count>\r\n      <Constant>\r\n        <TypeClass>String</TypeClass>\r\n        <ObjType>System.String</ObjType>\r\n        <Value>Microsoft.SqlServer.Management.Smo.RecoveryModel</Value>\r\n      </Constant>\r\n      <Constant>\r\n        <TypeClass>String</TypeClass>\r\n        <ObjType>System.String</ObjType>\r\n        <Value>Simple</Value>\r\n      </Constant>\r\n    </Function>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>1</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>4</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "4",
+    "expected": "4"
+  },
+  {
+    "name": "1 = 'a'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>1</Value>\r\n  </Constant>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>a</Value>\r\n  </Constant>\r\n</Operator>",
+    "error": "ExpressionTypeMistmatchException"
+  },
+  {
+    "name": "'a' = True()",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>a</Value>\r\n  </Constant>\r\n  <Function>\r\n    <TypeClass>Bool</TypeClass>\r\n    <FunctionType>True</FunctionType>\r\n    <ReturnType>Bool</ReturnType>\r\n    <Count>0</Count>\r\n  </Function>\r\n</Operator>",
+    "error": "ExpressionTypeMistmatchException"
+  },
+  {
+    "name": "Add(1, 'a') = 2",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>Add</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>1</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>a</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>2</Value>\r\n  </Constant>\r\n</Operator>",
+    "error": "FunctionWrongArgumentTypeException"
+  },
+  {
+    "name": "'a' < 'b'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>LT</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>a</Value>\r\n  </Constant>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>b</Value>\r\n  </Constant>\r\n</Operator>",
+    "error": "OperatorNotApplicableException"
+  },
+  {
+    "name": "True() < False()",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>LT</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Bool</TypeClass>\r\n    <FunctionType>True</FunctionType>\r\n    <ReturnType>Bool</ReturnType>\r\n    <Count>0</Count>\r\n  </Function>\r\n  <Function>\r\n    <TypeClass>Bool</TypeClass>\r\n    <FunctionType>False</FunctionType>\r\n    <ReturnType>Bool</ReturnType>\r\n    <Count>0</Count>\r\n  </Function>\r\n</Operator>",
+    "error": "OperatorNotApplicableException"
+  },
+  {
+    "name": "True() LIKE 'T%'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>LIKE</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Bool</TypeClass>\r\n    <FunctionType>True</FunctionType>\r\n    <ReturnType>Bool</ReturnType>\r\n    <Count>0</Count>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>T%</Value>\r\n  </Constant>\r\n</Operator>",
+    "error": "ExpressionTypeMistmatchException"
+  },
+  {
+    "name": "Array(1, 'a') = Array(1, 'a')",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Array</TypeClass>\r\n    <FunctionType>Array</FunctionType>\r\n    <ReturnType>Array</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>1</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>a</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Function>\r\n    <TypeClass>Array</TypeClass>\r\n    <FunctionType>Array</FunctionType>\r\n    <ReturnType>Array</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>1</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>a</Value>\r\n    </Constant>\r\n  </Function>\r\n</Operator>",
+    "error": "FunctionWrongArgumentTypeException"
+  },
+  {
+    "name": "1 IN 2",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>IN</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>1</Value>\r\n  </Constant>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>2</Value>\r\n  </Constant>\r\n</Operator>",
+    "error": "ExpressionTypeMistmatchException"
+  },
+  {
+    "name": "Array() = Array()",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Array</TypeClass>\r\n    <FunctionType>Array</FunctionType>\r\n    <ReturnType>Array</ReturnType>\r\n    <Count>0</Count>\r\n  </Function>\r\n  <Function>\r\n    <TypeClass>Array</TypeClass>\r\n    <FunctionType>Array</FunctionType>\r\n    <ReturnType>Array</ReturnType>\r\n    <Count>0</Count>\r\n  </Function>\r\n</Operator>",
+    "error": "NullReferenceException"
+  },
+  {
+    "name": "1 IN Array()",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>IN</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>1</Value>\r\n  </Constant>\r\n  <Function>\r\n    <TypeClass>Array</TypeClass>\r\n    <FunctionType>Array</FunctionType>\r\n    <ReturnType>Array</ReturnType>\r\n    <Count>0</Count>\r\n  </Function>\r\n</Operator>",
+    "result": false,
+    "actual": "1",
+    "expected": null
+  },
+  {
+    "name": "Array(1) = Array(Enum('Smo.RecoveryModel', 'Full'))",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Array</TypeClass>\r\n    <FunctionType>Array</FunctionType>\r\n    <ReturnType>Array</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>1</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Function>\r\n    <TypeClass>Array</TypeClass>\r\n    <FunctionType>Array</FunctionType>\r\n    <ReturnType>Array</ReturnType>\r\n    <Count>1</Count>\r\n    <Function>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <FunctionType>Enum</FunctionType>\r\n      <ReturnType>Numeric</ReturnType>\r\n      <Count>2</Count>\r\n      <Constant>\r\n        <TypeClass>String</TypeClass>\r\n        <ObjType>System.String</ObjType>\r\n        <Value>Microsoft.SqlServer.Management.Smo.RecoveryModel</Value>\r\n      </Constant>\r\n      <Constant>\r\n        <TypeClass>String</TypeClass>\r\n        <ObjType>System.String</ObjType>\r\n        <Value>Full</Value>\r\n      </Constant>\r\n    </Function>\r\n  </Function>\r\n</Operator>",
+    "result": true,
+    "actual": null,
+    "expected": null
+  },
+  {
+    "name": "Array(True()) = Array(True())",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Array</TypeClass>\r\n    <FunctionType>Array</FunctionType>\r\n    <ReturnType>Array</ReturnType>\r\n    <Count>1</Count>\r\n    <Function>\r\n      <TypeClass>Bool</TypeClass>\r\n      <FunctionType>True</FunctionType>\r\n      <ReturnType>Bool</ReturnType>\r\n      <Count>0</Count>\r\n    </Function>\r\n  </Function>\r\n  <Function>\r\n    <TypeClass>Array</TypeClass>\r\n    <FunctionType>Array</FunctionType>\r\n    <ReturnType>Array</ReturnType>\r\n    <Count>1</Count>\r\n    <Function>\r\n      <TypeClass>Bool</TypeClass>\r\n      <FunctionType>True</FunctionType>\r\n      <ReturnType>Bool</ReturnType>\r\n      <Count>0</Count>\r\n    </Function>\r\n  </Function>\r\n</Operator>",
+    "error": "NullReferenceException"
+  },
+  {
+    "name": "1 = 1.0000000000000001",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>1</Value>\r\n  </Constant>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>1.0000000000000001</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "1",
+    "expected": "1"
+  },
+  {
+    "name": "123456789.123 = 123456789.123",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>123456789.123</Value>\r\n  </Constant>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>123456789.123</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "123456789.123",
+    "expected": "123456789.123"
+  },
+  {
+    "name": "DateTime('2020-01-01') != DateTime('2020-01-01')",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>NE</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>DateTime</TypeClass>\r\n    <FunctionType>DateTime</FunctionType>\r\n    <ReturnType>DateTime</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>2020-01-01</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Function>\r\n    <TypeClass>DateTime</TypeClass>\r\n    <FunctionType>DateTime</FunctionType>\r\n    <ReturnType>DateTime</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>2020-01-01</Value>\r\n    </Constant>\r\n  </Function>\r\n</Operator>",
+    "result": false,
+    "actual": null,
+    "expected": null
+  },
+  {
+    "name": "DateTime('2020-01-02 03:04:05') = DateTime('2021-01-02')",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>DateTime</TypeClass>\r\n    <FunctionType>DateTime</FunctionType>\r\n    <ReturnType>DateTime</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>2020-01-02 03:04:05</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Function>\r\n    <TypeClass>DateTime</TypeClass>\r\n    <FunctionType>DateTime</FunctionType>\r\n    <ReturnType>DateTime</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>2021-01-02</Value>\r\n    </Constant>\r\n  </Function>\r\n</Operator>",
+    "result": false,
+    "actual": null,
+    "expected": null
+  },
+  {
+    "name": "1000 = 1e3",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>1000</Value>\r\n  </Constant>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>1e3</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "1000",
+    "expected": "1000"
+  },
+  {
+    "name": "1.5e-3 = 0.0015",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>1.5e-3</Value>\r\n  </Constant>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>0.0015</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "0.0015",
+    "expected": "0.0015"
+  },
+  {
+    "name": "True()",
+    "xml": "<Function>\r\n  <TypeClass>Bool</TypeClass>\r\n  <FunctionType>True</FunctionType>\r\n  <ReturnType>Bool</ReturnType>\r\n  <Count>0</Count>\r\n</Function>",
+    "result": true
+  },
+  {
+    "name": "False()",
+    "xml": "<Function>\r\n  <TypeClass>Bool</TypeClass>\r\n  <FunctionType>False</FunctionType>\r\n  <ReturnType>Bool</ReturnType>\r\n  <Count>0</Count>\r\n</Function>",
+    "result": false
+  },
+  {
+    "name": "(1 = 1)",
+    "xml": "<Group>\r\n  <TypeClass>Bool</TypeClass>\r\n  <Count>1</Count>\r\n  <Operator>\r\n    <TypeClass>Bool</TypeClass>\r\n    <OpType>EQ</OpType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>1</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>1</Value>\r\n    </Constant>\r\n  </Operator>\r\n</Group>",
+    "result": true
+  },
+  {
+    "name": "'a' LIKE 'a' AND 1 = 'a'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>AND</OpType>\r\n  <Count>2</Count>\r\n  <Operator>\r\n    <TypeClass>Bool</TypeClass>\r\n    <OpType>LIKE</OpType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>a</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>a</Value>\r\n    </Constant>\r\n  </Operator>\r\n  <Operator>\r\n    <TypeClass>Bool</TypeClass>\r\n    <OpType>EQ</OpType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>1</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>a</Value>\r\n    </Constant>\r\n  </Operator>\r\n</Operator>",
+    "error": "ExpressionTypeMistmatchException"
+  },
+  {
+    "name": "1 = 1 OR 1 = 'a'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>OR</OpType>\r\n  <Count>2</Count>\r\n  <Operator>\r\n    <TypeClass>Bool</TypeClass>\r\n    <OpType>EQ</OpType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>1</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>1</Value>\r\n    </Constant>\r\n  </Operator>\r\n  <Operator>\r\n    <TypeClass>Bool</TypeClass>\r\n    <OpType>EQ</OpType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>1</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>a</Value>\r\n    </Constant>\r\n  </Operator>\r\n</Operator>",
+    "error": "ExpressionTypeMistmatchException"
+  },
+  {
+    "name": "'abc' LIKE 'a[bx]c'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>LIKE</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>abc</Value>\r\n  </Constant>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>a[bx]c</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "abc",
+    "expected": "a[bx]c"
+  },
+  {
+    "name": "'a_c' LIKE 'a[_]c'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>LIKE</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>a_c</Value>\r\n  </Constant>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>a[_]c</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "a_c",
+    "expected": "a[_]c"
+  },
+  {
+    "name": "'a.c' LIKE 'a[.]c'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>LIKE</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>a.c</Value>\r\n  </Constant>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>a[.]c</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "a.c",
+    "expected": "a[.]c"
+  },
+  {
+    "name": "'a-c' LIKE 'a[+-.]c'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>LIKE</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>a-c</Value>\r\n  </Constant>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>a[+-.]c</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "a-c",
+    "expected": "a[+-.]c"
+  },
+  {
+    "name": "'abc' LIKE '%B%'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>LIKE</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>abc</Value>\r\n  </Constant>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>%B%</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "abc",
+    "expected": "%B%"
+  },
+  {
+    "name": "'a' LIKE 'a|x'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>LIKE</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>a</Value>\r\n  </Constant>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>a|x</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "a",
+    "expected": "a|x"
+  },
+  {
+    "name": "'x' LIKE 'a|x'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>LIKE</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>x</Value>\r\n  </Constant>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>a|x</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "x",
+    "expected": "a|x"
+  },
+  {
+    "name": "2 IN Array('2', '3')",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>IN</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>2</Value>\r\n  </Constant>\r\n  <Function>\r\n    <TypeClass>Array</TypeClass>\r\n    <FunctionType>Array</FunctionType>\r\n    <ReturnType>Array</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>2</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>3</Value>\r\n    </Constant>\r\n  </Function>\r\n</Operator>",
+    "result": true,
+    "actual": "2",
+    "expected": null
+  },
+  {
+    "name": "'2' IN Array(2, 3)",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>IN</OpType>\r\n  <Count>2</Count>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>2</Value>\r\n  </Constant>\r\n  <Function>\r\n    <TypeClass>Array</TypeClass>\r\n    <FunctionType>Array</FunctionType>\r\n    <ReturnType>Array</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>2</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>3</Value>\r\n    </Constant>\r\n  </Function>\r\n</Operator>",
+    "result": true,
+    "actual": "2",
+    "expected": null
+  },
+  {
+    "name": "Enum('Smo.AuditLevel', 'All') = Array(1)",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>Enum</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>Microsoft.SqlServer.Management.Smo.AuditLevel</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>All</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Function>\r\n    <TypeClass>Array</TypeClass>\r\n    <FunctionType>Array</FunctionType>\r\n    <ReturnType>Array</ReturnType>\r\n    <Count>1</Count>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>1</Value>\r\n    </Constant>\r\n  </Function>\r\n</Operator>",
+    "error": "InvalidCastException"
+  },
+  {
+    "name": "IsNull(Enum('Smo.AuditLevel', 'All'), 0) = Enum('Smo.AuditLevel', 'Failure')",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>IsNull</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Function>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <FunctionType>Enum</FunctionType>\r\n      <ReturnType>Numeric</ReturnType>\r\n      <Count>2</Count>\r\n      <Constant>\r\n        <TypeClass>String</TypeClass>\r\n        <ObjType>System.String</ObjType>\r\n        <Value>Microsoft.SqlServer.Management.Smo.AuditLevel</Value>\r\n      </Constant>\r\n      <Constant>\r\n        <TypeClass>String</TypeClass>\r\n        <ObjType>System.String</ObjType>\r\n        <Value>All</Value>\r\n      </Constant>\r\n    </Function>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>0</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>Enum</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>Microsoft.SqlServer.Management.Smo.AuditLevel</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>Failure</Value>\r\n    </Constant>\r\n  </Function>\r\n</Operator>",
+    "result": true,
+    "actual": "All",
+    "expected": "Failure"
+  },
+  {
+    "name": "IsNull(Enum('Smo.AuditLevel', 'Success'), 0) = Enum('Smo.AuditLevel', 'Failure')",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>IsNull</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Function>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <FunctionType>Enum</FunctionType>\r\n      <ReturnType>Numeric</ReturnType>\r\n      <Count>2</Count>\r\n      <Constant>\r\n        <TypeClass>String</TypeClass>\r\n        <ObjType>System.String</ObjType>\r\n        <Value>Microsoft.SqlServer.Management.Smo.AuditLevel</Value>\r\n      </Constant>\r\n      <Constant>\r\n        <TypeClass>String</TypeClass>\r\n        <ObjType>System.String</ObjType>\r\n        <Value>Success</Value>\r\n      </Constant>\r\n    </Function>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>0</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>Enum</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>Microsoft.SqlServer.Management.Smo.AuditLevel</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>Failure</Value>\r\n    </Constant>\r\n  </Function>\r\n</Operator>",
+    "result": false,
+    "actual": "Success",
+    "expected": "Failure"
+  },
+  {
+    "name": "IsNull(Enum('Smo.AuditLevel', 'All'), 0) = Enum('Smo.AuditLevel', 'None')",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>IsNull</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Function>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <FunctionType>Enum</FunctionType>\r\n      <ReturnType>Numeric</ReturnType>\r\n      <Count>2</Count>\r\n      <Constant>\r\n        <TypeClass>String</TypeClass>\r\n        <ObjType>System.String</ObjType>\r\n        <Value>Microsoft.SqlServer.Management.Smo.AuditLevel</Value>\r\n      </Constant>\r\n      <Constant>\r\n        <TypeClass>String</TypeClass>\r\n        <ObjType>System.String</ObjType>\r\n        <Value>All</Value>\r\n      </Constant>\r\n    </Function>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>0</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>Enum</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>Microsoft.SqlServer.Management.Smo.AuditLevel</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>None</Value>\r\n    </Constant>\r\n  </Function>\r\n</Operator>",
+    "result": true,
+    "actual": "All",
+    "expected": "None"
+  },
+  {
+    "name": "IsNull(Enum('Smo.AuditLevel', 'None'), 0) = Enum('Smo.AuditLevel', 'None')",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>IsNull</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Function>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <FunctionType>Enum</FunctionType>\r\n      <ReturnType>Numeric</ReturnType>\r\n      <Count>2</Count>\r\n      <Constant>\r\n        <TypeClass>String</TypeClass>\r\n        <ObjType>System.String</ObjType>\r\n        <Value>Microsoft.SqlServer.Management.Smo.AuditLevel</Value>\r\n      </Constant>\r\n      <Constant>\r\n        <TypeClass>String</TypeClass>\r\n        <ObjType>System.String</ObjType>\r\n        <Value>None</Value>\r\n      </Constant>\r\n    </Function>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>0</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>Enum</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>Microsoft.SqlServer.Management.Smo.AuditLevel</Value>\r\n    </Constant>\r\n    <Constant>\r\n      <TypeClass>String</TypeClass>\r\n      <ObjType>System.String</ObjType>\r\n      <Value>None</Value>\r\n    </Constant>\r\n  </Function>\r\n</Operator>",
+    "result": true,
+    "actual": "None",
+    "expected": "None"
+  },
+  {
+    "name": "IsNull(Enum('Smo.AuditLevel', 'All'), 0) = 1",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <FunctionType>IsNull</FunctionType>\r\n    <ReturnType>Numeric</ReturnType>\r\n    <Count>2</Count>\r\n    <Function>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <FunctionType>Enum</FunctionType>\r\n      <ReturnType>Numeric</ReturnType>\r\n      <Count>2</Count>\r\n      <Constant>\r\n        <TypeClass>String</TypeClass>\r\n        <ObjType>System.String</ObjType>\r\n        <Value>Microsoft.SqlServer.Management.Smo.AuditLevel</Value>\r\n      </Constant>\r\n      <Constant>\r\n        <TypeClass>String</TypeClass>\r\n        <ObjType>System.String</ObjType>\r\n        <Value>All</Value>\r\n      </Constant>\r\n    </Function>\r\n    <Constant>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <ObjType>System.Double</ObjType>\r\n      <Value>0</Value>\r\n    </Constant>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>Numeric</TypeClass>\r\n    <ObjType>System.Double</ObjType>\r\n    <Value>1</Value>\r\n  </Constant>\r\n</Operator>",
+    "error": "InvalidCastException"
+  },
+  {
+    "name": "String(IsNull(Enum('Smo.AuditLevel', 'All'), 0)) = 'All'",
+    "xml": "<Operator>\r\n  <TypeClass>Bool</TypeClass>\r\n  <OpType>EQ</OpType>\r\n  <Count>2</Count>\r\n  <Function>\r\n    <TypeClass>String</TypeClass>\r\n    <FunctionType>String</FunctionType>\r\n    <ReturnType>String</ReturnType>\r\n    <Count>1</Count>\r\n    <Function>\r\n      <TypeClass>Numeric</TypeClass>\r\n      <FunctionType>IsNull</FunctionType>\r\n      <ReturnType>Numeric</ReturnType>\r\n      <Count>2</Count>\r\n      <Function>\r\n        <TypeClass>Numeric</TypeClass>\r\n        <FunctionType>Enum</FunctionType>\r\n        <ReturnType>Numeric</ReturnType>\r\n        <Count>2</Count>\r\n        <Constant>\r\n          <TypeClass>String</TypeClass>\r\n          <ObjType>System.String</ObjType>\r\n          <Value>Microsoft.SqlServer.Management.Smo.AuditLevel</Value>\r\n        </Constant>\r\n        <Constant>\r\n          <TypeClass>String</TypeClass>\r\n          <ObjType>System.String</ObjType>\r\n          <Value>All</Value>\r\n        </Constant>\r\n      </Function>\r\n      <Constant>\r\n        <TypeClass>Numeric</TypeClass>\r\n        <ObjType>System.Double</ObjType>\r\n        <Value>0</Value>\r\n      </Constant>\r\n    </Function>\r\n  </Function>\r\n  <Constant>\r\n    <TypeClass>String</TypeClass>\r\n    <ObjType>System.String</ObjType>\r\n    <Value>All</Value>\r\n  </Constant>\r\n</Operator>",
+    "result": true,
+    "actual": "All",
+    "expected": "All"
+  }
+]

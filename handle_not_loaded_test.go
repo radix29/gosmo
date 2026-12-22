@@ -134,6 +134,10 @@ func TestRefChildReadsAreRefused(t *testing.T) {
 			return errOnly(d.TableRef("dbo", "t").FullTextIndexRef().Populations(c))
 		}},
 		{"ResourcePool.WorkloadGroups", func(c context.Context) error { return errOnly(s.ResourcePoolRef("p").WorkloadGroups(c)) }},
+		{"PolicyCondition.DependentPolicies", func(c context.Context) error {
+			return errOnly((&PolicyCondition{server: s, Name: "c"}).DependentPolicies(c))
+		}},
+		{"Policy.Evaluate", func(c context.Context) error { return errOnly(s.Policies().PolicyRef("p").Evaluate(c)) }},
 		{"BrokerQueue.MessageCount", func(c context.Context) error { return errOnly(d.ServiceBroker().QueueRef("dbo", "q").MessageCount(c)) }},
 	}
 	for _, tc := range cases {
@@ -231,10 +235,10 @@ func TestScheduleRefJobsLooksUpTheScheduleID(t *testing.T) {
 			int64(SubdayOnce), int64(0), int64(0),
 			int64(0), int64(20261009), int64(noEndDateYYYYMMDD),
 			int64(0), int64(235959),
-			stamp, stamp, "sa",
+			stamp, stamp, "sa", "B5C1E7A0-0000-0000-0000-000000000001",
 		}
 	}
-	cols := make([]string, 16)
+	cols := make([]string, 17)
 
 	d := qsRecDB(t, 17, cols, [][]driver.Value{row(42)})
 	_, _ = d.server.ScheduleRef("Daily").Jobs(t.Context()) // the job row does not scan; only the SQL matters

@@ -92,6 +92,19 @@ write, drop them; never mutate pre-existing objects.
   `go test -tags livedb . -run TestLiveCaseTables -update-case-tables -livedb '<dsn>'`
   (~4 min), then run it again without the flag on every instance; never
   hand-edit it.
+- **`policy_facet_catalog.json.gz` is generated** by
+  `scripts/policy-facet-catalog.ps1`, on a Windows host with the newest SQL
+  Server's SQLPS module. After regenerating, run
+  `go test . -run PolicyFacetCatalog` and `TestLivePolicyFacetCatalog` on every
+  instance; never hand-edit it.
+- **`testdata/policy/expressions.json` holds Microsoft's library's answers**: add
+  a case as `name` and `xml`, then regenerate with
+  `scripts/policy-expressions.ps1` on the same kind of host.
+- **`testdata/policy/evaluations.json` is the same for what an expression
+  evaluates to** (`scripts/policy-evaluations.ps1`). A change to a policy
+  property's SQL (`policy_eval_props.go`) or to how targets are picked runs
+  `TestLivePolicyFacetValues` and `TestLivePolicyEvaluate` with
+  `-policy-library <host>` on every instance: they compare with that library.
 - Build and test **here** before relying on a change from gossms — a gossms
   build compiles only the packages it imports.
 
@@ -217,8 +230,8 @@ write, drop them; never mutate pre-existing objects.
   methods drop the prefix — `d.QueryStore().TopResourceQueries(ctx, opts)`, not
   `d.QueryStoreTopResourceQueries`. A facet changes nothing about lookups, `Ref`
   semantics or `WithScript`; its result and option types keep their names
-  (`QSQueryStat`). Five exist: `d.QueryStore()`, `d.ServiceBroker()`,
-  `d.FullText()`, `s.Mail()` and `XEvents()` (on both `Server` and `Database`:
+  (`QSQueryStat`). Six exist: `d.QueryStore()`, `d.ServiceBroker()`,
+  `d.FullText()`, `s.Mail()`, `s.Policies()` and `XEvents()` (on both `Server` and `Database`:
   one type whose session methods follow the scope it came from, like
   `EventSession`). Agent (`Jobs`, `Alerts`, …) stays unprefixed on `Server`, as
   do Resource Governor (`ResourceGovernor`/`ResourceGovernorRef` already name
