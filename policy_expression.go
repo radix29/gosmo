@@ -328,9 +328,18 @@ func (c *PolicyCondition) ParseExpression() (PolicyExpr, error) {
 // also carry results, and parse as unknown. ParsePolicyResult
 // reads it.
 func ParsePolicyExpr(s string) (PolicyExpr, error) {
-	n, err := parsePolicyXML(s)
+	e, err := parsePolicyExpr(s)
 	if err != nil {
 		return nil, invalidf("gosmo: parse policy expression: %w", err)
+	}
+	return e, nil
+}
+
+// parsePolicyExpr is ParsePolicyExpr with its error unprefixed.
+func parsePolicyExpr(s string) (PolicyExpr, error) {
+	n, err := parsePolicyXML(s)
+	if err != nil {
+		return nil, invalidf("the expression is not XML: %w", err)
 	}
 	return n.expr(), nil
 }
@@ -488,11 +497,18 @@ func (n *policyXMLNode) known() (e PolicyExpr, class string) {
 // have, a function with the wrong number of arguments, a number that is not one.
 // It does not check that the two sides of a comparison are of the same class.
 func FormatPolicyExpr(e PolicyExpr) (string, error) {
-	var b strings.Builder
-	if err := writePolicyExpr(&b, e, ""); err != nil {
+	xml, err := formatPolicyExpr(e)
+	if err != nil {
 		return "", invalidf("gosmo: format policy expression: %w", err)
 	}
-	return b.String(), nil
+	return xml, nil
+}
+
+// formatPolicyExpr is FormatPolicyExpr with its error unprefixed.
+func formatPolicyExpr(e PolicyExpr) (string, error) {
+	var b strings.Builder
+	err := writePolicyExpr(&b, e, "")
+	return b.String(), err
 }
 
 func writePolicyExpr(b *strings.Builder, e PolicyExpr, indent string) error {
@@ -638,22 +654,21 @@ func isPolicyName(s string) bool {
 		!strings.ContainsFunc(s, func(r rune) bool { return unicode.IsControl(r) || r == '\ufffe' || r == '\uffff' })
 }
 
-// A stored string has its quotes doubled, and a control character as the text
-// <?char 13?>, XML having no form for most.
+// Microsoft's library writes a control character as the text <?char 13?>, XML
+// having no form for most: in a string constant and in a policy file's texts.
 var policyCharCode = regexp.MustCompile(`<\?char ([0-9]+)\?>`)
 
-func decodePolicyString(s string) string {
-	s = policyCharCode.ReplaceAllStringFunc(s, func(m string) string {
+func decodePolicyChars(s string) string {
+	return policyCharCode.ReplaceAllStringFunc(s, func(m string) string {
 		code, err := strconv.ParseUint(policyCharCode.FindStringSubmatch(m)[1], 10, 16)
 		if err != nil || !utf8.ValidRune(rune(code)) {
 			return m
 		}
 		return string(rune(code))
 	})
-	return strings.ReplaceAll(s, "''", "'")
 }
 
-func encodePolicyString(s string) string {
+func encodePolicyChars(s string) string {
 	var b strings.Builder
 	// The library writes a string of blanks as it is and then cannot read it,
 	// taking the element for an empty one. It does read a character code.
@@ -667,5 +682,12 @@ func encodePolicyString(s string) string {
 			b.WriteRune(r)
 		}
 	}
-	return escapeSingle(b.String())
+	return b.String()
 }
+
+// A string constant also has its quotes doubled.
+func decodePolicyString(s string) string {
+	return strings.ReplaceAll(decodePolicyChars(s), "''", "'")
+}
+
+func encodePolicyString(s string) string { return escapeSingle(encodePolicyChars(s)) }

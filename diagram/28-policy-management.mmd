@@ -3,7 +3,8 @@ classDiagram
     %% =========================================================
     %% Policy-Based Management — msdb.dbo.syspolicy_*
     %% (policy_management.go reads, policy_management_write.go,
-    %% policy_facet_catalog.go, policy_expression.go)
+    %% policy_facet_catalog.go, policy_expression.go, policy_file.go,
+    %% policy_import.go)
     %% =========================================================
 
     class Policies {
@@ -30,6 +31,9 @@ classDiagram
         +History(filter) []*PolicyExecution
         +HistoryDetails(filter) []*PolicyExecutionDetail
         +HealthState() []*PolicyHealthState
+        +ExportPolicy(name) *PolicyFile
+        +PlanImport(*PolicyFile) *PolicyImportPlan
+        +ImportPolicy(*PolicyFile, PolicyImportOptions) *Policy
     }
 
     class Policy {
@@ -235,6 +239,30 @@ classDiagram
         +Succeeded bool
     }
 
+    class PolicyFile {
+        +Policy CreatePolicyRequest
+        +ObjectSet string
+        +Conditions []CreatePolicyConditionRequest
+        +Schedule *CreateScheduleRequest
+        +Validate() error
+    }
+
+    class PolicyImportPlan {
+        +File *PolicyFile
+        +Policy *Policy
+        +Conditions []PolicyImportCondition
+        +NewCategory bool
+        +NewSchedule bool
+        +ScheduleUID string
+    }
+
+    class PolicyImportCondition {
+        +Request CreatePolicyConditionRequest
+        +Existing *PolicyCondition
+        +Same bool
+        +Differs() bool
+    }
+
     Server --> Policies : Policies()
     Policies "1" --> "*" Policy : Policies / PolicyByName
     Policies "1" --> "*" PolicyCondition : Conditions / ConditionByName
@@ -246,6 +274,9 @@ classDiagram
     Policies ..> PolicyExecution : History(PolicyHistoryFilter)
     Policies ..> PolicyExecutionDetail : HistoryDetails(PolicyHistoryFilter)
     Policies ..> PolicyHealthState : HealthState
+    Policies ..> PolicyFile : ExportPolicy / ImportPolicy
+    Policies ..> PolicyImportPlan : PlanImport
+    PolicyImportPlan *-- PolicyImportCondition : Conditions
     PolicyCategorySubscription --> PolicyCategory : CategoryID
     Policy --> PolicyEvaluationMode
     Policy --> PolicyCondition : check condition, server restriction

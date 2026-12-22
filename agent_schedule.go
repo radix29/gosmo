@@ -3,6 +3,7 @@ package gosmo
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -194,6 +195,21 @@ func (s *Server) ScheduleByID(ctx context.Context, id int) (*Schedule, error) {
 		notFoundf("gosmo: schedule id %d not found", id), fmt.Sprintf("read schedule id %d", id))
 }
 
+// ScheduleByUID returns the schedule whose schedule_uid is uid, a GUID: what
+// Policy.ScheduleUID holds.
+func (s *Server) ScheduleByUID(ctx context.Context, uid string) (*Schedule, error) {
+	if !isGUID(uid) {
+		return nil, invalidf("gosmo: read schedule: %q is not a GUID", uid)
+	}
+	q := scheduleRead("SELECT "+scheduleColumns, " WHERE sch.schedule_uid = CONVERT(uniqueidentifier, @p1)")
+	return readByName(ctx, s, scanSchedule, q, []any{uid},
+		notFoundf("gosmo: schedule uid %s not found", uid), fmt.Sprintf("read schedule uid %s", uid))
+}
+
+var guidPattern = regexp.MustCompile(`^[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$`)
+
+func isGUID(s string) bool { return guidPattern.MatchString(s) }
+
 // ScheduleRef returns a lightweight handle for a shared schedule by name,
 // without querying msdb — the schedule-side counterpart of Server.DatabaseRef.
 // ID, FreqType, ActiveStartDate and every other cached field stay at their
@@ -256,6 +272,10 @@ type CreateScheduleRequest struct {
 	ActiveStartTime int
 	ActiveEndTime   int
 	OwnerLoginName  string
+	// UID is the schedule_uid to give the schedule, a GUID; empty lets msdb
+	// make one. The server refuses one that a schedule already has. It is not
+	// used for a job's own schedule (Job.AddSchedule).
+	UID string
 }
 
 // frequencyArgs renders every field but the name and owner as the
@@ -301,6 +321,9 @@ func (s *Server) CreateSchedule(ctx context.Context, req CreateScheduleRequest) 
 		args.str(req.Name), req.frequencyArgs())
 	if req.OwnerLoginName != "" {
 		q += ", @owner_login_name = " + args.str(req.OwnerLoginName)
+	}
+	if req.UID != "" {
+		q += ", @schedule_uid = " + args.str(req.UID)
 	}
 	if Scripting(ctx) {
 		if _, err := s.exec(ctx, q, args.vals...); err != nil {
