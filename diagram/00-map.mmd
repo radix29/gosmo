@@ -45,6 +45,7 @@ flowchart TB
         N21["21 · The master key, module signatures, and EKM keys"]
         N22["22 · Resource Governor"]
         N23["23 · Database Mail"]
+        N28["28 · Policy Management"]
         N24["24 · Extended Events"]
         N25["25 · Replication"]
         N26["26 · Full-Text Search"]
@@ -63,6 +64,7 @@ flowchart TB
     N02 -- "exposes the Azure instance views" --> N19
     N02 -- "owns the Resource Governor configuration" --> N22
     N02 -- "exposes the Database Mail facet" --> N23
+    N02 -- "exposes the Policy Management facet" --> N28
     N02 -- "exposes the Extended Events facet" --> N24
     N02 -- "reads the replication configuration" --> N25
     N02 -- "reads the full-text component" --> N26
@@ -106,3 +108,4 @@ flowchart TB
     click N25 href "diagram/25-replication.mmd"
     click N26 href "diagram/26-fulltext.mmd"
     click N27 href "diagram/27-query-store.mmd"
+    click N28 href "diagram/28-policy-management.mmd"

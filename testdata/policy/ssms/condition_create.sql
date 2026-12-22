@@ -1,0 +1,74 @@
+Declare @condition_id int
+EXEC msdb.dbo.sp_syspolicy_add_condition @name=N'gossms_w1_cond', @description=N'W1 throwaway condition', @facet=N'IDatabaseOptions', @expression=N'<Operator>
+  <TypeClass>Bool</TypeClass>
+  <OpType>OR</OpType>
+  <Count>2</Count>
+  <Group>
+    <TypeClass>Bool</TypeClass>
+    <Count>1</Count>
+    <Operator>
+      <TypeClass>Bool</TypeClass>
+      <OpType>AND</OpType>
+      <Count>2</Count>
+      <Operator>
+        <TypeClass>Bool</TypeClass>
+        <OpType>EQ</OpType>
+        <Count>2</Count>
+        <Attribute>
+          <TypeClass>Bool</TypeClass>
+          <Name>AutoClose</Name>
+        </Attribute>
+        <Function>
+          <TypeClass>Bool</TypeClass>
+          <FunctionType>True</FunctionType>
+          <ReturnType>Bool</ReturnType>
+          <Count>0</Count>
+        </Function>
+      </Operator>
+      <Operator>
+        <TypeClass>Bool</TypeClass>
+        <OpType>EQ</OpType>
+        <Count>2</Count>
+        <Attribute>
+          <TypeClass>Bool</TypeClass>
+          <Name>AutoShrink</Name>
+        </Attribute>
+        <Function>
+          <TypeClass>Bool</TypeClass>
+          <FunctionType>True</FunctionType>
+          <ReturnType>Bool</ReturnType>
+          <Count>0</Count>
+        </Function>
+      </Operator>
+    </Operator>
+  </Group>
+  <Operator>
+    <TypeClass>Bool</TypeClass>
+    <OpType>EQ</OpType>
+    <Count>2</Count>
+    <Attribute>
+      <TypeClass>Numeric</TypeClass>
+      <Name>CompatibilityLevel</Name>
+    </Attribute>
+    <Function>
+      <TypeClass>Numeric</TypeClass>
+      <FunctionType>Enum</FunctionType>
+      <ReturnType>Numeric</ReturnType>
+      <Count>2</Count>
+      <Constant>
+        <TypeClass>String</TypeClass>
+        <ObjType>System.String</ObjType>
+        <Value>Microsoft.SqlServer.Management.Smo.CompatibilityLevel</Value>
+      </Constant>
+      <Constant>
+        <TypeClass>String</TypeClass>
+        <ObjType>System.String</ObjType>
+        <Value>Version130</Value>
+      </Constant>
+    </Function>
+  </Operator>
+</Operator>', @is_name_condition=0, @obj_name=N'', @condition_id=@condition_id OUTPUT
+Select @condition_id
+
+GO
+

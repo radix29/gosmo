@@ -217,8 +217,8 @@ write, drop them; never mutate pre-existing objects.
   methods drop the prefix — `d.QueryStore().TopResourceQueries(ctx, opts)`, not
   `d.QueryStoreTopResourceQueries`. A facet changes nothing about lookups, `Ref`
   semantics or `WithScript`; its result and option types keep their names
-  (`QSQueryStat`). Five exist: `d.QueryStore()`, `d.ServiceBroker()`,
-  `d.FullText()`, `s.Mail()` and `XEvents()` (on both `Server` and `Database`:
+  (`QSQueryStat`). Six exist: `d.QueryStore()`, `d.ServiceBroker()`,
+  `d.FullText()`, `s.Mail()`, `s.Policies()` and `XEvents()` (on both `Server` and `Database`:
   one type whose session methods follow the scope it came from, like
   `EventSession`). Agent (`Jobs`, `Alerts`, …) stays unprefixed on `Server`, as
   do Resource Governor (`ResourceGovernor`/`ResourceGovernorRef` already name

@@ -186,6 +186,7 @@ func checkSkipList(t *testing.T) {
 		"Job":        reflect.TypeFor[*Job](),
 		"QueryStore": reflect.TypeFor[QueryStore](),
 		"Mail":       reflect.TypeFor[Mail](),
+		"Policies":   reflect.TypeFor[Policies](),
 
 		"ResourcePool": reflect.TypeFor[*ResourcePool](),
 	}

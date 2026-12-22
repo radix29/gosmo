@@ -1,0 +1,150 @@
+classDiagram
+
+    %% =========================================================
+    %% Policy-Based Management — msdb.dbo.syspolicy_*
+    %% (policy_management.go reads)
+    %% =========================================================
+
+    class Policies {
+        <<facet>>
+        +Server() *Server
+        +Policies() []*Policy
+        +PolicyByName(name) *Policy
+        +Conditions() []*PolicyCondition
+        +ConditionByName(name) *PolicyCondition
+        +Facets() []*PolicyFacet
+        +Categories() []*PolicyCategory
+        +CategoryByName(name) *PolicyCategory
+        +ObjectSets() []*PolicyObjectSet
+        +ObjectSetByName(name) *PolicyObjectSet
+        +Configuration() *PolicyConfiguration
+        +History(filter) []*PolicyExecution
+        +HistoryDetails(filter) []*PolicyExecutionDetail
+    }
+
+    class Policy {
+        -server *Server
+        +ID int
+        +Name string
+        +IsEnabled bool
+        +IsSystem bool
+        +EvaluationMode PolicyEvaluationMode
+        +ConditionID / ConditionName / Facet
+        +RootConditionID / RootConditionName
+        +CategoryID / Category
+        +ObjectSetID / ObjectSetName
+        +ScheduleUID string
+        +JobID string
+        +Description / HelpText / HelpLink
+        +CreatedBy / CreateDate / ModifiedBy / ModifyDate
+        +Server() *Server
+    }
+
+    class PolicyEvaluationMode {
+        <<enumeration>>
+        PolicyOnDemand
+        PolicyOnChangePrevent
+        PolicyOnChangeLogOnly
+        PolicyOnSchedule
+    }
+
+    class PolicyCondition {
+        -server *Server
+        +ID int
+        +Name string
+        +Facet string
+        +Expression string
+        +Description string
+        +IsSystem bool
+        +NameConditionType int
+        +ObjectName string
+        +CreatedBy / CreateDate / ModifiedBy / ModifyDate
+        +Server() *Server
+        +DependentPolicies() []*Policy
+    }
+
+    class PolicyFacet {
+        +ID int
+        +Name string
+        +Modes PolicyEvaluationMode
+        +Supports(mode) bool
+    }
+
+    class PolicyCategory {
+        -server *Server
+        +ID int
+        +Name string
+        +MandateDatabaseSubscriptions bool
+        +Server() *Server
+    }
+
+    class PolicyObjectSet {
+        -server *Server
+        +ID int
+        +Name string
+        +Facet string
+        +IsSystem bool
+        +TargetSets []*PolicyTargetSet
+        +Server() *Server
+    }
+
+    class PolicyTargetSet {
+        +ID int
+        +TypeSkeleton string
+        +Type string
+        +IsEnabled bool
+        +Levels []*PolicyTargetSetLevel
+    }
+
+    class PolicyTargetSetLevel {
+        +ID int
+        +TypeSkeleton string
+        +Name string
+        +ConditionID int
+        +ConditionName string
+    }
+
+    class PolicyConfiguration {
+        +Enabled bool
+        +HistoryRetentionDays int
+        +LogOnSuccess bool
+        +PurgeHistoryJobID string
+    }
+
+    class PolicyExecution {
+        +ID int64
+        +PolicyID / PolicyName
+        +StartDate / EndDate
+        +Succeeded bool
+        +ExceptionMessage / Exception
+    }
+
+    class PolicyExecutionDetail {
+        +ID int64
+        +ExecutionID int64
+        +PolicyID / PolicyName
+        +Target string
+        +ExecutionDate time.Time
+        +Succeeded bool
+        +ResultDetail string
+        +ExceptionMessage / Exception
+    }
+
+    Server --> Policies : Policies()
+    Policies "1" --> "*" Policy : Policies / PolicyByName
+    Policies "1" --> "*" PolicyCondition : Conditions / ConditionByName
+    Policies "1" --> "*" PolicyFacet : Facets
+    Policies "1" --> "*" PolicyCategory : Categories / CategoryByName
+    Policies "1" --> "*" PolicyObjectSet : ObjectSets / ObjectSetByName
+    Policies ..> PolicyConfiguration : Configuration
+    Policies ..> PolicyExecution : History(PolicyHistoryFilter)
+    Policies ..> PolicyExecutionDetail : HistoryDetails(PolicyHistoryFilter)
+    Policy --> PolicyEvaluationMode
+    Policy --> PolicyCondition : check condition, server restriction
+    Policy --> PolicyCategory : CategoryID
+    Policy --> PolicyObjectSet : ObjectSetID
+    PolicyCondition --> PolicyFacet : Facet
+    PolicyObjectSet *-- PolicyTargetSet : TargetSets
+    PolicyTargetSet *-- PolicyTargetSetLevel : Levels
+    PolicyTargetSetLevel --> PolicyCondition : ConditionID
+    PolicyExecution "1" --> "*" PolicyExecutionDetail : ExecutionID
