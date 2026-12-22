@@ -279,9 +279,10 @@ func (c *DatabaseCapabilities) Probed() bool { return c != nil && c.Roles != nil
 //     that offers a membership edit on this answer offers one the server
 //     refuses (probed 2026-09-04 on majors 13 and 17).
 //
-// Membership also checks ALTER on the *member*: adding a user carrying a
-// class-4 DENY to a role nobody denied is refused too, so a membership gate has
-// to ask about both principals.
+// Membership does not check the *member*: a user carrying a class-4 DENY is
+// added to and dropped from a user-defined role nobody denied (probed
+// 2026-12-22 on majors 13, 14 and 17), so a membership gate asks about the role
+// alone.
 func (c *DatabaseCapabilities) DeniedOnPrincipal(principal, name string) bool {
 	if c == nil {
 		return false
