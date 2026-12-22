@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"reflect"
+	"slices"
 	"strings"
 	"time"
 
@@ -22,6 +24,12 @@ type ProcParam struct {
 	value any // input value, for In
 	dest  any // pointer written to, for Out / InOut
 	inOut bool
+
+	// sqlType and sqlScale are the procedure's own type for the parameter
+	// (sys.parameters: "datetimeoffset", 7), read only to script a date/time
+	// argument (procParamTypes); sqlType is "" when it was not read.
+	sqlType  string
+	sqlScale int
 }
 
 // In supplies an input parameter (@name = value).
@@ -62,26 +70,34 @@ func (p ProcParam) arg() any {
 // within the statement. Two scripted calls to the same procedure in one batch
 // would, which is why the DECLARE rides along with the statement it belongs
 // to rather than being hoisted.
+//
+// A date/time argument goes by the procedure's own parameter type (sqlType):
+// the RPC sends a time.Time as datetimeoffset, offset included, so for a
+// datetimeoffset parameter the literal keeps the offset and an output
+// variable is declared DATETIMEOFFSET; for any other type the offset-free
+// literal reads as the same wall-clock time the server converts the RPC value
+// to. With the type unknown, a time whose offset is not zero is refused, since
+// either literal would change what one kind of parameter receives.
 func scriptExecProc(proc string, params []ProcParam) (string, error) {
 	var decls, args []string
 	for _, p := range params {
 		v := "@" + p.name
 		switch {
 		case p.dest == nil:
-			lit, err := scriptLiteral(p.value)
+			lit, err := p.scriptLiteral(p.value)
 			if err != nil {
 				return "", fmt.Errorf("script: parameter %q: %w", p.name, err)
 			}
 			args = append(args, v+" = "+lit)
 		case p.inOut:
-			lit, err := scriptLiteral(dereference(p.dest))
+			lit, err := p.scriptLiteral(dereference(p.dest))
 			if err != nil {
 				return "", fmt.Errorf("script: parameter %q: %w", p.name, err)
 			}
-			decls = append(decls, "DECLARE "+v+" "+scriptDeclType(p.dest)+" = "+lit+";")
+			decls = append(decls, "DECLARE "+v+" "+p.scriptDeclType()+" = "+lit+";")
 			args = append(args, v+" = "+v+" OUTPUT")
 		default:
-			decls = append(decls, "DECLARE "+v+" "+scriptDeclType(p.dest)+";")
+			decls = append(decls, "DECLARE "+v+" "+p.scriptDeclType()+";")
 			args = append(args, v+" = "+v+" OUTPUT")
 		}
 	}
@@ -93,6 +109,96 @@ func scriptExecProc(proc string, params []ProcParam) (string, error) {
 		stmt = strings.Join(decls, "\n") + "\n" + stmt
 	}
 	return stmt, nil
+}
+
+// scriptLiteral is scriptLiteral(v), a time keeping its offset for a
+// datetimeoffset parameter (see scriptExecProc).
+func (p ProcParam) scriptLiteral(v any) (string, error) {
+	if nt, ok := v.(sql.NullTime); ok {
+		if !nt.Valid {
+			return "NULL", nil
+		}
+		v = nt.Time
+	}
+	t, ok := v.(time.Time)
+	if !ok {
+		return scriptLiteral(v)
+	}
+	switch {
+	case p.sqlType == "datetimeoffset":
+		return datetimeoffsetLiteral(t), nil
+	case p.sqlType == "":
+		if _, off := t.Zone(); off != 0 {
+			return "", unsupportedf("cannot script %s: its offset is kept only by a datetimeoffset parameter, and the parameter's type could not be read",
+				t.Format("2006-01-02T15:04:05.9999999-07:00"))
+		}
+	}
+	return timeLiteral(t), nil
+}
+
+// scriptDeclType is scriptDeclType(p.dest), DATETIMEOFFSET at the
+// parameter's scale for a datetimeoffset parameter.
+func (p ProcParam) scriptDeclType() string {
+	if p.sqlType == "datetimeoffset" {
+		return fmt.Sprintf("DATETIMEOFFSET(%d)", p.sqlScale)
+	}
+	return scriptDeclType(p.dest)
+}
+
+// isTimeArg reports whether p carries a date/time value: a time.Time or
+// sql.NullTime input, or a pointer to one as its destination.
+func (p ProcParam) isTimeArg() bool {
+	if p.dest != nil {
+		t := reflect.TypeOf(p.dest)
+		return t.Kind() == reflect.Pointer &&
+			(t.Elem() == reflect.TypeFor[time.Time]() || t.Elem() == reflect.TypeFor[sql.NullTime]())
+	}
+	switch p.value.(type) {
+	case time.Time, sql.NullTime:
+		return true
+	}
+	return false
+}
+
+// procParamTypes fills in sqlType and sqlScale of each date/time parameter
+// from proc's signature in d, for scriptExecProc. A parameter's name matches
+// in SQL, by the catalog's collation. A parameter the procedure does not
+// declare (or that the caller cannot see) leaves sqlType ""; a failed read is
+// returned.
+func (d *Database) procParamTypes(ctx context.Context, proc string, params []ProcParam) ([]ProcParam, error) {
+	var values []string
+	args := []any{proc}
+	for i, p := range params {
+		if p.isTimeArg() {
+			args = append(args, "@"+p.name)
+			values = append(values, fmt.Sprintf("(%d, @p%d)", i, len(args)))
+		}
+	}
+	if len(values) == 0 {
+		return params, nil
+	}
+	q := `SELECT v.i, ISNULL(TYPE_NAME(p.system_type_id), N''), p.scale
+FROM   (VALUES ` + strings.Join(values, ", ") + `) v (i, n)
+JOIN   sys.parameters p ON p.object_id = OBJECT_ID(@p1) AND p.name = v.n`
+	rows, err := d.query(ctx, q, args...)
+	type paramType struct {
+		i     int
+		typ   string
+		scale int
+	}
+	types, err := scanRows(rows, err, "parameter types of "+proc, func(scan func(...any) error) (paramType, error) {
+		var t paramType
+		err := scan(&t.i, &t.typ, &t.scale)
+		return t, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	params = slices.Clone(params)
+	for _, t := range types {
+		params[t.i].sqlType, params[t.i].sqlScale = t.typ, t.scale
+	}
+	return params, nil
 }
 
 // ProcResult is what ExecProc reports beyond the values written to any output
@@ -124,6 +230,10 @@ func (d *Database) ExecProc(ctx context.Context, schema, name string, params ...
 	// here instead. The status is left at its zero value, as it is for every
 	// other write under WithScript, since nothing ran.
 	if Scripting(ctx) {
+		params, err := d.procParamTypes(ctx, proc, params)
+		if err != nil {
+			return ProcResult{}, fmt.Errorf("gosmo: exec proc %s: script: %w", proc, err)
+		}
 		stmt, err := scriptExecProc(proc, params)
 		if err != nil {
 			return ProcResult{}, fmt.Errorf("gosmo: exec proc %s: %w", proc, err)
@@ -180,7 +290,8 @@ type StoredProcedure struct {
 // narrowed by the server. The zero ObjectFilter returns every one.
 func (d *Database) StoredProcedures(ctx context.Context, filter ObjectFilter) ([]*StoredProcedure, error) {
 	where, args := filter.clause(moduleFilterColumns)
-	return moduleListWhere(ctx, d, "stored procs", userProcedures, "", where, args, scanStoredProcedure)
+	p, err := moduleListWhere(ctx, d, "stored procs", userProcedures, "", where, args, scanStoredProcedure)
+	return keepLocal(p, err, filter, moduleFilterColumns, procedureKey)
 }
 
 var (
@@ -259,7 +370,8 @@ func (d *Database) CreateStoredProcedure(ctx context.Context, req CreateStoredPr
 // zero ObjectFilter returns every one.
 func (d *Database) SystemStoredProcedures(ctx context.Context, filter ObjectFilter) ([]*StoredProcedure, error) {
 	where, args := filter.clause(moduleFilterColumns)
-	return moduleListWhere(ctx, d, "system stored procs", systemProcedures, "", where, args, scanStoredProcedure)
+	p, err := moduleListWhere(ctx, d, "system stored procs", systemProcedures, "", where, args, scanStoredProcedure)
+	return keepLocal(p, err, filter, moduleFilterColumns, procedureKey)
 }
 
 // -- Parameters ----------------------------------------------------------------

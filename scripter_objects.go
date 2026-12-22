@@ -23,6 +23,11 @@ import (
 // the ALTER TABLE ... ADD CONSTRAINT it really is — CREATE INDEX cannot
 // recreate it. The index's extended properties follow, and a constraint's
 // own with them (ScriptOptions.ExtendedProperties).
+//
+// As in ScriptTable, a graph table's internal columns are written as their
+// pseudo-columns ($node_id, $from_id, ...), and an index of a
+// memory-optimized table as the ALTER TABLE ... ADD/DROP INDEX such a table
+// takes (a hash index with its BUCKET_COUNT).
 func (sc *Scripter) ScriptIndex(ctx context.Context, schema, table, name string) (string, error) {
 	if err := requireSchema("script index", schema, table); err != nil {
 		return "", err
@@ -43,13 +48,29 @@ func (sc *Scripter) ScriptIndex(ctx context.Context, schema, table, name string)
 		sc.opts.verb(), nil, []*Index{idx}, nil); err != nil {
 		return "", err
 	}
-	// The table's own data space decides whether the index needs its ON
-	// clause (indexDataSpaceClause).
-	tableDS, err := t.DataSpace(ctx)
-	if err != nil {
-		return "", err
+	if t.IsNode || t.IsEdge {
+		// As in ScriptTable: a graph table's internal columns carry a
+		// per-table GUID and are written as their pseudo-columns.
+		cols, err := t.Columns(ctx)
+		if err != nil {
+			return "", err
+		}
+		if g := graphScriptIndexes([]*Index{idx}, cols, tableScriptOptions{IsNode: t.IsNode, IsEdge: t.IsEdge}); len(g) == 1 {
+			idx = g[0]
+		}
 	}
-	script := buildIndexScript(idx, qualifiedName(schema, table), tableDS, sc.opts, sc.db.server.IsFabricDW())
+	var script string
+	if t.IsMemoryOptimized {
+		script = buildMemoryOptimizedIndexScript(idx, qualifiedName(schema, table), sc.opts)
+	} else {
+		// The table's own data space decides whether the index needs its ON
+		// clause (indexDataSpaceClause).
+		tableDS, err := t.DataSpace(ctx)
+		if err != nil {
+			return "", err
+		}
+		script = buildIndexScript(idx, qualifiedName(schema, table), tableDS, sc.opts, sc.db.server.IsFabricDW())
+	}
 	if idx.IsPrimaryKey || idx.IsUniqueConstraint {
 		return sc.withTableChildExtendedProperties(ctx, script, t, idx.Name, "INDEX", "CONSTRAINT")
 	}
@@ -87,6 +108,29 @@ func buildIndexScript(idx *Index, tableName string, tableDS DataSpace, opts Scri
 		if !isFabricDW {
 			sb.WriteString(indexDisableStatement(idx, tableName))
 		}
+	})
+}
+
+// buildMemoryOptimizedIndexScript assembles the script of one index of a
+// memory-optimized table, which CREATE INDEX and DROP INDEX ... ON refuse:
+// such an index is added and dropped by ALTER TABLE ... ADD/DROP INDEX (or
+// CONSTRAINT, for a key), in the form CREATE TABLE declares it with —
+// memoryOptimizedIndexSpec, a hash index's BUCKET_COUNT included.
+func buildMemoryOptimizedIndexScript(idx *Index, tableName string, opts ScriptOptions) string {
+	kind, guard := "INDEX", indexExistenceGuard(idx.Name, tableName)
+	def := inlineIndexDefinition(idx, tableScriptOptions{IsMemoryOptimized: true}, DataSpace{})
+	if idx.IsPrimaryKey || idx.IsUniqueConstraint {
+		kind, guard = "CONSTRAINT", constraintExistenceGuard(idx.Name, tableName)
+		if idx.IsPrimaryKey {
+			def = "CONSTRAINT " + QuoteName(idx.Name) + " PRIMARY KEY " + memoryOptimizedIndexSpec(idx)
+		}
+	}
+	// ALTER TABLE ... DROP INDEX takes no IF EXISTS on such a table (Msg 156).
+	drop := fmt.Sprintf("IF EXISTS (SELECT 1 FROM sys.indexes WHERE name = %s AND object_id = OBJECT_ID(%s))\n"+
+		"    ALTER TABLE %s DROP %s %s;\nGO\n",
+		QuoteLiteral(idx.Name), QuoteLiteral(tableName), tableName, kind, QuoteName(idx.Name))
+	return opts.envelope(drop, guard, func(sb *strings.Builder) {
+		fmt.Fprintf(sb, "ALTER TABLE %s\n    ADD %s;\nGO\n\n", tableName, def)
 	})
 }
 
@@ -136,7 +180,9 @@ func scriptFabricKeyConstraint(idx *Index, tableName string, opts ScriptOptions)
 }
 
 // ScriptCheckConstraint generates the script for one CHECK constraint, with
-// its extended properties (ScriptOptions.ExtendedProperties).
+// its extended properties (ScriptOptions.ExtendedProperties). A definition the
+// caller cannot see (no VIEW DEFINITION) fails CREATE and DROP+CREATE with
+// ErrDefinitionHidden; DROP is still scripted.
 func (sc *Scripter) ScriptCheckConstraint(ctx context.Context, schema, table, name string) (string, error) {
 	if err := requireSchema("script check constraint", schema, table); err != nil {
 		return "", err
@@ -151,6 +197,13 @@ func (sc *Scripter) ScriptCheckConstraint(ctx context.Context, schema, table, na
 	}
 	ck, err := tableChild("check constraint", checks, schema, table, name, func(x *CheckConstraint) string { return x.Name })
 	if err != nil {
+		return "", err
+	}
+	// A definition hidden from the caller (NULL without VIEW DEFINITION)
+	// cannot be recreated: refuse CREATE and DROP+CREATE before any DROP is
+	// emitted. DROP alone needs only the name.
+	if err := hiddenDefinitionRefusal("check constraint "+QuoteName(ck.Name)+" on "+qualifiedName(schema, table),
+		sc.opts.verb(), nil, nil, []*CheckConstraint{ck}); err != nil {
 		return "", err
 	}
 	return sc.withTableChildExtendedProperties(ctx, buildCheckConstraintScript(ck, qualifiedName(schema, table), sc.opts),

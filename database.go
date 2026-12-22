@@ -308,7 +308,8 @@ func (d *Database) Tables(ctx context.Context, q TableQuery) ([]*Table, error) {
 		}
 	}
 	where, args := q.Filter.clause(tableFilterColumns)
-	return d.tablesWhere(ctx, kindClause(d.serverMajorVersion(), q.Kind)+" "+where, args)
+	ts, err := d.tablesWhere(ctx, kindClause(d.serverMajorVersion(), q.Kind)+" "+where, args)
+	return keepLocal(ts, err, q.Filter, tableFilterColumns, func(t *Table) (string, string) { return t.Schema, t.Name })
 }
 
 // userTablesClause is the "not SQL Server's own" test every listing that is

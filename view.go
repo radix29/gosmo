@@ -27,7 +27,8 @@ type View struct {
 // rather than by the caller. The zero ObjectFilter returns every view.
 func (d *Database) Views(ctx context.Context, filter ObjectFilter) ([]*View, error) {
 	where, args := filter.clause(moduleFilterColumns)
-	return moduleListWhere(ctx, d, "views", userViews, viewExtra, where, args, scanView)
+	v, err := moduleListWhere(ctx, d, "views", userViews, viewExtra, where, args, scanView)
+	return keepLocal(v, err, filter, moduleFilterColumns, viewKey)
 }
 
 // ViewsInSchema returns all visible views in schema, including shipped views
@@ -100,7 +101,8 @@ WHERE  SCHEMA_NAME(o.schema_id) COLLATE DATABASE_DEFAULT = @p1
 // connection. The zero ObjectFilter returns every one.
 func (d *Database) SystemViews(ctx context.Context, filter ObjectFilter) ([]*View, error) {
 	where, args := filter.clause(moduleFilterColumns)
-	return moduleListWhere(ctx, d, "system views", systemViews, viewExtra, where, args, scanView)
+	v, err := moduleListWhere(ctx, d, "system views", systemViews, viewExtra, where, args, scanView)
+	return keepLocal(v, err, filter, moduleFilterColumns, viewKey)
 }
 
 // ObjectTriggers returns the DML triggers defined on one table or view —

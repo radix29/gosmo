@@ -337,6 +337,24 @@ func partitionCompressionList(major int, objectID, indexID string) string {
 		"pp.partition_number")
 }
 
+// indexPartitionCompressionList is partitionCompressionList for a row of
+// the index list (aliases i and xi). A primary or secondary XML index owns no
+// partition of its own: its rows live in the internal node table of its
+// primary index (sys.internal_tables.parent_id/parent_minor_id), as that
+// table's index of the same name — the clustered one for the primary. Its
+// XML_COMPRESSION is read there, through equality joins only (see PERF-01).
+func indexPartitionCompressionList(major int) string {
+	xml := jsonRows("pp.partition_number AS n, pp.data_compression_desc AS c, "+
+		bitSince(major, SQLServer2022, "pp.xml_compression")+" AS x",
+		"\n        FROM sys.internal_tables xit"+
+			"\n        JOIN sys.indexes xii ON xii.object_id = xit.object_id AND xii.name = i.name"+
+			"\n        JOIN sys.partitions pp ON pp.object_id = xii.object_id AND pp.index_id = xii.index_id"+
+			"\n        WHERE xit.parent_id = i.object_id AND xit.parent_minor_id = ISNULL(xi.using_xml_index_id, i.index_id)",
+		"pp.partition_number")
+	return "CASE WHEN xi.xml_index_type IN (0, 1) THEN " + xml +
+		"\n        ELSE " + partitionCompressionList(major, "i.object_id", "i.index_id") + " END"
+}
+
 // PartitionOptions is one partition's settings of a heap or index, as
 // sys.partitions has them. They live per partition because a partitioned
 // heap or index can mix them, and a script written from the first

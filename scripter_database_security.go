@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/radix29/gosmo/tsql"
@@ -119,23 +120,27 @@ type databaseSecurity struct {
 // securable resolved to its name parts. name is "" when the securable could
 // not be resolved (a class not listed in securityGrantsQuery, or a row whose
 // object is gone); kind is the grantee type of a class-4 (principal)
-// securable.
+// securable. grantor is "" for dbo, so the statement takes the executing
+// user's default, and otherwise names the principal the row records.
 type securityGrant struct {
-	grantee, state, permission string
-	class                      int
-	classDesc                  string
-	majorID                    int
-	kind, schema, name, column string
+	grantee, grantor, state, permission string
+	class                               int
+	classDesc                           string
+	majorID                             int
+	kind, schema, name, column          string
 }
 
 // securityGrantsQuery reads every explicit permission but those to dbo,
 // INFORMATION_SCHEMA, sys and the ##MS_…## principals, and those on system
 // objects. Every name is collated to the database's: the Service Broker
 // catalogs hold theirs in a binary collation, and the UNION would not
-// resolve.
+// resolve. The grantor is read too (GSMO-42), named by USER_NAME rather than
+// a join so a grantor the caller cannot see costs no row; dbo reads as "".
 const securityGrantsQuery = `
 SELECT g.name, perm.state, perm.permission_name, perm.class, perm.class_desc, perm.major_id,
-       s.kind, s.sch, s.name, s.col
+       s.kind, s.sch, s.name, s.col,
+       CASE WHEN perm.grantor_principal_id = 1 THEN N''
+            ELSE ISNULL(USER_NAME(perm.grantor_principal_id), N'') END
 FROM   sys.database_permissions perm
 JOIN   sys.database_principals g ON g.principal_id = perm.grantee_principal_id
 OUTER  APPLY (
@@ -166,19 +171,68 @@ WHERE  perm.grantee_principal_id NOT IN (1, 3, 4)
   AND  NOT (perm.class = 1 AND (perm.major_id < 0 OR OBJECTPROPERTY(perm.major_id, 'IsMSShipped') = 1))
 ORDER  BY g.name, perm.class, s.sch, s.name, s.col, perm.permission_name`
 
-// securityGrants reads securityGrantsQuery.
+// securityGrants reads securityGrantsQuery, in grant-chain order (see
+// orderGrantChains).
 func (d *Database) securityGrants(ctx context.Context) ([]securityGrant, error) {
 	rows, err := d.query(ctx, securityGrantsQuery)
-	return scanRows(rows, err, fmt.Sprintf("list permissions in %q", d.Name), func(scan func(...any) error) (securityGrant, error) {
+	grants, err := scanRows(rows, err, fmt.Sprintf("list permissions in %q", d.Name), func(scan func(...any) error) (securityGrant, error) {
 		var g securityGrant
 		var kind, schema, name, column sql.NullString
 		if err := scan(&g.grantee, &g.state, &g.permission, &g.class, &g.classDesc, &g.majorID,
-			&kind, &schema, &name, &column); err != nil {
+			&kind, &schema, &name, &column, &g.grantor); err != nil {
 			return g, err
 		}
 		g.kind, g.schema, g.name, g.column = kind.String, schema.String, name.String, column.String
 		return g, nil
 	})
+	if err != nil {
+		return nil, err
+	}
+	orderGrantChains(grants)
+	return grants, nil
+}
+
+// orderGrantChains stably moves every grant made under another principal's
+// WITH GRANT OPTION after that grant, so a replay runs G's GRANT … WITH
+// GRANT OPTION before the GRANT … AS [G] it enables. A grant whose grantor
+// holds no such row here (dbo, an owner) keeps its place at depth 0.
+func orderGrantChains(grants []securityGrant) {
+	type key struct {
+		class, majorID                        int
+		column, permission, schema, name, who string
+	}
+	keyOf := func(g securityGrant, who string) key {
+		return key{g.class, g.majorID, g.column, g.permission, g.schema, g.name, who}
+	}
+	withOption := map[key]int{}
+	for i, g := range grants {
+		if g.state == "W" {
+			withOption[keyOf(g, g.grantee)] = i
+		}
+	}
+	depth := make([]int, len(grants))
+	for i := range grants {
+		seen := map[int]bool{i: true}
+		for j := i; grants[j].grantor != ""; {
+			p, ok := withOption[keyOf(grants[j], grants[j].grantor)]
+			if !ok || seen[p] {
+				break
+			}
+			seen[p] = true
+			depth[i]++
+			j = p
+		}
+	}
+	idx := make([]int, len(grants))
+	for i := range idx {
+		idx[i] = i
+	}
+	slices.SortStableFunc(idx, func(a, b int) int { return depth[a] - depth[b] })
+	sorted := make([]securityGrant, len(grants))
+	for i, j := range idx {
+		sorted[i] = grants[j]
+	}
+	copy(grants, sorted)
 }
 
 // securablePrefixes is the ON clause's class keyword for each class whose
@@ -301,6 +355,9 @@ func (g securityGrant) statement() string {
 	stmt += to + QuoteName(g.grantee)
 	if g.state == "W" {
 		stmt += " WITH GRANT OPTION"
+	}
+	if g.grantor != "" {
+		stmt += " AS " + QuoteName(g.grantor)
 	}
 	return stmt + ";\n"
 }
@@ -479,6 +536,11 @@ func buildDatabaseSecurityParts(dbName string, sec *databaseSecurity, scope *gra
 	sb.Reset()
 	section("Permissions")
 	for _, g := range sec.grants {
+		if unmapped[g.grantor] {
+			// The script cannot create the grantor, so AS would fail the
+			// replay; the grant is kept under the executing user instead.
+			g.grantor = ""
+		}
 		what, out := scope.leftOut(g)
 		switch {
 		case out:

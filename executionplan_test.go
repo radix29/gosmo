@@ -44,7 +44,7 @@ func TestCapturePlanCancellationAfterScanIsNotSuccessful(t *testing.T) {
 						defer pool.Close()
 						captured.reset(
 							cannedRow{match: "DECLARE @home sysname", cols: []string{"home"}, row: []driver.Value{"master"}},
-							cannedRow{match: query, cols: []string{ShowplanColumn}, row: []driver.Value{"<ShowPlanXML/>"}},
+							cannedRow{match: query, cols: []string{ShowplanColumn}, row: []driver.Value{sp0}},
 						)
 						s := &Server{db: pool, info: &ServerInfo{VersionMajor: 16, EngineEdition: EngineExpress}}
 						if transactional {
@@ -75,7 +75,7 @@ func TestCapturePlanCancellationAfterScanIsNotSuccessful(t *testing.T) {
 							if !errors.Is(err, tc.wantErr) || plan != nil {
 								t.Fatalf("failed plan read presented as success: plan=%+v err=%v", plan, err)
 							}
-						} else if err != nil || plan == nil || len(plan.All) != 1 || plan.XML != "<ShowPlanXML/>" {
+						} else if err != nil || plan == nil || len(plan.All) != 1 || plan.XML != sp0 {
 							t.Fatalf("healthy plan lost: plan=%+v err=%v", plan, err)
 						}
 					})
@@ -172,18 +172,28 @@ func planTestServer(t *testing.T, script []fakePlanSet) *Server {
 
 const planCol = ShowplanColumn
 
+// sp0…sp3 are minimal Showplan XML documents, distinct by their Build:
+// capturePlan keeps only a ShowPlanXML root in the showplan namespace.
+const (
+	spOpen = `<ShowPlanXML xmlns="http://schemas.microsoft.com/sqlserver/2004/07/showplan" Build="`
+	sp0    = spOpen + `0"/>`
+	sp1    = spOpen + `1"/>`
+	sp2    = spOpen + `2"/>`
+	sp3    = spOpen + `3"/>`
+)
+
 // TestCapturePlanKeepsEveryRowOfOneShowplanSet pins the SHOWPLAN_XML shape: a
 // three-statement batch comes back as three rows of one result set, and every
 // one of them is a statement's plan. Keeping only the last was the defect.
 func TestCapturePlanKeepsEveryRowOfOneShowplanSet(t *testing.T) {
 	s := planTestServer(t, []fakePlanSet{
-		{cols: []string{planCol}, rows: []string{"<p1/>", "<p2/>", "<p3/>"}},
+		{cols: []string{planCol}, rows: []string{sp1, sp2, sp3}},
 	})
 	plan, err := s.DatabaseRef("tempdb").EstimatedPlan(context.Background(), "batch")
 	if err != nil {
 		t.Fatalf("EstimatedPlan: %v", err)
 	}
-	want := []string{"<p1/>", "<p2/>", "<p3/>"}
+	want := []string{sp1, sp2, sp3}
 	if len(plan.All) != len(want) {
 		t.Fatalf("All = %v, want %v", plan.All, want)
 	}
@@ -192,8 +202,8 @@ func TestCapturePlanKeepsEveryRowOfOneShowplanSet(t *testing.T) {
 			t.Errorf("All[%d] = %q, want %q", i, plan.All[i], want[i])
 		}
 	}
-	if plan.XML != "<p3/>" {
-		t.Errorf("XML = %q, want the last plan %q", plan.XML, "<p3/>")
+	if plan.XML != sp3 {
+		t.Errorf("XML = %q, want the last plan %q", plan.XML, sp3)
 	}
 }
 
@@ -202,19 +212,19 @@ func TestCapturePlanKeepsEveryRowOfOneShowplanSet(t *testing.T) {
 func TestCapturePlanKeepsEveryShowplanResultSet(t *testing.T) {
 	s := planTestServer(t, []fakePlanSet{
 		{cols: []string{"id"}, rows: []string{"row"}},
-		{cols: []string{planCol}, rows: []string{"<p1/>"}},
+		{cols: []string{planCol}, rows: []string{sp1}},
 		{cols: []string{"id"}, rows: []string{"row"}},
-		{cols: []string{planCol}, rows: []string{"<p2/>"}},
+		{cols: []string{planCol}, rows: []string{sp2}},
 	})
 	plan, err := s.DatabaseRef("tempdb").ActualPlan(context.Background(), "batch")
 	if err != nil {
 		t.Fatalf("ActualPlan: %v", err)
 	}
-	if len(plan.All) != 2 || plan.All[0] != "<p1/>" || plan.All[1] != "<p2/>" {
-		t.Fatalf("All = %v, want [<p1/> <p2/>]", plan.All)
+	if len(plan.All) != 2 || plan.All[0] != sp1 || plan.All[1] != sp2 {
+		t.Fatalf("All = %v, want [sp1 sp2]", plan.All)
 	}
-	if plan.XML != "<p2/>" {
-		t.Errorf("XML = %q, want %q", plan.XML, "<p2/>")
+	if plan.XML != sp2 {
+		t.Errorf("XML = %q, want %q", plan.XML, sp2)
 	}
 }
 
@@ -224,14 +234,14 @@ func TestCapturePlanKeepsEveryShowplanResultSet(t *testing.T) {
 func TestCapturePlanIgnoresNonPlanResultSets(t *testing.T) {
 	s := planTestServer(t, []fakePlanSet{
 		{cols: []string{"name"}, rows: []string{"not a plan"}},
-		{cols: []string{planCol}, rows: []string{"<p1/>"}},
+		{cols: []string{planCol}, rows: []string{sp1}},
 	})
 	plan, err := s.DatabaseRef("tempdb").ActualPlan(context.Background(), "batch")
 	if err != nil {
 		t.Fatalf("ActualPlan: %v", err)
 	}
-	if len(plan.All) != 1 || plan.All[0] != "<p1/>" {
-		t.Fatalf("All = %v, want [<p1/>]", plan.All)
+	if len(plan.All) != 1 || plan.All[0] != sp1 {
+		t.Fatalf("All = %v, want [sp1]", plan.All)
 	}
 }
 

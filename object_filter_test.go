@@ -21,8 +21,8 @@ func day(y int, m time.Month, d int) time.Time {
 
 // The clause is what makes a pushed-down filter equal the caller-side one, so
 // each operator's SQL and its parameters are asserted in full rather than by
-// substring: a LIKE that lost its LOWER still runs, still returns rows, and
-// returns the wrong ones on a case-sensitive database.
+// substring: a LIKE that lost its binary collation or a class member still
+// runs, still returns rows, and returns the wrong ones on some database.
 func TestObjectFilterClause(t *testing.T) {
 	yes, no := true, false
 	for _, c := range []struct {
@@ -39,26 +39,26 @@ func TestObjectFilterClause(t *testing.T) {
 		{
 			name:     "contains",
 			filter:   ObjectFilter{Name: []TextCriterion{{Op: TextContains, Value: "cust"}}},
-			wantSQL:  ` AND LOWER(t.name) LIKE LOWER(@p1) ESCAPE '\'`,
-			wantArgs: []any{"%cust%"},
+			wantSQL:  ` AND (t.name) COLLATE Latin1_General_100_BIN2 LIKE @p1 ESCAPE '\'`,
+			wantArgs: []any{"%[CcＣｃ][UuＵｕ][SsＳｓ][TtＴｔ]%"},
 		},
 		{
 			name:     "does not contain",
 			filter:   ObjectFilter{Name: []TextCriterion{{Op: TextNotContains, Value: "tmp"}}},
-			wantSQL:  ` AND LOWER(t.name) NOT LIKE LOWER(@p1) ESCAPE '\'`,
-			wantArgs: []any{"%tmp%"},
+			wantSQL:  ` AND (t.name) COLLATE Latin1_General_100_BIN2 NOT LIKE @p1 ESCAPE '\'`,
+			wantArgs: []any{"%[TtＴｔ][MmＭｍ][PpＰｐ]%"},
 		},
 		{
 			name:     "equals",
 			filter:   ObjectFilter{Name: []TextCriterion{{Op: TextEquals, Value: "Orders"}}},
-			wantSQL:  " AND LOWER(t.name) = LOWER(@p1)",
-			wantArgs: []any{"Orders"},
+			wantSQL:  ` AND DATALENGTH(RTRIM(t.name)) = @p1 AND RTRIM(t.name) COLLATE Latin1_General_100_BIN2 LIKE @p2 ESCAPE '\'`,
+			wantArgs: []any{12, "[OoＯｏ][RrＲｒ][DdＤｄ][EeＥｅ][RrＲｒ][SsＳｓ]"},
 		},
 		{
 			name:     "does not equal",
 			filter:   ObjectFilter{Name: []TextCriterion{{Op: TextNotEquals, Value: "Orders"}}},
-			wantSQL:  " AND LOWER(t.name) <> LOWER(@p1)",
-			wantArgs: []any{"Orders"},
+			wantSQL:  ` AND RTRIM(t.name) COLLATE Latin1_General_100_BIN2 NOT LIKE @p1 ESCAPE '\'`,
+			wantArgs: []any{"[OoＯｏ][RrＲｒ][DdＤｄ][EeＥｅ][RrＲｒ][SsＳｓ]"},
 		},
 		{
 			// _ and % are legal in an identifier: unescaped, searching for
@@ -66,8 +66,8 @@ func TestObjectFilterClause(t *testing.T) {
 			// variant, and a name containing [ matches nothing at all.
 			name:     "wildcards in the search text are escaped",
 			filter:   ObjectFilter{Name: []TextCriterion{{Op: TextContains, Value: "pct_100%[x]"}}},
-			wantSQL:  ` AND LOWER(t.name) LIKE LOWER(@p1) ESCAPE '\'`,
-			wantArgs: []any{`%pct\_100\%\[x]%`},
+			wantSQL:  ` AND (t.name) COLLATE Latin1_General_100_BIN2 LIKE @p1 ESCAPE '\'`,
+			wantArgs: []any{`%[PpＰｐ][CcＣｃ][TtＴｔ][\_＿][1１][0０][0０][\%％][\[［][XxＸｘ][\]］]%`},
 		},
 		{
 			name: "criteria AND together and number their own parameters",
@@ -75,9 +75,10 @@ func TestObjectFilterClause(t *testing.T) {
 				Name:   []TextCriterion{{Op: TextContains, Value: "cust"}},
 				Schema: []TextCriterion{{Op: TextEquals, Value: "sales"}},
 			},
-			wantSQL: ` AND LOWER(t.name) LIKE LOWER(@p1) ESCAPE '\'` +
-				" AND LOWER(SCHEMA_NAME(t.schema_id)) = LOWER(@p2)",
-			wantArgs: []any{"%cust%", "sales"},
+			wantSQL: ` AND (t.name) COLLATE Latin1_General_100_BIN2 LIKE @p1 ESCAPE '\'` +
+				` AND DATALENGTH(RTRIM(SCHEMA_NAME(t.schema_id))) = @p2` +
+				` AND RTRIM(SCHEMA_NAME(t.schema_id)) COLLATE Latin1_General_100_BIN2 LIKE @p3 ESCAPE '\'`,
+			wantArgs: []any{"%[CcＣｃ][UuＵｕ][SsＳｓ][TtＴｔ]%", 10, "[SsＳｓ][AaＡａ][LlＬｌ][EeＥｅ][SsＳｓ]"},
 		},
 		{
 			// A day, not an instant: the column is a timestamp, so "on the
@@ -226,6 +227,15 @@ func TestMatchText(t *testing.T) {
 		{TextContains, "Orders", "s ", false},
 		{TextNotContains, "Orders ", "s ", false},
 
+		// Width folds like case, on both sides and for every operator; no
+		// other equivalence does, whatever a collation would say (GSMO-34).
+		{TextEquals, "wide_Ａ", "wide_a", true},
+		{TextNotEquals, "wide_Ａ", "WIDE_A", false},
+		{TextContains, "ｗｉｄｅ_A", "de_a", true},
+		{TextNotContains, "wide_Ａ", "e_a", false},
+		{TextEquals, "soft\u00ADhy", "softhy", false},
+		{TextContains, "café", "cafe", false},
+
 		// An empty value is a dropped criterion in clause: it matches all.
 		{TextEquals, "x", "", true},
 		{TextNotContains, "x", "", true},
@@ -233,5 +243,31 @@ func TestMatchText(t *testing.T) {
 		if got := MatchText(c.op, c.got, c.want); got != c.match {
 			t.Errorf("MatchText(%d, %q, %q) = %v, want %v", c.op, c.got, c.want, got, c.match)
 		}
+	}
+}
+
+// A value whose fold class cannot be written as a bracket class under a
+// binary collation (a cased letter outside the BMP) is not sent to the
+// server; keepLocal applies it to what the read returned, so the listing
+// still answers exactly as MatchText does.
+func TestObjectFilterKeepsUnpushableCriteriaLocal(t *testing.T) {
+	f := ObjectFilter{Name: []TextCriterion{{Op: TextContains, Value: "x\U00010400"}}}
+	if sql, args := f.clause(testFilterCols); sql != "" || len(args) != 0 {
+		t.Fatalf("clause = %q %v, want nothing pushed down", sql, args)
+	}
+	type obj struct{ schema, name string }
+	items := []obj{{"dbo", "aX\U00010428b"}, {"dbo", "ax"}, {"dbo", "X\U00010400"}}
+	got, err := keepLocal(items, nil, f, testFilterCols, func(o obj) (string, string) { return o.schema, o.name })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []obj{{"dbo", "aX\U00010428b"}, {"dbo", "X\U00010400"}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("keepLocal = %v, want %v", got, want)
+	}
+
+	pushed := ObjectFilter{Name: []TextCriterion{{Op: TextContains, Value: "x"}}}
+	got, _ = keepLocal(items, nil, pushed, testFilterCols, func(o obj) (string, string) { return o.schema, o.name })
+	if len(got) != len(items) {
+		t.Errorf("keepLocal filtered a pushed-down criterion again: %v", got)
 	}
 }

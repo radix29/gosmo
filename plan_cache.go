@@ -157,9 +157,12 @@ WITH ranked AS (
 )
 SELECT ISNULL(DB_NAME(d.dbid), N''), q.query_hash, q.plan_handle,
        q.statement_start_offset, q.statement_end_offset,
-       ISNULL(SUBSTRING(st.text, q.statement_start_offset / 2 + 1,
-              (CASE q.statement_end_offset WHEN -1 THEN DATALENGTH(st.text)
-                    ELSE q.statement_end_offset END - q.statement_start_offset) / 2 + 1), N''),
+       -- The offsets are UTF-16 byte offsets: cut the bytes, not characters,
+       -- because SUBSTRING under an _SC collation counts a surrogate pair
+       -- as one character and would shift the cut.
+       ISNULL(CAST(SUBSTRING(CAST(st.text AS varbinary(max)), q.statement_start_offset + 1,
+              CASE q.statement_end_offset WHEN -1 THEN DATALENGTH(st.text)
+                   ELSE q.statement_end_offset - q.statement_start_offset + 2 END) AS nvarchar(max)), N''),
        q.execution_count, q.total_worker_time, q.total_elapsed_time,
        q.total_logical_reads, q.total_logical_writes,
        q.last_execution_time, q.creation_time

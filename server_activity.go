@@ -19,12 +19,16 @@ import (
 // cumulative or current figures. None derives a rate: a per-second figure
 // needs two readings and the time between them, which is the caller's to keep.
 //
-// Every read here needs VIEW SERVER STATE. Without it a read is either
-// refused or narrowed to the caller's own session, and a narrowed one looks
-// like an idle server — ask HasViewServerState first.
+// Every read here needs VIEW SERVER STATE (VIEW SERVER PERFORMANCE STATE is
+// enough from SQL Server 2022). Without it a read is either refused or
+// narrowed to the caller's own session, and a narrowed one looks like an idle
+// server — ask CanReadServerActivity first.
 
 // HasViewServerState reports whether the connected login holds VIEW SERVER
-// STATE, the right every read in this file and tempdb_usage.go needs. It is
+// STATE, the wide right that covers every read in this file and
+// tempdb_usage.go. It answers only that literal question: from SQL Server 2022
+// a login without it may still hold VIEW SERVER PERFORMANCE STATE, which is
+// enough for these reads — CanReadServerActivity is their preflight. It is
 // asked rather than inferred from a read, because some reads without it come
 // back narrowed rather than refused.
 func (s *Server) HasViewServerState(ctx context.Context) (bool, error) {
@@ -36,6 +40,35 @@ func (s *Server) HasViewServerState(ctx context.Context) (bool, error) {
 		return false, fmt.Errorf("gosmo: check VIEW SERVER STATE: %w", err)
 	}
 	return ok == 1, nil
+}
+
+// CanReadServerActivity reports whether the connected login may read the
+// performance DMVs every read in this file samples (wait statistics,
+// performance counters, file I/O, memory clerks, requests and host CPU). It is
+// the preflight for those reads, where HasViewServerState answers only the
+// literal question about the wide right.
+//
+// The right those DMVs need depends on the version: VIEW SERVER STATE before
+// SQL Server 2022, and from 2022 VIEW SERVER PERFORMANCE STATE, which VIEW
+// SERVER STATE implies but which can also be granted on its own. A login with
+// only VIEW SERVER SECURITY STATE gets false: it does not cover this group.
+func (s *Server) CanReadServerActivity(ctx context.Context) (bool, error) {
+	q := `SELECT CASE WHEN HAS_PERMS_BY_NAME(NULL, NULL, 'VIEW SERVER STATE') = 1 THEN 1 ELSE 0 END`
+	if majorAtLeast(s.serverMajorVersion(), SQLServer2022) {
+		q = `SELECT CASE WHEN HAS_PERMS_BY_NAME(NULL, NULL, 'VIEW SERVER STATE') = 1
+              OR HAS_PERMS_BY_NAME(NULL, NULL, 'VIEW SERVER PERFORMANCE STATE') = 1 THEN 1 ELSE 0 END`
+	}
+	var ok int
+	if err := s.queryRowScan(ctx, q, nil, &ok); err != nil {
+		return false, fmt.Errorf("gosmo: check server activity permissions: %w", err)
+	}
+	return ok == 1, nil
+}
+
+// CanReadWaitStats reports whether the connected login may read WaitStats:
+// sys.dm_os_wait_stats belongs to the group CanReadServerActivity checks.
+func (s *Server) CanReadWaitStats(ctx context.Context) (bool, error) {
+	return s.CanReadServerActivity(ctx)
 }
 
 // CounterType is a performance counter's cntr_type: the Windows PERF_* type
@@ -252,17 +285,24 @@ type RequestActivity struct {
 // some builds — is not a blocker and reads 0. The wait reported with it is that task's, not the
 // coordinator's exchange wait.
 //
+// A waiting task is attributed to its request, not its session: the task's
+// address (waiting_task_address) names it in sys.dm_os_tasks, which carries
+// the request_id. A MARS session runs several requests at once, and a wait
+// keyed by session alone would mark every one of them blocked.
+//
 // The waiting tasks are ranked once in a derived table, not per request in
 // an APPLY: an activity monitor reads this every few seconds, and each APPLY
-// would scan the DMV again.
+// would scan the DMV again. The join to sys.dm_os_tasks is an equality join
+// on the task address, so it stays one pass over each view.
 const sessionBlockerJoin = `
-LEFT   JOIN (SELECT session_id, blocking_session_id, wait_type, wait_duration_ms, resource_description,
-                    ROW_NUMBER() OVER (PARTITION BY session_id
-                                       ORDER BY wait_duration_ms DESC, blocking_session_id) AS rn
-             FROM   sys.dm_os_waiting_tasks
-             WHERE  blocking_session_id > 0
-               AND  blocking_session_id <> session_id) AS wb
-         ON wb.session_id = r.session_id AND wb.rn = 1`
+LEFT   JOIN (SELECT ot.session_id, ot.request_id, wt.blocking_session_id, wt.wait_type, wt.wait_duration_ms, wt.resource_description,
+                    ROW_NUMBER() OVER (PARTITION BY ot.session_id, ot.request_id
+                                       ORDER BY wt.wait_duration_ms DESC, wt.blocking_session_id) AS rn
+             FROM   sys.dm_os_waiting_tasks AS wt
+             JOIN   sys.dm_os_tasks         AS ot ON ot.task_address = wt.waiting_task_address
+             WHERE  wt.blocking_session_id > 0
+               AND  wt.blocking_session_id <> wt.session_id) AS wb
+         ON wb.session_id = r.session_id AND wb.request_id = r.request_id AND wb.rn = 1`
 
 // The columns sessionBlockerJoin derives: blocker, wait type, wait time and
 // the resource waited on, zero values for a session with no request.

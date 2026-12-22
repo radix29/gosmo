@@ -70,9 +70,10 @@ SELECT pf.name, pf.function_id, pf.fanout - 1,
                               N'smalldatetime', N'datetimeoffset')
                       THEN CONVERT(nvarchar(max), prv.value, 126)
                  -- Style 3 is float's lossless 17 digits; the default
-                 -- rounds to 6.
+                 -- rounds to 6. Into nvarchar(max) style 3 overflows on a
+                 -- negative value (Msg 8115); 30 holds the longest (24).
                  WHEN b.t IN (N'float', N'real')
-                      THEN CONVERT(nvarchar(max), CONVERT(float, prv.value), 3)
+                      THEN CONVERT(nvarchar(30), CONVERT(float, prv.value), 3)
                  -- Style 2 keeps money's 4 decimals; the default keeps 2.
                  WHEN b.t IN (N'money', N'smallmoney')
                       THEN CONVERT(nvarchar(max), CONVERT(money, prv.value), 2)
@@ -303,7 +304,7 @@ type CreatePartitionSchemeRequest struct {
 	Name     string
 	Function string // the partition function the scheme maps
 	// FileGroups lists one filegroup per partition, in order — or a single
-	// one, which SQL Server then requires ALL TO for; see the T-SQL docs.
+	// one, which is emitted as ALL TO and maps every partition to it.
 	FileGroups []string
 }
 
@@ -318,9 +319,15 @@ func (d *Database) CreatePartitionScheme(ctx context.Context, req CreatePartitio
 	for i, fg := range req.FileGroups {
 		fgs[i] = QuoteName(fg)
 	}
+	all := ""
+	if len(fgs) == 1 {
+		// One filegroup for every partition; plain TO (...) with one entry
+		// fails for a function with more than one partition (Msg 7707).
+		all = "ALL "
+	}
 	q := fmt.Sprintf(
-		"CREATE PARTITION SCHEME %s AS PARTITION %s TO (%s)",
-		QuoteName(req.Name), QuoteName(req.Function), strings.Join(fgs, ", "),
+		"CREATE PARTITION SCHEME %s AS PARTITION %s %sTO (%s)",
+		QuoteName(req.Name), QuoteName(req.Function), all, strings.Join(fgs, ", "),
 	)
 	_, err := d.exec(ctx, q)
 	if err != nil {
