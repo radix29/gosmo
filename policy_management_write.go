@@ -91,10 +91,14 @@ func (a *procArgs) policyExpr(e PolicyExpr) error {
 		return err
 	}
 	kind, object := PolicyNameCondition(e)
-	a.str("@expression", xml)
-	a.int("@is_name_condition", kind)
-	a.str("@obj_name", object)
+	a.policyExprXML(xml, kind, object)
 	return nil
+}
+
+func (a *procArgs) policyExprXML(xml string, nameConditionType int, objectName string) {
+	a.str("@expression", xml)
+	a.int("@is_name_condition", nameConditionType)
+	a.str("@obj_name", objectName)
 }
 
 // CreateCondition creates a condition and returns it read back, or, under
@@ -256,7 +260,7 @@ func policyAddTargetsStmts(objectSet, facet string, targets []PolicyTargetSpec) 
 	if err != nil {
 		return nil, err
 	}
-	stmts := []string{policyDeclareTargetSet}
+	var sets []*PolicyTargetSet
 	for _, ft := range info.Targets {
 		t := wanted[ft.TypeSkeleton]
 		delete(wanted, ft.TypeSkeleton)
@@ -265,29 +269,45 @@ func policyAddTargetsStmts(objectSet, facet string, targets []PolicyTargetSpec) 
 		if err != nil {
 			return nil, err
 		}
-		var a procArgs
-		a.str("@object_set_name", objectSet)
-		a.str("@type_skeleton", ft.TypeSkeleton)
-		a.str("@type", ft.Type)
-		a.bit("@enabled", t.IsEnabled)
-		a.raw("@target_set_id", "@target_set_id OUTPUT")
-		stmts = append(stmts, a.exec("sp_syspolicy_add_target_set"))
+		set := &PolicyTargetSet{TypeSkeleton: ft.TypeSkeleton, Type: ft.Type, IsEnabled: t.IsEnabled}
 		for _, l := range levels {
-			var a procArgs
-			a.raw("@target_set_id", "@target_set_id")
-			a.str("@type_skeleton", l.skeleton)
-			a.str("@level_name", l.name)
-			a.str("@condition_name", l.condition)
-			a.int("@target_set_level_id", 0) // an OUTPUT with no default
-			stmts = append(stmts, a.exec("sp_syspolicy_add_target_set_level"))
+			set.Levels = append(set.Levels, &PolicyTargetSetLevel{TypeSkeleton: l.skeleton, Name: l.name, ConditionName: l.condition})
 		}
+		sets = append(sets, set)
 	}
 	for _, t := range targets {
 		if _, left := wanted[t.TypeSkeleton]; left {
 			return nil, invalidf("facet %q has no target %q", facet, t.TypeSkeleton)
 		}
 	}
-	return stmts, nil
+	return policyTargetSetStmts(objectSet, sets), nil
+}
+
+// policyTargetSetStmts adds sets, with their levels, to an object set.
+func policyTargetSetStmts(objectSet string, sets []*PolicyTargetSet) []string {
+	if len(sets) == 0 {
+		return nil
+	}
+	stmts := []string{policyDeclareTargetSet}
+	for _, ts := range sets {
+		var a procArgs
+		a.str("@object_set_name", objectSet)
+		a.str("@type_skeleton", ts.TypeSkeleton)
+		a.str("@type", ts.Type)
+		a.bit("@enabled", ts.IsEnabled)
+		a.raw("@target_set_id", "@target_set_id OUTPUT")
+		stmts = append(stmts, a.exec("sp_syspolicy_add_target_set"))
+		for _, l := range ts.Levels {
+			var a procArgs
+			a.raw("@target_set_id", "@target_set_id")
+			a.str("@type_skeleton", l.TypeSkeleton)
+			a.str("@level_name", l.Name)
+			a.str("@condition_name", l.ConditionName)
+			a.int("@target_set_level_id", 0) // an OUTPUT with no default
+			stmts = append(stmts, a.exec("sp_syspolicy_add_target_set_level"))
+		}
+	}
+	return stmts
 }
 
 // policyUpdateTargetsStmts changes the target sets policy has. The levels go
@@ -425,6 +445,12 @@ func policyCreateStmts(req CreatePolicyRequest, objectSet string) ([]string, err
 	if err != nil {
 		return nil, err
 	}
+	return policyInsertStmts(req, objectSet, targets), nil
+}
+
+// policyInsertStmts creates req's policy with objectSet, which targets fill,
+// or with none when objectSet is empty. req.Targets is not read.
+func policyInsertStmts(req CreatePolicyRequest, objectSet string, targets []string) []string {
 	enableLast := req.IsEnabled && policyOnChange(req.EvaluationMode)
 	var a procArgs
 	a.str("@name", req.Name)
@@ -437,9 +463,12 @@ func policyCreateStmts(req CreatePolicyRequest, objectSet string) ([]string, err
 	a.int("@execution_mode", int(req.EvaluationMode))
 	a.bit("@is_enabled", req.IsEnabled && !enableLast)
 	a.strSet("@root_condition_name", req.RootCondition)
-	a.str("@object_set", objectSet)
-	stmts := slices.Concat([]string{policyAddObjectSetStmt(objectSet, req.Facet)},
-		policyFacetChecked(a.exec("sp_syspolicy_add_policy")), targets)
+	a.strSet("@object_set", objectSet)
+	add := a.exec("sp_syspolicy_add_policy")
+	stmts := []string{add}
+	if objectSet != "" {
+		stmts = slices.Concat([]string{policyAddObjectSetStmt(objectSet, req.Facet)}, policyFacetChecked(add), targets)
+	}
 	if enableLast {
 		var a procArgs
 		a.str("@name", req.Name)
@@ -447,7 +476,7 @@ func policyCreateStmts(req CreatePolicyRequest, objectSet string) ([]string, err
 		a.bit("@is_enabled", true)
 		stmts = append(stmts, a.exec("sp_syspolicy_update_policy"))
 	}
-	return stmts, nil
+	return stmts
 }
 
 // CreatePolicy creates a policy with its object set, target sets and levels,
@@ -676,14 +705,18 @@ func (p *Policy) Rename(ctx context.Context, newName string) error {
 // Drop deletes the policy with its object set, evaluation history and health
 // state. Its conditions, category and schedule stay.
 func (p *Policy) Drop(ctx context.Context) error {
-	if err := p.server.execAtomic(ctx, []string{
-		policyStored("@object_set_id", "int", "object_set_id", p.Name),
-		policyDelete("sp_syspolicy_delete_policy", p.Name),
-		"IF @object_set_id IS NOT NULL EXEC msdb.dbo.sp_syspolicy_delete_object_set @object_set_id = @object_set_id",
-	}); err != nil {
+	if err := p.server.execAtomic(ctx, policyDropStmts(p.Name)); err != nil {
 		return fmt.Errorf("gosmo: drop policy %q: %w", p.Name, err)
 	}
 	return nil
+}
+
+func policyDropStmts(name string) []string {
+	return []string{
+		policyStored("@object_set_id", "int", "object_set_id", name),
+		policyDelete("sp_syspolicy_delete_policy", name),
+		"IF @object_set_id IS NOT NULL EXEC msdb.dbo.sp_syspolicy_delete_object_set @object_set_id = @object_set_id",
+	}
 }
 
 // ============================================================
