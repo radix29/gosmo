@@ -11,6 +11,7 @@ package gosmo
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -181,4 +182,49 @@ END`, s, small))
 	gsmoMeasure(t, "GSMO-26", "Table.SpaceUsed(wide)", func() error { _, err := wt.SpaceUsed(ctx); return err })
 	gsmoMeasure(t, "GSMO-26", "Database.TableSpaceUsedAll", func() error { _, err := d.TableSpaceUsedAll(ctx); return err })
 	gsmoMeasure(t, "GSMO-26", "Database.TableSizes", func() error { _, err := d.TableSizes(ctx); return err })
+}
+
+// TestGSMO26_StorageInfoSameThroughIndexRefAndIndexByName checks that an
+// IndexRef, whose type is unknown, reads the same storage as the same index
+// read through IndexByName, whose type is known: StorageInfo picks its query
+// by the known type, so both paths must agree for rowstore and XML indexes.
+func TestGSMO26_StorageInfoSameThroughIndexRefAndIndexByName(t *testing.T) {
+	db, ctx, d := gsmobHealthClinic(t, 3*time.Minute)
+	s := gsmobSchema(t, ctx, db, "xref")
+	tbl := QuoteName(s) + ".X"
+	gsmoExec(t, ctx, db,
+		"CREATE TABLE "+tbl+" (id int NOT NULL CONSTRAINT pk_x PRIMARY KEY CLUSTERED, x xml NULL, v int NULL)",
+		"INSERT "+tbl+` SELECT TOP (128) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)),
+		   (SELECT TOP (200) o.name AS n, o.object_id AS i FROM sys.all_objects o FOR XML PATH('r'), ROOT('root'), TYPE), 1
+		 FROM sys.all_objects`,
+		"CREATE INDEX ix_v ON "+tbl+" (v)",
+		"CREATE PRIMARY XML INDEX pxi ON "+tbl+" (x)",
+		"CREATE XML INDEX sxi_path ON "+tbl+" (x) USING XML INDEX pxi FOR PATH",
+	)
+	table, err := d.TableByName(ctx, s, "X")
+	if err != nil {
+		t.Fatalf("TableByName: %v", err)
+	}
+	for _, name := range []string{"pk_x", "ix_v", "pxi", "sxi_path"} {
+		t.Run(name, func(t *testing.T) {
+			typed, err := table.IndexByName(ctx, name)
+			if err != nil {
+				t.Fatalf("IndexByName: %v", err)
+			}
+			a, err := typed.StorageInfo(ctx)
+			if err != nil {
+				t.Fatalf("StorageInfo via IndexByName: %v", err)
+			}
+			b, err := table.IndexRef(name).StorageInfo(ctx)
+			if err != nil {
+				t.Fatalf("StorageInfo via IndexRef: %v", err)
+			}
+			if a.UsedKB <= 0 {
+				t.Errorf("GSMO-26: StorageInfo(%s, type %q).UsedKB = %d, want > 0", name, typed.Type, a.UsedKB)
+			}
+			if a.UsedKB != b.UsedKB || a.ReservedKB != b.ReservedKB || a.RowCount != b.RowCount || !slices.Equal(a.Allocations, b.Allocations) {
+				t.Errorf("GSMO-26: StorageInfo(%s) differs:\n IndexByName = %+v\n IndexRef    = %+v", name, a, b)
+			}
+		})
+	}
 }
