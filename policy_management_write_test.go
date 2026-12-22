@@ -224,6 +224,38 @@ func TestPolicyObjectSetNameIsFree(t *testing.T) {
 	}
 }
 
+// sysname counts UTF-16 units, so an emoji is two of the 128.
+func TestPolicyNameLength(t *testing.T) {
+	pm := captureServer(t, 17).Policies()
+	fits, long := strings.Repeat("a", 126)+"😀", strings.Repeat("a", 127)+"😀"
+	for what, write := range map[string]func(context.Context, string) error{
+		"create policy condition": func(ctx context.Context, name string) error {
+			return errOnly(pm.CreateCondition(ctx, CreatePolicyConditionRequest{Name: name, Facet: "Database", Expression: policyTestExpr()}))
+		},
+		"rename policy condition": func(ctx context.Context, name string) error { return pm.ConditionRef("c").Rename(ctx, name) },
+		"create policy": func(ctx context.Context, name string) error {
+			return errOnly(pm.CreatePolicy(ctx, CreatePolicyRequest{Name: name, Condition: "c", Facet: "IDatabaseOptions"}))
+		},
+		"rename policy": func(ctx context.Context, name string) error { return pm.PolicyRef("p").Rename(ctx, name) },
+		"create policy category": func(ctx context.Context, name string) error {
+			return errOnly(pm.CreateCategory(ctx, CreatePolicyCategoryRequest{Name: name}))
+		},
+		"rename policy category": func(ctx context.Context, name string) error { return pm.CategoryRef("k").Rename(ctx, name) },
+	} {
+		captured.reset()
+		err := write(t.Context(), long)
+		if !errors.Is(err, ErrInvalidRequest) || !strings.HasPrefix(err.Error(), "gosmo: "+what) || !strings.Contains(err.Error(), "longer than 128") {
+			t.Errorf("%s, 129 units: %v", what, err)
+		}
+		if q := captured.find("syspolicy"); q != "" {
+			t.Errorf("%s, 129 units: sent before refusing: %s", what, q)
+		}
+		if got := strings.Join(rgStatements(t, func(ctx context.Context) error { return write(ctx, fits) }), "\n"); !strings.Contains(got, fits) {
+			t.Errorf("%s, 128 units: sent %q", what, got)
+		}
+	}
+}
+
 func TestPolicyWriteRefusals(t *testing.T) {
 	s := captureServer(t, 17)
 	pm := s.Policies()
