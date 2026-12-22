@@ -47,6 +47,11 @@ func (s CapabilityState) String() string {
 // Membership in sysadmin does not imply membership in any other role, so a
 // caller testing for a role must test for sysadmin too — see
 // Capabilities.InServerRole.
+//
+// The ##MS_...## roles arrived in SQL Server 2022; on an older instance
+// IS_SRVROLEMEMBER answers NULL for them and they read as false. They are
+// probed because a fixed role's membership is changed only by its own members
+// (and sysadmin): ALTER ANY SERVER ROLE and CONTROL SERVER do not reach it.
 var ProbedServerRoles = []string{
 	"sysadmin",
 	"serveradmin",
@@ -57,6 +62,16 @@ var ProbedServerRoles = []string{
 	"diskadmin",
 	"dbcreator",
 	"public",
+	"##MS_DatabaseConnector##",
+	"##MS_DatabaseManager##",
+	"##MS_DefinitionReader##",
+	"##MS_LoginManager##",
+	"##MS_PerformanceDefinitionReader##",
+	"##MS_SecurityDefinitionReader##",
+	"##MS_ServerPerformanceStateReader##",
+	"##MS_ServerSecurityStateReader##",
+	"##MS_ServerStateManager##",
+	"##MS_ServerStateReader##",
 }
 
 // ProbedServerPermissions are the server-scope permissions Capabilities
