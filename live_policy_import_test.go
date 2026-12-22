@@ -147,6 +147,24 @@ func TestLivePolicyImport(t *testing.T) {
 		t.Errorf("replaced policy exports as %+v, %v", back, err)
 	}
 
+	// A file with no target sets replaces it too, as it would create it: every
+	// target set of the facet, disabled, and the policy still enabled.
+	_, bare := file("schedule")
+	bare.Policy.Targets, bare.Conditions = nil, bare.Conditions[:2]
+	data, err := FormatPolicyFile(bare)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p, err = pm.ImportPolicy(ctx, parsePolicyTestFile(t, data), PolicyImportOptions{Replace: true}); err != nil {
+		t.Fatalf("replace without target sets: %v", err)
+	}
+	if p.ID != before.ID || !p.IsEnabled || p.EvaluationMode != PolicyOnSchedule {
+		t.Errorf("replaced without target sets = %+v", *p)
+	}
+	if back, err = pm.ExportPolicy(ctx, p.Name); err != nil || len(back.Policy.Targets) != 1 || back.Policy.Targets[0].IsEnabled || len(back.Policy.Targets[0].Levels) != 0 {
+		t.Errorf("replaced without target sets exports as %+v, %v", back, err)
+	}
+
 	// Off schedule, the policy outlives its schedule and keeps the uid: what it
 	// exports still imports, over the policy and as a new one.
 	demand, disabled := PolicyOnDemand, false

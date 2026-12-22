@@ -210,3 +210,43 @@ func TestPolicyImportLeavesOutADeletedSchedule(t *testing.T) {
 		t.Error("importing changed the file")
 	}
 }
+
+// A file with no target sets replaces a policy as it creates one: with every
+// target set of the facet, disabled.
+func TestPolicyImportWithoutTargetSets(t *testing.T) {
+	f := parsePolicyTestFile(t, policyTestFile(t, "schedule"))
+	f.Policy.Targets = nil
+	f.Conditions = f.Conditions[:2] // the third restricted a level
+	data, err := FormatPolicyFile(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f = parsePolicyTestFile(t, data); len(f.Policy.Targets) > 0 || !f.Policy.IsEnabled {
+		t.Fatalf("the file reads back as %+v", f.Policy)
+	}
+	last := func(s policyImportServer) string {
+		pm := s.server(t).Policies()
+		got := rgStatements(t, func(ctx context.Context) error {
+			return errOnly(pm.ImportPolicy(ctx, f, PolicyImportOptions{Replace: true}))
+		})
+		return got[len(got)-1]
+	}
+	targets := func(batch string) (sets []string) {
+		for line := range strings.Lines(batch) {
+			if strings.Contains(line, "sp_syspolicy_add_target_set") {
+				sets = append(sets, strings.TrimSpace(line))
+			}
+		}
+		return sets
+	}
+	created, replaced := last(policyImportServer{}), last(policyImportServer{policy: true})
+	if got, want := targets(replaced), targets(created); len(want) == 0 || !slices.Equal(got, want) {
+		t.Errorf("target sets, replacing:\n%q\ncreating:\n%q", got, want)
+	}
+	if strings.Contains(replaced, "@enabled = 1") {
+		t.Errorf("a target set is enabled:\n%s", replaced)
+	}
+	if on := strings.Index(replaced, "@is_enabled = 1"); on < strings.LastIndex(replaced, "sp_syspolicy_add_target_set") {
+		t.Errorf("the policy is not enabled last:\n%s", replaced)
+	}
+}

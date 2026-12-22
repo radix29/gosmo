@@ -547,7 +547,8 @@ type PolicyChanges struct {
 	Condition *string
 	// Facet, when not empty, is Condition's facet and gives the policy a new
 	// object set on it, as CreatePolicy would with Targets, in place of the one
-	// it has. It needs Condition and Targets.
+	// it has. It needs Condition. A target not listed in Targets is created
+	// disabled, so with no Targets the policy applies to nothing.
 	Facet string
 	// Targets replace the description of the target sets they name; without
 	// Facet, one not listed is left as stored.
@@ -647,7 +648,7 @@ func policyAlterStmts(name string, o PolicyChanges, objectSet string) ([]string,
 			"IF @restricted_mode IS NOT NULL RAISERROR(34011, 16, 1, 'root_condition', @restricted_mode)")
 	}
 
-	if len(o.Targets) == 0 {
+	if o.Facet == "" && len(o.Targets) == 0 {
 		return stmts, nil
 	}
 	var targets []string
@@ -684,8 +685,8 @@ func (p *Policy) Alter(ctx context.Context, o PolicyChanges) error {
 	}
 	objectSet := ""
 	if o.Facet != "" {
-		if o.Condition == nil || len(o.Targets) == 0 {
-			return invalidf("gosmo: alter policy %q: a new facet needs a condition and targets", p.Name)
+		if o.Condition == nil {
+			return invalidf("gosmo: alter policy %q: a new facet needs a condition", p.Name)
 		}
 		if _, err := policyAlterStmts(p.Name, o, ""); err != nil {
 			return fmt.Errorf("gosmo: alter policy %q: %w", p.Name, err)

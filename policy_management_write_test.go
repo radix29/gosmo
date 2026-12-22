@@ -120,6 +120,8 @@ func TestPolicyStatementShapes(t *testing.T) {
 			addLevel + "@type_skeleton = N'Server/Database/View/Trigger', @level_name = N'Trigger', @condition_name = N'', @target_set_level_id = 0",
 		}
 	}
+	noTriggerSets := triggerSets("0")
+	noTriggerSets[2] = strings.Replace(noTriggerSets[2], "N'o''db'", "N''", 1)
 	trigger := []PolicyTargetSpec{{TypeSkeleton: "Server/Database/Table/Trigger", IsEnabled: true,
 		Levels: []PolicyTargetLevelSpec{{TypeSkeleton: "Server/Database", Condition: "o'db"}}}}
 
@@ -181,6 +183,11 @@ func TestPolicyStatementShapes(t *testing.T) {
 				checked(update+"@condition_name = N'c''c', @schedule_uid = @schedule_uid, @object_set = N'o''p_ObjectSet', @is_enabled = 0"),
 				triggerSets("1"),
 				[]string{update + "@schedule_uid = @schedule_uid, @is_enabled = @is_enabled"})},
+		{"alter facet, no targets", alter(PolicyChanges{Condition: new("c'c"), Facet: "Trigger", IsEnabled: new(true), ScheduleUID: new("")}),
+			batch([]string{addObjectSet("Trigger")},
+				checked(update+"@condition_name = N'c''c', @schedule_uid = N'00000000-0000-0000-0000-000000000000', @object_set = N'o''p_ObjectSet', @is_enabled = 0"),
+				noTriggerSets,
+				[]string{update + "@schedule_uid = N'00000000-0000-0000-0000-000000000000', @is_enabled = 1"})},
 		{"alter nothing", alter(PolicyChanges{}), nil},
 		{"rename", func(ctx context.Context) error { return p.Rename(ctx, "n'w") },
 			batch([]string{"EXEC msdb.dbo.sp_syspolicy_rename_policy @name = N'o''p', @new_name = N'n''w'"})},
@@ -298,9 +305,9 @@ func TestPolicyWriteRefusals(t *testing.T) {
 		"alter to no condition": {func(ctx context.Context) error {
 			return pm.PolicyRef("p").Alter(ctx, PolicyChanges{Condition: new("")})
 		}, ErrInvalidRequest},
-		"facet without targets": {func(ctx context.Context) error {
-			return pm.PolicyRef("p").Alter(ctx, PolicyChanges{Condition: new("c"), Facet: "Trigger"})
-		}, ErrInvalidRequest},
+		"alter to a facet with no targets": {func(ctx context.Context) error {
+			return pm.PolicyRef("p").Alter(ctx, PolicyChanges{Condition: new("c"), Facet: "Processor"})
+		}, ErrUnsupported},
 		"facet without condition": {func(ctx context.Context) error {
 			return pm.PolicyRef("p").Alter(ctx, PolicyChanges{Facet: "IDatabaseOptions", Targets: []PolicyTargetSpec{db}})
 		}, ErrInvalidRequest},
