@@ -165,22 +165,30 @@ func scanQueryStats(rows *dbRows) ([]*QSQueryStat, error) {
 }
 
 // qsQueryColumns is the per-query report column list, in scanQueryStats's
-// order. Only value and variation vary between reports; the baseline and
-// regression columns are zero here because the one report that fills them —
-// Regressed Queries — reads two windows and builds its own column list.
+// order. Only value and variation vary between reports, and forced_plan_id
+// in QueryStore.ForcedPlanQueries, which passes its own (qsQueryColumnsForced).
+// The baseline and regression columns are zero here because the one report
+// that fills them — Regressed Queries — reads two windows and builds its own
+// column list.
 func qsQueryColumns(value, variation string) string {
+	return qsQueryColumnsForced("MAX(CASE WHEN p.is_forced_plan = 1 THEN p.plan_id END)", value, variation)
+}
+
+// qsQueryColumnsForced is qsQueryColumns with forced as the forced_plan_id
+// expression.
+func qsQueryColumnsForced(forced, value, variation string) string {
 	return fmt.Sprintf(`q.query_id,
        qt.query_sql_text,
        %s AS object_name,
        SUM(rs.count_executions)                                   AS exec_count,
        COUNT(DISTINCT p.plan_id)                                  AS plan_count,
-       MAX(CASE WHEN p.is_forced_plan = 1 THEN p.plan_id END)     AS forced_plan_id,
+       %s AS forced_plan_id,
        MAX(rs.last_execution_time)                                AS last_execution_time,
        %s AS value,
        CAST(0 AS float) AS baseline_value,
        0                AS baseline_exec_count,
        CAST(0 AS float) AS regression,
-       %s AS variation`, qsObjectName, value, variation)
+       %s AS variation`, qsObjectName, forced, value, variation)
 }
 
 // TopResourceQueries ranks the database's queries by one metric —
@@ -209,13 +217,27 @@ func (qs QueryStore) TopResourceQueries(ctx context.Context, opts QueryStoreRepo
 	return stats, nil
 }
 
+// qsForcedPlanJoin restricts a qsRuntimeFrom report to the queries with a
+// forced plan, read from the plan catalog rather than from the plans that ran
+// in the window, and names that plan as fp.plan_id.
+const qsForcedPlanJoin = `
+JOIN   (SELECT query_id, MAX(plan_id) AS plan_id
+        FROM   sys.query_store_plan
+        WHERE  is_forced_plan = 1
+        GROUP BY query_id)                    AS fp  ON fp.query_id = q.query_id`
+
 // ForcedPlanQueries lists the queries that have a forced plan —
 // SSMS's Queries With Forced Plans view.
 //
-// The forced-plan predicate is applied as a HAVING over the whole query rather
-// than a WHERE on the plan: a query's *other* plans still have runtime stats
-// in the window, and filtering them out at the row level would report the
-// forced plan's cost as the query's total.
+// Which queries have a forced plan, and which plan it is, is read from the
+// plan catalog, independently of the window: a forced plan that did not run
+// in it — forcing failed, say, and another plan ran instead — still marks
+// its query, and ForcedPlanID still names it. The metrics are those of every
+// plan of the query that ran in the window; the forced-plan predicate is a
+// join on the query rather than a WHERE on the plan, because filtering the
+// other plans out at the row level would report the forced plan's cost as
+// the query's total. A query none of whose plans ran in the window is not
+// reported, as in every other per-query report.
 func (qs QueryStore) ForcedPlanQueries(ctx context.Context, opts QueryStoreReportOptions) ([]*QSQueryStat, error) {
 	d := qs.db
 	sp, err := opts.resolve()
@@ -224,14 +246,8 @@ func (qs QueryStore) ForcedPlanQueries(ctx context.Context, opts QueryStoreRepor
 	}
 	var a qsArgs
 	top := a.add(sp.opts.Top)
-	having := sp.having(&a)
-	if having == "" {
-		having = "\nHAVING MAX(CAST(p.is_forced_plan AS int)) = 1"
-	} else {
-		having += "\n   AND MAX(CAST(p.is_forced_plan AS int)) = 1"
-	}
-	q := "SELECT TOP (" + top + ") " + qsQueryColumns(sp.value(), "CAST(0 AS float)") +
-		qsRuntimeFrom + "\n" + sp.window(&a, sp.opts.From, sp.opts.To) + sp.queryFilter(&a) + "\n" + qsQueryGroupBy + having +
+	q := "SELECT TOP (" + top + ") " + qsQueryColumnsForced("MAX(fp.plan_id)", sp.value(), "CAST(0 AS float)") +
+		qsRuntimeFrom + qsForcedPlanJoin + "\n" + sp.window(&a, sp.opts.From, sp.opts.To) + sp.queryFilter(&a) + "\n" + qsQueryGroupBy + sp.having(&a) +
 		"\nORDER BY value DESC"
 
 	rows, err := d.query(ctx, q, a.args...)
@@ -305,6 +321,9 @@ func (qs QueryStore) RegressedQueries(ctx context.Context, opts QueryStoreReport
 	d := qs.db
 	sp, err := opts.resolve()
 	if err != nil {
+		return nil, err
+	}
+	if err := sp.checkBaseline(); err != nil {
 		return nil, err
 	}
 	var a qsArgs
@@ -567,29 +586,69 @@ func (d *Database) errWaitStatsUnsupported() error {
 	return unsupportedVersionf("gosmo: query store wait statistics in %q: requires SQL Server 2017 or later", d.Name)
 }
 
-// qsWaitFrom is the join both wait reports read, over ws, the wait-stats
-// source. The runtime-stats join is what supplies count_executions:
-// sys.query_store_wait_stats has no execution count of its own, so an average
-// wait per execution cannot be computed from it alone. Joining on all three of
-// plan, interval and execution type is one-to-one only per wait category —
-// the view holds one row per category as well — so a report that groups
-// across categories must pass qsWaitStatsAcrossCategories, not the bare view,
-// or every execution is counted once per category it waited in.
+// qsWaitFrom is the join both wait reports read: ws, the wait stats folded by
+// qsWaitStats or qsWaitStatsAcrossCategories, beside the runtime stats of the
+// same plan, interval and execution type. The runtime-stats join is what
+// supplies count_executions: sys.query_store_wait_stats has no execution
+// count of its own, so an average wait per execution cannot be computed from
+// it alone.
+//
+// Both sides are reduced to one row per join key before they meet. Query
+// Store can hold more than one row per plan, interval and execution type on
+// either side — the in-memory and the persisted row of the interval in
+// progress — and a bare JOIN counts each row of one side once per row of the
+// other. The fold is a GROUP BY, not SUM(DISTINCT ...), which would merge two
+// rows that merely carry equal values. The interval is part of the key, so
+// the report's window, applied to rsi after the join, selects whole folded
+// rows; filtering the folds themselves by an interval subquery made the
+// optimizer pick a plan more than twice as slow.
 func qsWaitFrom(ws string) string {
+	return qsWaitFromText(ws, `
+JOIN   sys.query_store_query_text             AS qt  ON qt.query_text_id = q.query_text_id`)
+}
+
+// qsWaitFromText is qsWaitFrom with text as the query-text join, or "" for
+// a report that shows no text (QueryStore.WaitCategories): reading the text
+// view there only costs time.
+func qsWaitFromText(ws, text string) string {
 	return fmt.Sprintf(`
 FROM   %s AS ws
 JOIN   sys.query_store_plan                   AS p   ON p.plan_id = ws.plan_id
-JOIN   sys.query_store_query                  AS q   ON q.query_id = p.query_id
-JOIN   sys.query_store_query_text             AS qt  ON qt.query_text_id = q.query_text_id
+JOIN   sys.query_store_query                  AS q   ON q.query_id = p.query_id%s
 JOIN   sys.query_store_runtime_stats_interval AS rsi ON rsi.runtime_stats_interval_id = ws.runtime_stats_interval_id
-LEFT JOIN sys.query_store_runtime_stats       AS rs  ON rs.plan_id = ws.plan_id
-                                                    AND rs.runtime_stats_interval_id = ws.runtime_stats_interval_id
-                                                    AND rs.execution_type = ws.execution_type`, ws)
+LEFT JOIN (SELECT rs.plan_id, rs.runtime_stats_interval_id, rs.execution_type,
+                  SUM(rs.count_executions)    AS count_executions,
+                  MAX(rs.last_execution_time) AS last_execution_time
+           FROM   sys.query_store_runtime_stats AS rs
+           GROUP BY rs.plan_id, rs.runtime_stats_interval_id, rs.execution_type) AS rs
+       ON  rs.plan_id = ws.plan_id
+      AND  rs.runtime_stats_interval_id = ws.runtime_stats_interval_id
+      AND  rs.execution_type = ws.execution_type`, ws, text)
 }
 
-// qsWaitStats is the wait-stats source for a report that keeps categories
-// apart: one row per plan, interval, execution type and category.
-const qsWaitStats = `sys.query_store_wait_stats`
+// qsWaitStats folds the wait stats into one row per plan, interval,
+// execution type and category, for a report that keeps categories apart;
+// filter is a WHERE clause on the view's alias ws, or empty. Min and max
+// carry over. The average and standard deviation of duplicate rows are
+// pooled, each row weighted by its executions — total / avg, as the view
+// keeps no count — so the statistics over a folded row read as over a
+// single one; a single row passes through unchanged.
+func qsWaitStats(filter string) string {
+	n := "(ws.total_query_wait_time_ms / NULLIF(ws.avg_query_wait_time_ms, 0))"
+	return fmt.Sprintf(`(SELECT ws.plan_id, ws.runtime_stats_interval_id, ws.execution_type, ws.wait_category_desc,
+               SUM(ws.total_query_wait_time_ms) AS total_query_wait_time_ms,
+               MIN(ws.min_query_wait_time_ms)   AS min_query_wait_time_ms,
+               MAX(ws.max_query_wait_time_ms)   AS max_query_wait_time_ms,
+               CASE WHEN COUNT(*) = 1 THEN MAX(ws.avg_query_wait_time_ms)
+                    ELSE ISNULL(CAST(SUM(ws.total_query_wait_time_ms) AS float) / NULLIF(SUM(%[1]s), 0), 0)
+               END AS avg_query_wait_time_ms,
+               CASE WHEN COUNT(*) = 1 THEN MAX(ws.stdev_query_wait_time_ms)
+                    ELSE ISNULL(%[2]s, 0)
+               END AS stdev_query_wait_time_ms
+        FROM   sys.query_store_wait_stats AS ws%[3]s
+        GROUP BY ws.plan_id, ws.runtime_stats_interval_id, ws.execution_type, ws.wait_category_desc)`,
+		n, qsPooledStdev("ws.stdev_query_wait_time_ms", "ws.avg_query_wait_time_ms", n), filter)
+}
 
 // qsWaitStatsAcrossCategories folds every category into one row per plan,
 // interval and execution type, so it meets its runtime-stats row exactly
@@ -624,7 +683,7 @@ func (qs QueryStore) WaitCategories(ctx context.Context, opts QueryStoreReportOp
 %s
 %s
 GROUP BY ws.wait_category_desc
-ORDER BY value DESC`, top, sp.stat.wait("ws", "rs"), qsWaitFrom(qsWaitStats), sp.window(&a, sp.opts.From, sp.opts.To))
+ORDER BY value DESC`, top, sp.stat.wait("ws", "rs"), qsWaitFromText(qsWaitStats(""), ""), sp.window(&a, sp.opts.From, sp.opts.To))
 
 	rows, err := d.query(ctx, q, a.args...)
 	return scanRows(rows, err, fmt.Sprintf("query store wait categories in %q", d.Name), func(scan func(...any) error) (*QSWaitStat, error) {
@@ -656,9 +715,7 @@ func (qs QueryStore) WaitingQueries(ctx context.Context, category QSWaitCategory
 	if err != nil {
 		return nil, err
 	}
-	ws := qsWaitStats
 	if category == QSWaitAllCategories {
-		ws = qsWaitStatsAcrossCategories
 		if s := sp.stat.Statistic; s != QSStatAvg && s != QSStatTotal {
 			return nil, invalidf("gosmo: query store waiting queries in %q: statistic %q is per wait category; name a category or use %q or %q",
 				d.Name, s, QSStatAvg, QSStatTotal)
@@ -667,8 +724,11 @@ func (qs QueryStore) WaitingQueries(ctx context.Context, category QSWaitCategory
 	var a qsArgs
 	top := a.add(sp.opts.Top)
 	where := sp.window(&a, sp.opts.From, sp.opts.To)
+	ws := qsWaitStatsAcrossCategories
 	if category != QSWaitAllCategories {
-		where += "\n  AND ws.wait_category_desc = " + a.add(string(category))
+		// The category is filtered before the fold, so only its rows are
+		// aggregated.
+		ws = qsWaitStats("\n        WHERE  ws.wait_category_desc = " + a.add(string(category)))
 	}
 	q := fmt.Sprintf(`SELECT TOP (%s) q.query_id,
        qt.query_sql_text,

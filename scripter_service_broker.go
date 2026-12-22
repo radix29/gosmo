@@ -31,6 +31,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 )
 
 // brokerCatalogGuard builds the existence test the drops and the guarded
@@ -254,10 +255,24 @@ func buildBrokerServiceScript(s *BrokerService, opts ScriptOptions) string {
 // ============================================================
 
 // ScriptRoute generates the CREATE (or DROP) script for one route.
+//
+// A route whose lifetime has run out, or has less than a second left, is
+// refused with an ErrUnsupported error unless the script is a DROP alone:
+// CREATE ROUTE cannot restate it (LIFETIME takes whole seconds above 0), and
+// leaving the clause out would create a route that never expires — reviving
+// one the broker no longer uses. The refusal comes before anything is
+// written, so a DROP AND CREATE does not come back as a bare DROP either.
 func (sc *Scripter) ScriptRoute(ctx context.Context, name string) (string, error) {
 	r, err := sc.db.ServiceBroker().RouteByName(ctx, name)
 	if err != nil {
 		return "", err
+	}
+	if left, ok := r.remaining(); ok && left < time.Second && sc.opts.verb() != ScriptDrop {
+		when := "expired at " + r.Expires.Format(time.RFC3339)
+		if left > 0 {
+			when = fmt.Sprintf("expires in %s, under the one second LIFETIME can state", left.Round(time.Millisecond))
+		}
+		return "", unsupportedf("gosmo: script route %q: it %s; a CREATE ROUTE without LIFETIME would never expire", r.Name, when)
 	}
 	return sc.withExtendedPropertiesAt(ctx, buildRouteScript(r, sc.opts), fmt.Sprintf("route %q", r.Name),
 		19, r.RouteID, ExtendedPropertyLevel{Level0Type: "ROUTE", Level0Name: r.Name})
@@ -266,8 +281,10 @@ func (sc *Scripter) ScriptRoute(ctx context.Context, name string) (string, error
 // buildRouteScript assembles one route's script.
 //
 // LIFETIME is the *remaining* seconds, because that is all sys.routes keeps
-// — see Route.LifetimeSeconds. A route that has already expired scripts
-// without the clause rather than with a zero, which CREATE ROUTE rejects.
+// — see Route.LifetimeSeconds — and is left out only for a route with no
+// lifetime. A route that has expired, or has under a second left, has no
+// CREATE that keeps it so (CREATE ROUTE rejects a zero); ScriptRoute refuses
+// it before calling here.
 func buildRouteScript(r *Route, opts ScriptOptions) string {
 	drop := brokerDropScript("ROUTE", "routes", r.Name)
 	guard := brokerCatalogGuard("NOT EXISTS", "routes", r.Name)

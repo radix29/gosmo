@@ -34,11 +34,19 @@ type PermissionEntry struct {
 // appends its own WHERE and ORDER BY, because the three scopes identify their
 // securable differently — OBJECT_ID for an object, SCHEMA_ID for a schema,
 // and nothing at all for the database itself.
+//
+// Metadata visibility can hide a grantor (or grantee) whose permission row the
+// caller still sees, and an inner join dropped that row (GSMO-38). So the
+// grantee is LEFT JOINed and named by USER_NAME when unseen (its type is then
+// ""), and the grantor is named by USER_NAME alone: a second LEFT JOIN turned
+// the plan into nested loops over the principals view and cost ~50% on a
+// securable with many grants. A name is "" only when even USER_NAME withholds it.
 const permissionEntrySelect = `
-SELECT pr.name, pr.type_desc, grantor.name, dp.permission_name, dp.state_desc
+SELECT COALESCE(pr.name, USER_NAME(dp.grantee_principal_id), N''), ISNULL(pr.type_desc, N''),
+       CASE dp.grantor_principal_id WHEN 1 THEN N'dbo' ELSE ISNULL(USER_NAME(dp.grantor_principal_id), N'') END,
+       dp.permission_name, dp.state_desc
 FROM   sys.database_permissions dp
-JOIN   sys.database_principals pr      ON pr.principal_id      = dp.grantee_principal_id
-JOIN   sys.database_principals grantor ON grantor.principal_id = dp.grantor_principal_id`
+LEFT   JOIN sys.database_principals pr ON pr.principal_id = dp.grantee_principal_id`
 
 // scanPermissionEntries reads the rows permissionEntrySelect returns into
 // PermissionEntry values. It returns bare errors; the caller names the scope
@@ -231,6 +239,9 @@ var schemaPermissionNames = map[ObjectPermission]bool{
 	PermAlter: true, PermControl: true, PermDelete: true, PermExecute: true,
 	PermInsert: true, PermReferences: true, PermSelect: true, PermTakeOwnership: true,
 	PermUpdate: true, PermView: true, PermViewChangeTracking: true,
+	// Schema-only names (GSMO-39): CREATE SEQUENCE is granted on a schema, not
+	// the database, and UNMASK (2022) can be scoped to a schema.
+	"CREATE SEQUENCE": true, "UNMASK": true,
 }
 
 // SchemaPermissionNames returns every schema-scoped permission name
@@ -378,6 +389,46 @@ var databasePermissionNames = map[DatabasePermission]bool{
 	"UPDATE":                                 true,
 	"VIEW DATABASE STATE":                    true,
 	"VIEW DEFINITION":                        true,
+	// Added from sys.fn_builtin_permissions(DATABASE) on 2022 (GSMO-39); each
+	// was granted live. ALTER ANY DATABASE EVENT SESSION is left out: the
+	// engine lists it but refuses to grant it outside Azure SQL.
+	"ALTER ANY COLUMN ENCRYPTION KEY":              true,
+	"ALTER ANY COLUMN MASTER KEY":                  true,
+	"ALTER ANY DATABASE EVENT SESSION ADD EVENT":   true,
+	"ALTER ANY DATABASE EVENT SESSION ADD TARGET":  true,
+	"ALTER ANY DATABASE EVENT SESSION DISABLE":     true,
+	"ALTER ANY DATABASE EVENT SESSION DROP EVENT":  true,
+	"ALTER ANY DATABASE EVENT SESSION DROP TARGET": true,
+	"ALTER ANY DATABASE EVENT SESSION ENABLE":      true,
+	"ALTER ANY DATABASE EVENT SESSION OPTION":      true,
+	"ALTER ANY DATABASE SCOPED CONFIGURATION":      true,
+	"ALTER ANY EXTERNAL DATA SOURCE":               true,
+	"ALTER ANY EXTERNAL FILE FORMAT":               true,
+	"ALTER ANY EXTERNAL JOB":                       true,
+	"ALTER ANY EXTERNAL LANGUAGE":                  true,
+	"ALTER ANY EXTERNAL LIBRARY":                   true,
+	"ALTER ANY EXTERNAL STREAM":                    true,
+	"ALTER ANY MASK":                               true,
+	"ALTER ANY SENSITIVITY CLASSIFICATION":         true,
+	"ALTER LEDGER":                                 true,
+	"ALTER LEDGER CONFIGURATION":                   true,
+	"CREATE ANY DATABASE EVENT SESSION":            true,
+	"CREATE EXTERNAL LANGUAGE":                     true,
+	"CREATE EXTERNAL LIBRARY":                      true,
+	"CREATE USER":                                  true,
+	"DROP ANY DATABASE EVENT SESSION":              true,
+	"ENABLE LEDGER":                                true,
+	"EXECUTE ANY EXTERNAL ENDPOINT":                true,
+	"VIEW ANY COLUMN ENCRYPTION KEY DEFINITION":    true,
+	"VIEW ANY COLUMN MASTER KEY DEFINITION":        true,
+	"VIEW ANY SENSITIVITY CLASSIFICATION":          true,
+	"VIEW CRYPTOGRAPHICALLY SECURED DEFINITION":    true,
+	"VIEW DATABASE PERFORMANCE STATE":              true,
+	"VIEW DATABASE SECURITY AUDIT":                 true,
+	"VIEW DATABASE SECURITY STATE":                 true,
+	"VIEW LEDGER CONTENT":                          true,
+	"VIEW PERFORMANCE DEFINITION":                  true,
+	"VIEW SECURITY DEFINITION":                     true,
 }
 
 // validDatabasePermission reports whether name is a recognized

@@ -124,9 +124,10 @@ const (
 
 // qsStatisticDef ties a statistic to the SQL aggregate that computes it.
 // runtime renders the aggregate over a sys.query_store_runtime_stats alias
-// and a metric column stem; wait renders it over sys.query_store_wait_stats,
-// whose columns are named differently and which has no execution count of its
-// own (see QueryStore.WaitCategories).
+// and a metric column stem; wait renders it over sys.query_store_wait_stats
+// folded to one row per join key (qsWaitStats), whose columns are named
+// differently and which has no execution count of its own (see
+// QueryStore.WaitCategories).
 //
 // Both are functions rather than format strings so the substitution order is
 // the compiler's problem, not a reviewer's.
@@ -242,6 +243,8 @@ type QueryStoreReportOptions struct {
 	// From rounded down and To rounded up to interval boundaries; with the
 	// default 60-minute interval, a "last hour" window at 14:20 reads
 	// 13:00–15:00. A zero To means now; a zero From means an hour before To.
+	// From must be before To: an empty or reversed window is refused with an
+	// error wrapping ErrInvalidRequest before any SQL is sent.
 	From, To time.Time
 
 	// BaselineFrom and BaselineTo bound the comparison window
@@ -249,7 +252,8 @@ type QueryStoreReportOptions struct {
 	// ignored by every other report. Zero means the window of the same length
 	// immediately before From. Intervals overlapping it count as for From and
 	// To, except that one overlapping [From, To) as well counts in the
-	// reported window only — see QueryStore.RegressedQueries.
+	// reported window only — see QueryStore.RegressedQueries. An empty or
+	// reversed baseline is refused there, as an empty window is.
 	BaselineFrom, BaselineTo time.Time
 
 	// Top caps how many rows come back. Zero means QSDefaultTop.
@@ -334,7 +338,10 @@ func (o QueryStoreReportOptions) Effective() QueryStoreReportOptions {
 	return o
 }
 
-// resolve fills in o's defaults (Effective) and validates the result.
+// resolve fills in o's defaults (Effective) and validates the result,
+// refusing an unknown metric or statistic and a window whose From is not
+// before its To. The baseline is checked by the one report that reads it
+// (qsReportSpec.checkBaseline).
 func (o QueryStoreReportOptions) resolve() (qsReportSpec, error) {
 	o = o.Effective()
 	m, ok := qsMetric(o.Metric)
@@ -345,7 +352,25 @@ func (o QueryStoreReportOptions) resolve() (qsReportSpec, error) {
 	if !ok {
 		return qsReportSpec{}, invalidf("gosmo: query store report: unknown statistic %q", o.Statistic)
 	}
+	// An empty or reversed range must be refused here: the overlap predicate
+	// (qsOverlap) would otherwise match the one interval holding both bounds
+	// and report its real activity for a range that has none.
+	if !o.From.Before(o.To) {
+		return qsReportSpec{}, invalidf("gosmo: query store report: window %s..%s is empty or reversed",
+			o.From.Format(time.RFC3339), o.To.Format(time.RFC3339))
+	}
 	return qsReportSpec{metric: m, stat: s, opts: o}, nil
+}
+
+// checkBaseline refuses an empty or reversed baseline window, for the reason
+// resolve refuses such a reported window. Only QueryStore.RegressedQueries
+// reads the baseline, so only it calls this.
+func (sp qsReportSpec) checkBaseline() error {
+	if !sp.opts.BaselineFrom.Before(sp.opts.BaselineTo) {
+		return invalidf("gosmo: query store report: baseline window %s..%s is empty or reversed",
+			sp.opts.BaselineFrom.Format(time.RFC3339), sp.opts.BaselineTo.Format(time.RFC3339))
+	}
+	return nil
 }
 
 // value renders the ranked expression over the runtime-stats alias rs, which

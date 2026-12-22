@@ -24,6 +24,10 @@ type Server struct {
 	info *ServerInfo
 	xe   xeCatalogCache // XEvents.Objects & co., filled on first use
 
+	// builtinPerms is sys.fn_builtin_permissions, read once on the first
+	// permission name an allowlist lacks; see builtinPermissionKnown.
+	builtinPerms builtinPermissionCache
+
 	// fabricDW selects Fabric Warehouse catalog queries; fixed at connect by
 	// detectFabricDW. See IsFabricDW.
 	fabricDW bool

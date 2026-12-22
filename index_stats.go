@@ -37,19 +37,79 @@ type IndexStorageInfo struct {
 // unit, so a table with LOB and row-overflow columns reported three times its
 // rows.
 //
+// A primary or secondary XML index owns no partition: its storage is its
+// index in the internal node table (indexStoragePartitions), and its space,
+// allocation units and RowCount — the XML node rows, not the table's — are
+// read there.
+//
 // The index is found by its table's name and its own, as Fragmentation finds
 // it, so both work from an IndexRef handle — whose table may itself be a
 // TableRef with no ObjectID.
 func (idx *Index) StorageInfo(ctx context.Context) (*IndexStorageInfo, error) {
 	const target = "i.object_id = OBJECT_ID(@p2) AND i.name = @p1"
+	// indexStoragePartitions is the partitions holding the rows of the index i
+	// (with its sys.xml_indexes row xi, LEFT JOINed), for an APPLY. An ordinary
+	// index's are its own. A primary or secondary XML index has none of its own:
+	// it is stored in the internal node table of its primary XML index
+	// (sys.internal_tables.parent_id/parent_minor_id), as that table's index of
+	// the same name — the clustered one for the primary. The two are UNION ALL
+	// branches of equality joins: an OR or CASE in one join to the partitions
+	// costs the hash join, the regression 88229b0 reverted (PERF-01).
+	const indexStoragePartitions = `(
+    SELECT p.partition_id, p.rows FROM sys.partitions p
+    WHERE  p.object_id = i.object_id AND p.index_id = i.index_id
+    UNION  ALL
+    SELECT p.partition_id, p.rows
+    FROM   sys.internal_tables it
+    JOIN   sys.indexes ii ON ii.object_id = it.object_id AND ii.name = i.name
+    JOIN   sys.partitions p ON p.object_id = ii.object_id AND p.index_id = ii.index_id
+    WHERE  xi.xml_index_type IN (0, 1)
+      AND  it.parent_id = i.object_id AND it.parent_minor_id = ISNULL(xi.using_xml_index_id, i.index_id))`
 	table := idx.on().FullName()
-	headerQ := `
+	// An index already known to be other than XML (read through a listing or
+	// IndexByName rather than an IndexRef) keeps the plain equality joins to
+	// its own partitions: the XML branch would cost it time for nothing.
+	plain := idx.Type != "" && idx.Type != IndexTypeXML
+	partitions := indexStoragePartitions
+	if idx.Type == IndexTypeXML {
+		// Known XML: only the internal node table can hold its rows.
+		partitions = `(
+    SELECT p.partition_id, p.rows
+    FROM   sys.internal_tables it
+    JOIN   sys.indexes ii ON ii.object_id = it.object_id AND ii.name = i.name
+    JOIN   sys.partitions p ON p.object_id = ii.object_id AND p.index_id = ii.index_id
+    WHERE  xi.xml_index_type IN (0, 1)
+      AND  it.parent_id = i.object_id AND it.parent_minor_id = ISNULL(xi.using_xml_index_id, i.index_id))`
+	}
+	// Rows: each partition has exactly one IN_ROW_DATA unit (type 1), so the
+	// known-XML read counts them in its single pass; the unknown-type read keeps
+	// the separate sum.
+	rowsExpr := `ISNULL((SELECT SUM(sp.rows) FROM ` + partitions + ` sp), 0)`
+	if idx.Type == IndexTypeXML {
+		rowsExpr = `ISNULL(SUM(CASE WHEN a.type = 1 THEN p.rows END), 0)`
+	}
+	headerCols := `
 SELECT
     ds.name, ds.type,
     ISNULL(pf.name, ''),
     ISNULL((SELECT c.name FROM sys.index_columns ic
             JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
-            WHERE ic.object_id = i.object_id AND ic.index_id = i.index_id AND ic.partition_ordinal = 1), ''),
+            WHERE ic.object_id = i.object_id AND ic.index_id = i.index_id AND ic.partition_ordinal = 1), ''),`
+	headerQ := headerCols + `
+    ` + rowsExpr + `,
+    ISNULL(SUM(a.used_pages), 0) * 8,
+    ISNULL(SUM(a.total_pages), 0) * 8
+FROM   sys.indexes i
+LEFT   JOIN sys.xml_indexes xi ON xi.object_id = i.object_id AND xi.index_id = i.index_id
+JOIN   sys.data_spaces ds ON ds.data_space_id = i.data_space_id
+LEFT   JOIN sys.partition_schemes ps ON ps.data_space_id = i.data_space_id
+LEFT   JOIN sys.partition_functions pf ON pf.function_id = ps.function_id
+OUTER  APPLY ` + partitions + ` p
+LEFT   JOIN sys.allocation_units a ON ` + allocationUnitContainer + `
+WHERE  ` + target + `
+GROUP  BY ds.name, ds.type, pf.name, i.object_id, i.index_id, i.name, xi.xml_index_type, xi.using_xml_index_id`
+	if plain {
+		headerQ = headerCols + `
     ISNULL((SELECT SUM(p.rows) FROM sys.partitions p
             WHERE p.object_id = i.object_id AND p.index_id = i.index_id), 0),
     ISNULL(SUM(a.used_pages), 0) * 8,
@@ -62,6 +122,7 @@ LEFT   JOIN sys.partitions p ON p.object_id = i.object_id AND p.index_id = i.ind
 LEFT   JOIN sys.allocation_units a ON ` + allocationUnitContainer + `
 WHERE  ` + target + `
 GROUP  BY ds.name, ds.type, pf.name, i.object_id, i.index_id`
+	}
 
 	db := idx.on().db
 	info := &IndexStorageInfo{}
@@ -97,11 +158,22 @@ WHERE  ` + target + ` AND s.index_level = 0 AND s.alloc_unit_type_desc = N'IN_RO
 	allocQ := `
 SELECT a.type_desc, SUM(a.used_pages), SUM(a.used_pages) * 8
 FROM   sys.indexes i
+LEFT   JOIN sys.xml_indexes xi ON xi.object_id = i.object_id AND xi.index_id = i.index_id
+CROSS  APPLY ` + partitions + ` p
+JOIN   sys.allocation_units a ON ` + allocationUnitContainer + `
+WHERE  ` + target + `
+GROUP  BY a.type_desc
+ORDER  BY a.type_desc`
+	if plain {
+		allocQ = `
+SELECT a.type_desc, SUM(a.used_pages), SUM(a.used_pages) * 8
+FROM   sys.indexes i
 JOIN   sys.partitions p ON p.object_id = i.object_id AND p.index_id = i.index_id
 JOIN   sys.allocation_units a ON ` + allocationUnitContainer + `
 WHERE  ` + target + `
 GROUP  BY a.type_desc
 ORDER  BY a.type_desc`
+	}
 	rows, err := db.query(ctx, allocQ, idx.Name, table)
 	if err != nil {
 		return nil, fmt.Errorf("gosmo: allocation units for index %q: %w", idx.Name, err)
@@ -314,14 +386,19 @@ type IndexUsage struct {
 	IndexName string // "" for a heap (IndexID 0)
 	IndexID   int
 	// UsageVisible is false when the login may not read the DMV (it needs
-	// VIEW SERVER STATE, or VIEW SERVER PERFORMANCE STATE on 2022 and later):
-	// the counts are then zero and the times zero because they were not read,
-	// not because the index is unused.
+	// VIEW SERVER STATE, or VIEW SERVER PERFORMANCE STATE on 2022 and later),
+	// or when the DMV does not track the index at all (Untracked): the counts
+	// are then zero and the times zero because they were not read, not
+	// because the index is unused.
 	UsageVisible bool
-	UserSeeks    int64
-	UserScans    int64
-	UserLookups  int64
-	UserUpdates  int64
+	// Untracked is true for an index sys.dm_db_index_usage_stats never
+	// reports — a spatial index, or any index of a memory-optimized table —
+	// so its usage cannot be measured with any permission (GSMO-35).
+	Untracked   bool
+	UserSeeks   int64
+	UserScans   int64
+	UserLookups int64
+	UserUpdates int64
 	// The last user read or write of each kind; zero when there was none (or
 	// UsageVisible is false).
 	LastUserSeek   time.Time
@@ -336,10 +413,13 @@ type IndexUsage struct {
 //
 // The DMV is refused outright without the permission (Msg 300), which would
 // cost the index list too, so the batch asks first and reads every index with
-// UsageVisible false instead — Server.DatabaseFiles' pattern.
+// UsageVisible false instead — Server.DatabaseFiles' pattern. A spatial index
+// or an index of a memory-optimized table is read with UsageVisible false and
+// Untracked true, since the DMV has no row for it however often it is used.
 func (t *Table) IndexUsage(ctx context.Context) ([]*IndexUsage, error) {
+	const untracked = `CAST(CASE WHEN i.type = 4 OR OBJECTPROPERTY(i.object_id, 'TableIsMemoryOptimized') = 1 THEN 1 ELSE 0 END AS bit)`
 	const cols = `
-SELECT ISNULL(i.name, N''), i.index_id, `
+SELECT ISNULL(i.name, N''), i.index_id, ` + untracked + `, `
 	const from = `
 FROM   sys.indexes i`
 	const where = `
@@ -360,13 +440,17 @@ ELSE` + cols + `CAST(0 AS bit),
 	return scanRows(rows, err, fmt.Sprintf("index usage for %s", t.FullName()), func(scan func(...any) error) (*IndexUsage, error) {
 		u := &IndexUsage{}
 		var seek, scanned, lookup, update sql.NullTime
-		if err := scan(&u.IndexName, &u.IndexID, &u.UsageVisible,
+		if err := scan(&u.IndexName, &u.IndexID, &u.Untracked, &u.UsageVisible,
 			&u.UserSeeks, &u.UserScans, &u.UserLookups, &u.UserUpdates,
 			&seek, &scanned, &lookup, &update); err != nil {
 			return nil, err
 		}
 		u.LastUserSeek, u.LastUserScan = seek.Time, scanned.Time
 		u.LastUserLookup, u.LastUserUpdate = lookup.Time, update.Time
+		if u.Untracked {
+			// Nothing was read for it; see Untracked.
+			u.UsageVisible = false
+		}
 		return u, nil
 	})
 }

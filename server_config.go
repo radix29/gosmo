@@ -663,7 +663,10 @@ type ActiveSession struct {
 	TotalElapsedMS   int64
 	LastRequestStart string
 	// CommandText is the batch of the request the session is running now, its
-	// first 512 characters; empty for a session running nothing.
+	// first 512 characters; empty for a session running nothing. Of a session
+	// running several requests (MARS), this and every Request* and wait field
+	// are one representative request's: a blocked one first, then the
+	// earliest started, then the lowest request_id.
 	CommandText string
 	// RecentText is the batch the session's connection sent last
 	// (dm_exec_connections.most_recent_sql_handle), its first 512
@@ -733,7 +736,9 @@ const (
 )
 
 // ActiveSessions returns the sessions scope names, other than the caller's
-// own.
+// own, one row per session. For a session running more than one request
+// (MARS), the request columns are one representative request's — see
+// activeSessionFrom for which.
 func (s *Server) ActiveSessions(ctx context.Context, scope SessionScope) ([]*ActiveSession, error) {
 	var sysFilter string
 	switch scope {
@@ -757,7 +762,9 @@ ORDER  BY s.session_id`
 
 // SessionByID reads one session — the caller's own included, unlike
 // ActiveSessions — with ErrNotFound when no session has that id: it has
-// ended, or the login lacks VIEW SERVER STATE and sees only its own.
+// ended, or the login lacks VIEW SERVER STATE and sees only its own. Its
+// request columns are the same representative request ActiveSessions
+// reports: a blocked one first, then by start time and request_id.
 func (s *Server) SessionByID(ctx context.Context, sessionID int) (*ActiveSession, error) {
 	q := "SELECT " + activeSessionColumns + "\n" + activeSessionFrom + "\nWHERE  s.session_id = @p1"
 	return readByName(ctx, s, scanActiveSession, q, []any{sessionID},
@@ -774,20 +781,38 @@ const activeSessionColumns = `s.session_id, ISNULL(s.login_name, ''), ISNULL(s.h
        ISNULL(SUBSTRING(rt.text, 1, 512), ''),
        ISNULL(r.command, N''),
        s.open_transaction_count, s.reads, s.writes, s.logical_reads,
-       ` + sessionBlockerID + `,
-       ` + sessionBlockerWaitType + `,
-       ` + sessionBlockerWaitMS + `,
-       ` + sessionBlockerWaitResource + `,
+       ISNULL(r.blocker, 0),
+       ISNULL(r.blocker_wait_type, N''),
+       ISNULL(r.blocker_wait_ms, 0),
+       ISNULL(r.blocker_wait_resource, N''),
        ISNULL(s.host_process_id, 0),
        CAST(CASE WHEN s.host_name = HOST_NAME() THEN 1 ELSE 0 END AS bit),
        s.is_user_process,
        ISNULL(r.cpu_time, 0), ISNULL(r.total_elapsed_time, 0),
        ISNULL(r.reads, 0), ISNULL(r.writes, 0), ISNULL(r.logical_reads, 0)`
 
-// activeSessionFrom takes a MARS session's most recently read connection for
-// RecentText: each logical connection has its own row and handle.
+// activeSessionFrom reads one row per session. A MARS session can run more
+// than one request at once; the one an ActiveSession reports is chosen
+// deterministically: a blocked request (sessionBlockerJoin) before the
+// others, then the earliest started, then the lowest request_id. The requests
+// are ranked in one pass over sys.dm_exec_requests (ROW_NUMBER), not read
+// per session in an APPLY, which would scan the DMV once per session.
+//
+// It takes a MARS session's most recently read connection for RecentText:
+// each logical connection has its own row and handle.
 const activeSessionFrom = `FROM   sys.dm_exec_sessions s
-LEFT   JOIN sys.dm_exec_requests r ON r.session_id = s.session_id` + sessionBlockerJoin + `
+LEFT   JOIN (SELECT r.session_id, r.sql_handle, r.command,
+                    r.cpu_time, r.total_elapsed_time, r.reads, r.writes, r.logical_reads,
+                    x.blocker, x.blocker_wait_type, x.blocker_wait_ms, x.blocker_wait_resource,
+                    ROW_NUMBER() OVER (PARTITION BY r.session_id
+                                       ORDER BY CASE WHEN x.blocker <> 0 THEN 0 ELSE 1 END,
+                                                r.start_time, r.request_id) AS req_rn
+             FROM   sys.dm_exec_requests r` + sessionBlockerJoin + `
+             CROSS  APPLY (SELECT ` + sessionBlockerID + ` AS blocker,
+                                  ` + sessionBlockerWaitType + ` AS blocker_wait_type,
+                                  ` + sessionBlockerWaitMS + ` AS blocker_wait_ms,
+                                  ` + sessionBlockerWaitResource + ` AS blocker_wait_resource) AS x) AS r
+         ON r.session_id = s.session_id AND r.req_rn = 1
 OUTER  APPLY sys.dm_exec_sql_text(r.sql_handle) t
 OUTER  APPLY (SELECT TOP (1) c.most_recent_sql_handle
               FROM   sys.dm_exec_connections c

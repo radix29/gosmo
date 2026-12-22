@@ -47,7 +47,6 @@ var findSecurablesFrom = func() string {
     SELECT 'SCHEMA' AS kind, '' AS [schema], s.name AS name,
            LOWER(s.name) AS qualified
     FROM   sys.schemas s
-    JOIN   sys.database_principals p ON p.principal_id = s.principal_id
     UNION ALL
     SELECT ` + kind.String() + `, SCHEMA_NAME(o.schema_id), o.name,
            LOWER(SCHEMA_NAME(o.schema_id) + '.' + o.name)

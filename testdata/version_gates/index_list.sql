@@ -4,10 +4,17 @@ SELECT i.name, i.index_id, i.type_desc, i.is_unique, i.is_primary_key,
        i.is_unique_constraint, i.is_disabled, i.is_hypothetical, i.fill_factor,
        CASE WHEN i.has_filter = 1 AND i.filter_definition IS NULL THEN NULL ELSE ISNULL(i.filter_definition, '') END,
        i.is_padded, i.ignore_dup_key, i.allow_row_locks, i.allow_page_locks,
-       (SELECT pp.partition_number AS n, pp.data_compression_desc AS c, CAST(0 AS bit) AS x
+       CASE WHEN xi.xml_index_type IN (0, 1) THEN (SELECT pp.partition_number AS n, pp.data_compression_desc AS c, CAST(0 AS bit) AS x
+        FROM sys.internal_tables xit
+        JOIN sys.indexes xii ON xii.object_id = xit.object_id AND xii.name = i.name
+        JOIN sys.partitions pp ON pp.object_id = xii.object_id AND pp.index_id = xii.index_id
+        WHERE xit.parent_id = i.object_id AND xit.parent_minor_id = ISNULL(xi.using_xml_index_id, i.index_id)
+        ORDER BY pp.partition_number
+        FOR JSON PATH)
+        ELSE (SELECT pp.partition_number AS n, pp.data_compression_desc AS c, CAST(0 AS bit) AS x
         FROM sys.partitions pp WHERE pp.object_id = i.object_id AND pp.index_id = i.index_id
         ORDER BY pp.partition_number
-        FOR JSON PATH),
+        FOR JSON PATH) END,
        ISNULL(ds.name, ''), CASE WHEN ds.type = 'PS' THEN 1 ELSE 0 END,
        ISNULL(fg.is_default, 0), ISNULL(pc.name, ''),
        ISNULL(st.no_recompute, CAST(0 AS bit)), ISNULL(st.is_incremental, CAST(0 AS bit)),
@@ -46,10 +53,17 @@ SELECT i.name, i.index_id, i.type_desc, i.is_unique, i.is_primary_key,
        i.is_unique_constraint, i.is_disabled, i.is_hypothetical, i.fill_factor,
        CASE WHEN i.has_filter = 1 AND i.filter_definition IS NULL THEN NULL ELSE ISNULL(i.filter_definition, '') END,
        i.is_padded, i.ignore_dup_key, i.allow_row_locks, i.allow_page_locks,
-       (SELECT pp.partition_number AS n, pp.data_compression_desc AS c, CAST(0 AS bit) AS x
+       CASE WHEN xi.xml_index_type IN (0, 1) THEN (SELECT pp.partition_number AS n, pp.data_compression_desc AS c, CAST(0 AS bit) AS x
+        FROM sys.internal_tables xit
+        JOIN sys.indexes xii ON xii.object_id = xit.object_id AND xii.name = i.name
+        JOIN sys.partitions pp ON pp.object_id = xii.object_id AND pp.index_id = xii.index_id
+        WHERE xit.parent_id = i.object_id AND xit.parent_minor_id = ISNULL(xi.using_xml_index_id, i.index_id)
+        ORDER BY pp.partition_number
+        FOR JSON PATH)
+        ELSE (SELECT pp.partition_number AS n, pp.data_compression_desc AS c, CAST(0 AS bit) AS x
         FROM sys.partitions pp WHERE pp.object_id = i.object_id AND pp.index_id = i.index_id
         ORDER BY pp.partition_number
-        FOR JSON PATH),
+        FOR JSON PATH) END,
        ISNULL(ds.name, ''), CASE WHEN ds.type = 'PS' THEN 1 ELSE 0 END,
        ISNULL(fg.is_default, 0), ISNULL(pc.name, ''),
        ISNULL(st.no_recompute, CAST(0 AS bit)), ISNULL(st.is_incremental, CAST(0 AS bit)),
@@ -88,10 +102,17 @@ SELECT i.name, i.index_id, i.type_desc, i.is_unique, i.is_primary_key,
        i.is_unique_constraint, i.is_disabled, i.is_hypothetical, i.fill_factor,
        CASE WHEN i.has_filter = 1 AND i.filter_definition IS NULL THEN NULL ELSE ISNULL(i.filter_definition, '') END,
        i.is_padded, i.ignore_dup_key, i.allow_row_locks, i.allow_page_locks,
-       (SELECT pp.partition_number AS n, pp.data_compression_desc AS c, CAST(0 AS bit) AS x
+       CASE WHEN xi.xml_index_type IN (0, 1) THEN (SELECT pp.partition_number AS n, pp.data_compression_desc AS c, CAST(0 AS bit) AS x
+        FROM sys.internal_tables xit
+        JOIN sys.indexes xii ON xii.object_id = xit.object_id AND xii.name = i.name
+        JOIN sys.partitions pp ON pp.object_id = xii.object_id AND pp.index_id = xii.index_id
+        WHERE xit.parent_id = i.object_id AND xit.parent_minor_id = ISNULL(xi.using_xml_index_id, i.index_id)
+        ORDER BY pp.partition_number
+        FOR JSON PATH)
+        ELSE (SELECT pp.partition_number AS n, pp.data_compression_desc AS c, CAST(0 AS bit) AS x
         FROM sys.partitions pp WHERE pp.object_id = i.object_id AND pp.index_id = i.index_id
         ORDER BY pp.partition_number
-        FOR JSON PATH),
+        FOR JSON PATH) END,
        ISNULL(ds.name, ''), CASE WHEN ds.type = 'PS' THEN 1 ELSE 0 END,
        ISNULL(fg.is_default, 0), ISNULL(pc.name, ''),
        ISNULL(st.no_recompute, CAST(0 AS bit)), ISNULL(st.is_incremental, CAST(0 AS bit)),
@@ -130,10 +151,17 @@ SELECT i.name, i.index_id, i.type_desc, i.is_unique, i.is_primary_key,
        i.is_unique_constraint, i.is_disabled, i.is_hypothetical, i.fill_factor,
        CASE WHEN i.has_filter = 1 AND i.filter_definition IS NULL THEN NULL ELSE ISNULL(i.filter_definition, '') END,
        i.is_padded, i.ignore_dup_key, i.allow_row_locks, i.allow_page_locks,
-       (SELECT pp.partition_number AS n, pp.data_compression_desc AS c, pp.xml_compression AS x
+       CASE WHEN xi.xml_index_type IN (0, 1) THEN (SELECT pp.partition_number AS n, pp.data_compression_desc AS c, pp.xml_compression AS x
+        FROM sys.internal_tables xit
+        JOIN sys.indexes xii ON xii.object_id = xit.object_id AND xii.name = i.name
+        JOIN sys.partitions pp ON pp.object_id = xii.object_id AND pp.index_id = xii.index_id
+        WHERE xit.parent_id = i.object_id AND xit.parent_minor_id = ISNULL(xi.using_xml_index_id, i.index_id)
+        ORDER BY pp.partition_number
+        FOR JSON PATH)
+        ELSE (SELECT pp.partition_number AS n, pp.data_compression_desc AS c, pp.xml_compression AS x
         FROM sys.partitions pp WHERE pp.object_id = i.object_id AND pp.index_id = i.index_id
         ORDER BY pp.partition_number
-        FOR JSON PATH),
+        FOR JSON PATH) END,
        ISNULL(ds.name, ''), CASE WHEN ds.type = 'PS' THEN 1 ELSE 0 END,
        ISNULL(fg.is_default, 0), ISNULL(pc.name, ''),
        ISNULL(st.no_recompute, CAST(0 AS bit)), ISNULL(st.is_incremental, CAST(0 AS bit)),
@@ -172,10 +200,17 @@ SELECT i.name, i.index_id, i.type_desc, i.is_unique, i.is_primary_key,
        i.is_unique_constraint, i.is_disabled, i.is_hypothetical, i.fill_factor,
        CASE WHEN i.has_filter = 1 AND i.filter_definition IS NULL THEN NULL ELSE ISNULL(i.filter_definition, '') END,
        i.is_padded, i.ignore_dup_key, i.allow_row_locks, i.allow_page_locks,
-       (SELECT pp.partition_number AS n, pp.data_compression_desc AS c, pp.xml_compression AS x
+       CASE WHEN xi.xml_index_type IN (0, 1) THEN (SELECT pp.partition_number AS n, pp.data_compression_desc AS c, pp.xml_compression AS x
+        FROM sys.internal_tables xit
+        JOIN sys.indexes xii ON xii.object_id = xit.object_id AND xii.name = i.name
+        JOIN sys.partitions pp ON pp.object_id = xii.object_id AND pp.index_id = xii.index_id
+        WHERE xit.parent_id = i.object_id AND xit.parent_minor_id = ISNULL(xi.using_xml_index_id, i.index_id)
+        ORDER BY pp.partition_number
+        FOR JSON PATH)
+        ELSE (SELECT pp.partition_number AS n, pp.data_compression_desc AS c, pp.xml_compression AS x
         FROM sys.partitions pp WHERE pp.object_id = i.object_id AND pp.index_id = i.index_id
         ORDER BY pp.partition_number
-        FOR JSON PATH),
+        FOR JSON PATH) END,
        ISNULL(ds.name, ''), CASE WHEN ds.type = 'PS' THEN 1 ELSE 0 END,
        ISNULL(fg.is_default, 0), ISNULL(pc.name, ''),
        ISNULL(st.no_recompute, CAST(0 AS bit)), ISNULL(st.is_incremental, CAST(0 AS bit)),

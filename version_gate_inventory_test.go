@@ -90,7 +90,10 @@ var gatedColumns = []gatedColumn{
 	{"views", "is_dropped_ledger_view", "v.is_dropped_ledger_view", SQLServer2022, false, ""},
 	{"tables", "is_dropped_ledger_table", "p.is_dropped_ledger_table", SQLServer2022, false, ""},
 
-	// sys.partitions — XML_COMPRESSION, 2022.
+	// sys.partitions — XML_COMPRESSION, 2022. Two call sites: the table's
+	// partition list (partitionCompressionList) and the index list's, which
+	// reads an XML index's internal node table (indexPartitionCompressionList).
+	{"partitions", "xml_compression", "pp.xml_compression", SQLServer2022, false, ""},
 	{"partitions", "xml_compression", "pp.xml_compression", SQLServer2022, false, ""},
 
 	// sys.external_tables — rejected-row location and table options, 2022.

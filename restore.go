@@ -338,7 +338,11 @@ func (s *Server) releaseAfterRestore(ctx context.Context, name string, mode User
 // back into one BackupInfo per set — which is why each ORDER BY keeps a set's
 // rows together, in family order.
 const backupHistorySelect = `
-SELECT ISNULL(bs.database_name,''), ISNULL(bs.name,''), ISNULL(bs.description,''),
+SELECT ISNULL(bs.database_name,'')` + backupHistoryColumns
+
+// backupHistoryColumns is backupHistorySelect after its first column, the
+// database name, which LastBackups replaces with the current database's.
+const backupHistoryColumns = `, ISNULL(bs.name,''), ISNULL(bs.description,''),
        ISNULL(bs.type,''),
        bs.backup_start_date, bs.backup_finish_date, ISNULL(bs.backup_size,0),
        ISNULL(bmf.physical_device_name,''), ISNULL(bs.user_name,''),
@@ -447,7 +451,11 @@ type DatabaseLastBackups struct {
 //
 // msdb keys its history by database name, so a database dropped and
 // recreated under the same name shows its predecessor's backups, as SSMS
-// does. File, filegroup and partial backups are not read.
+// does. The name is resolved as the server resolves it (DB_ID, under the
+// instance collation), not byte for byte: on a case-insensitive instance
+// history recorded as "salesDB" is the database now named "SalesDb", on a
+// case-sensitive one it is not. File, filegroup and partial backups are not
+// read.
 func (s *Server) LastBackups(ctx context.Context) ([]*DatabaseLastBackups, error) {
 	const dbs = `
 SELECT name, recovery_model_desc
@@ -467,30 +475,40 @@ ORDER  BY name`
 	if err != nil {
 		return nil, err
 	}
-	// The newest set of each kind per database name, its families in order.
-	rows, err = s.query(ctx, backupHistorySelect+`
-WHERE  bs.backup_set_id IN (
-       SELECT backup_set_id
-       FROM  (SELECT backup_set_id,
-                     ROW_NUMBER() OVER (PARTITION BY database_name, type
+	// The newest set of each kind per database, its families in order. msdb
+	// records a name, spelled as it was then; DB_ID resolves it by the
+	// instance's rules to the database it names now, which keys the newest
+	// and names the row — so the Go side never compares the history's
+	// spelling. History no database answers to is a dropped database's.
+	rows, err = s.query(ctx, `
+SELECT ISNULL(d.name,'')`+backupHistoryColumns+`
+JOIN  (SELECT backup_set_id, database_id
+       FROM  (SELECT backup_set_id, DB_ID(database_name) AS database_id,
+                     ROW_NUMBER() OVER (PARTITION BY DB_ID(database_name), type
                                         ORDER BY backup_finish_date DESC, backup_set_id DESC) AS rn
               FROM   msdb.dbo.backupset
-              WHERE  type IN ('D', 'I', 'L')) AS newest
-       WHERE  rn = 1)
+              WHERE  type IN ('D', 'I', 'L') AND DB_ID(database_name) IS NOT NULL) AS ranked
+       WHERE  rn = 1) AS newest ON newest.backup_set_id = bs.backup_set_id
+JOIN   sys.databases d ON d.database_id = newest.database_id
 ORDER  BY bs.backup_set_id, bmf.family_sequence_number`)
 	perFamily, err := scanRows(rows, err, "last backups", scanBackupInfo)
 	if err != nil {
 		return nil, err
 	}
+	// The rows carry sys.databases' own name for the database, so this is an
+	// exact match; NameKey under the server collation keeps it one should a
+	// row carry another spelling the server calls the same name.
+	collation := s.collation()
 	byName := make(map[string]*DatabaseLastBackups, len(out))
 	for _, l := range out {
-		byName[l.DatabaseName] = l
+		byName[NameKey(collation, l.DatabaseName)] = l
 	}
 	for _, b := range groupBackupFamilies(perFamily) {
-		l := byName[b.DatabaseName]
+		l := byName[NameKey(collation, b.DatabaseName)]
 		if l == nil {
 			continue // a dropped database's history
 		}
+		b.DatabaseName = l.DatabaseName
 		switch b.SetType {
 		case BackupSetDatabase:
 			l.Full = b

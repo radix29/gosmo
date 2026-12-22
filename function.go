@@ -53,7 +53,8 @@ func (t FunctionType) IsCLR() bool {
 // matches, narrowed by the server. The zero ObjectFilter returns every one.
 func (d *Database) UserDefinedFunctions(ctx context.Context, filter ObjectFilter) ([]*UserDefinedFunction, error) {
 	where, args := filter.clause(moduleFilterColumns)
-	return moduleListWhere(ctx, d, "UDFs", userFunctions, functionExtra, where, args, scanFunction)
+	f, err := moduleListWhere(ctx, d, "UDFs", userFunctions, functionExtra, where, args, scanFunction)
+	return keepLocal(f, err, filter, moduleFilterColumns, functionKey)
 }
 
 // ExternalFunctions returns Fabric external functions (sys.objects type XF)
@@ -61,7 +62,8 @@ func (d *Database) UserDefinedFunctions(ctx context.Context, filter ObjectFilter
 // The zero ObjectFilter returns every external function.
 func (d *Database) ExternalFunctions(ctx context.Context, filter ObjectFilter) ([]*UserDefinedFunction, error) {
 	where, args := filter.clause(moduleFilterColumns)
-	return moduleListWhere(ctx, d, "external UDFs", externalFunctions, functionExtra, where, args, scanFunction)
+	f, err := moduleListWhere(ctx, d, "external UDFs", externalFunctions, functionExtra, where, args, scanFunction)
+	return keepLocal(f, err, filter, moduleFilterColumns, functionKey)
 }
 
 var (
@@ -97,7 +99,8 @@ func scanFunction(d *Database, scan func(...any) error) (*UserDefinedFunction, e
 // loading once per connection. The zero ObjectFilter returns every one.
 func (d *Database) SystemFunctions(ctx context.Context, filter ObjectFilter) ([]*UserDefinedFunction, error) {
 	where, args := filter.clause(moduleFilterColumns)
-	return moduleListWhere(ctx, d, "system UDFs", systemFunctions, functionExtra, where, args, scanFunction)
+	f, err := moduleListWhere(ctx, d, "system UDFs", systemFunctions, functionExtra, where, args, scanFunction)
+	return keepLocal(f, err, filter, moduleFilterColumns, functionKey)
 }
 
 // UserDefinedFunctionByName returns one user-defined function, T-SQL or

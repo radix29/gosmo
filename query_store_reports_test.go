@@ -646,10 +646,11 @@ func TestQueryStorePlansFiltersTheWindowInTheJoinNotTheWhere(t *testing.T) {
 }
 
 // TestQueryStoreForcedPlanQueriesFiltersInHaving pins the other structural
-// decision. is_forced_plan belongs in a HAVING over the grouped query, not a
-// WHERE over its rows: a query's non-forced plans still ran in the window,
-// and excluding their rows would report the forced plan's cost as the whole
-// query's.
+// decision. is_forced_plan is not a WHERE over the query's rows: a query's
+// non-forced plans still ran in the window, and excluding their rows would
+// report the forced plan's cost as the whole query's. Nor is it a HAVING over
+// the plans that ran (GSMO-05): a forced plan that did not run in the window
+// would hide its query. It is a join on the query to the plan catalog.
 func TestQueryStoreForcedPlanQueriesFiltersInHaving(t *testing.T) {
 	d := qsRecDB(t, 17, nil, nil)
 	if _, err := d.QueryStore().ForcedPlanQueries(context.Background(), QueryStoreReportOptions{
@@ -662,8 +663,11 @@ func TestQueryStoreForcedPlanQueriesFiltersInHaving(t *testing.T) {
 	if strings.Contains(where, "is_forced_plan") {
 		t.Errorf("is_forced_plan is filtered in the WHERE, which drops the query's other plans:\n%s", where)
 	}
-	if !strings.Contains(call.sql, "HAVING MAX(CAST(p.is_forced_plan AS int)) = 1") {
-		t.Errorf("the forced-plan filter is not a HAVING:\n%s", call.sql)
+	if strings.Contains(call.sql, "HAVING MAX(CAST(p.is_forced_plan AS int)) = 1") {
+		t.Errorf("the forced-plan filter is a HAVING over the plans that ran in the window:\n%s", call.sql)
+	}
+	if !strings.Contains(call.sql, "AS fp  ON fp.query_id = q.query_id") || !strings.Contains(call.sql, "MAX(fp.plan_id) AS forced_plan_id") {
+		t.Errorf("the forced plan is not read from the plan catalog:\n%s", call.sql)
 	}
 }
 

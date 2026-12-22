@@ -193,7 +193,7 @@ func xmlOrSpatialIndexCreate(idx *Index, tableName string, tableDS DataSpace) st
 
 // xmlOrSpatialOptions is the part of an XML or spatial index's WITH list
 // the two share — page fill and locking — plus a spatial index's
-// NORECOMPUTE and compression, which an XML index does not take.
+// NORECOMPUTE and data compression, and an XML index's XML_COMPRESSION.
 func xmlOrSpatialOptions(idx *Index) []string {
 	var o []string
 	if idx.IsPadded {
@@ -213,6 +213,10 @@ func xmlOrSpatialOptions(idx *Index) []string {
 	}
 	if idx.Type == IndexTypeSpatial {
 		o = append(o, compressionOptions(idx.Partitions, rowstoreCompressed)...)
+	} else {
+		// An XML index's partitions are its internal node table's
+		// (indexPartitionCompressionList); always off before 2022.
+		o = append(o, xmlCompressionOptions(idx.Partitions)...)
 	}
 	return o
 }

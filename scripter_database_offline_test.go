@@ -412,10 +412,10 @@ func TestProgrammabilityAndSecurityScriptersGolden(t *testing.T) {
 				[]any{"dbo", int64(1), "SQL_USER", "dbo", scriptWhen, scriptWhen, "INSTANCE", []byte{0x01}, "sa", false, nil}))
 			f.OnFunc(read("FROM   sys.schemas s"), gosmotest.Rows([]any{"dbo", int64(1), "dbo"}, []any{"sales", int64(5), "app_readers"}))
 			f.OnFunc(read("FROM   sys.database_permissions perm"), gosmotest.Rows(
-				[]any{"app_readers", "G", "SELECT", int64(3), "SCHEMA", int64(5), nil, nil, "sales", nil},
-				[]any{"app_user", "W", "EXECUTE", int64(1), "OBJECT_OR_COLUMN", int64(77), nil, "sales", "GetOrders", nil},
-				[]any{"app_user", "D", "UPDATE", int64(1), "OBJECT_OR_COLUMN", int64(901), nil, "sales", "Orders", "Total"},
-				[]any{"reporting_app", "G", "CONNECT", int64(0), "DATABASE", int64(0), nil, nil, nil, nil}))
+				[]any{"app_readers", "G", "SELECT", int64(3), "SCHEMA", int64(5), nil, nil, "sales", nil, ""},
+				[]any{"app_user", "W", "EXECUTE", int64(1), "OBJECT_OR_COLUMN", int64(77), nil, "sales", "GetOrders", nil, ""},
+				[]any{"app_user", "D", "UPDATE", int64(1), "OBJECT_OR_COLUMN", int64(901), nil, "sales", "Orders", "Total", ""},
+				[]any{"reporting_app", "G", "CONNECT", int64(0), "DATABASE", int64(0), nil, nil, nil, nil, ""}))
 		},
 		run: func(ctx context.Context, srv *gosmo.Server) (string, error) {
 			return app(srv).ScriptDatabaseSecurity(ctx)

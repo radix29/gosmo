@@ -3,7 +3,9 @@ package gosmo
 import (
 	"context"
 	"database/sql"
+	"encoding/xml"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -32,10 +34,11 @@ type ExecutionPlan struct {
 
 // ShowplanColumn is the fixed column name SQL Server has used for showplan
 // output since SQL Server 2005; it doesn't change with the server version. A
-// result set of exactly one column with this name is a plan document, not
-// data — capturePlan uses it to tell the two apart, and it is exported so a
-// caller running its own SET SHOWPLAN_XML / SET STATISTICS XML batch can make
-// the same distinction.
+// result set of exactly one column with this name may be a plan document —
+// capturePlan keeps a value from it only when it also is one (its root is
+// ShowPlanXML in the showplan namespace), since an ordinary SELECT can borrow
+// the name as an alias. It is exported so a caller running its own SET
+// SHOWPLAN_XML / SET STATISTICS XML batch can make the same distinction.
 const ShowplanColumn = "Microsoft SQL Server 2005 XML Showplan"
 
 // PlanMode selects which execution plan a capture asks the server for.
@@ -122,7 +125,9 @@ func (d *Database) ActualPlan(ctx context.Context, sqlText string) (*ExecutionPl
 // capturePlan runs sqlText with mode's capture on, then collects every
 // plan document it finds: both SHOWPLAN_XML (whose result sets are the only
 // ones, since no statement runs) and STATISTICS XML (an extra result set
-// appended after each statement's own) name the plan column ShowplanColumn.
+// appended after each statement's own) name the plan column ShowplanColumn,
+// and a value in it counts only if it is a Showplan XML document
+// (isShowplanDocument).
 //
 // Every row of every such set is kept, not just the last. That is a
 // tolerance, not a shape any server has been seen to produce: probed against
@@ -170,7 +175,7 @@ func (d *Database) capturePlan(ctx context.Context, mode PlanMode, sqlText strin
 					if err := rows.Scan(&plan); err != nil {
 						return err
 					}
-					if plan != "" {
+					if isShowplanDocument(plan) {
 						plans = append(plans, plan)
 					}
 				}
@@ -191,4 +196,23 @@ func (d *Database) capturePlan(ctx context.Context, mode PlanMode, sqlText strin
 		return nil, fmt.Errorf("gosmo: capture execution plan: no plan was returned")
 	}
 	return &ExecutionPlan{XML: plans[len(plans)-1], All: plans}, nil
+}
+
+// showplanNamespace is the XML namespace of every Showplan XML document.
+const showplanNamespace = "http://schemas.microsoft.com/sqlserver/2004/07/showplan"
+
+// isShowplanDocument reports whether s is a Showplan XML document: its root
+// element is ShowPlanXML in showplanNamespace. Only the root is read, so a
+// large plan costs no more than its first element.
+func isShowplanDocument(s string) bool {
+	dec := xml.NewDecoder(strings.NewReader(s))
+	for {
+		tok, err := dec.Token()
+		if err != nil {
+			return false
+		}
+		if se, ok := tok.(xml.StartElement); ok {
+			return se.Name.Local == "ShowPlanXML" && se.Name.Space == showplanNamespace
+		}
+	}
 }
