@@ -321,7 +321,7 @@ func (c *scheduleRowsConn) QueryContext(context.Context, string, []driver.NamedV
 
 type scheduleRows struct{ left int }
 
-func (*scheduleRows) Columns() []string { return make([]string, 16) }
+func (*scheduleRows) Columns() []string { return make([]string, 17) }
 func (*scheduleRows) Close() error      { return nil }
 func (r *scheduleRows) Next(dest []driver.Value) error {
 	if r.left == 0 {
@@ -334,7 +334,7 @@ func (r *scheduleRows) Next(dest []driver.Value) error {
 		int64(SubdayOnce), int64(0), int64(0),
 		int64(0), int64(20261004), int64(noEndDateYYYYMMDD),
 		int64(10000), int64(235959),
-		stamp, stamp, "sa",
+		stamp, stamp, "sa", "B5C1E7A0-0000-0000-0000-000000000001",
 	})
 	return nil
 }

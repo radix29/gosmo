@@ -178,3 +178,43 @@ func TestPolicyFacetCatalogReturnsItsOwnSlice(t *testing.T) {
 		t.Error("found a facet that does not exist")
 	}
 }
+
+// The answers are Microsoft's library's (Condition.IsEnumerable and
+// PolicyStore.EnumTargetSetConditions, 17.0, 2026-12-22).
+func TestPolicyTargetLevelAccepts(t *testing.T) {
+	db := facetInfo(t, "IDatabaseOptions").Targets[0].Levels[0]
+	name := &PolicyAttribute{Name: "Name", TypeClass: "String"}
+	x := &PolicyConstant{Type: "System.String", Value: "x"}
+	cmp := func(op string, right PolicyExpr) PolicyExpr { return &PolicyOperator{Op: op, Left: name, Right: right} }
+	fn := func(name string, args ...PolicyExpr) PolicyExpr { return &PolicyFunction{Name: name, Args: args} }
+	for _, tc := range []struct {
+		name             string
+		e                PolicyExpr
+		accepts, onEvent bool
+	}{
+		{"=", cmp("=", x), true, true},
+		{"LIKE", cmp("LIKE", x), true, true},
+		{"NOT LIKE in parentheses", &PolicyGroup{Expr: cmp("NOT LIKE", x)}, true, true},
+		{"True", cmp("=", fn("True")), true, false},
+		{"Enum", cmp("=", fn("Enum", x, x)), true, false},
+		{"AND", &PolicyOperator{Op: "AND", Left: cmp("=", x), Right: cmp("!=", x)}, true, false},
+		{"IN", cmp("IN", fn("Array", x)), false, false},
+		{"DateTime", cmp("=", fn("DateTime", x)), false, false},
+		{"a function below AND", &PolicyOperator{Op: "AND", Left: cmp("=", x), Right: cmp("=", fn("Upper", x))}, false, false},
+		{"unknown", &PolicyUnknownExpr{Name: "Odd", XML: "<Odd/>"}, false, false},
+	} {
+		if got := db.Accepts("Database", tc.e); got != tc.accepts {
+			t.Errorf("%s: Accepts = %v", tc.name, got)
+		}
+		if got := db.AcceptsOnChange(tc.e); got != tc.onEvent {
+			t.Errorf("%s: AcceptsOnChange = %v", tc.name, got)
+		}
+	}
+	if db.Accepts("IDatabaseOptions", cmp("=", x)) || db.Accepts("Database", nil) {
+		t.Error("a logical facet, or no expression, restricts a level")
+	}
+	table := facetInfo(t, "Table").Targets[0].Levels[1]
+	if !table.Accepts("Table", cmp("=", x)) || table.AcceptsOnChange(cmp("=", x)) {
+		t.Error("a table level takes a Table condition, but not on change")
+	}
+}

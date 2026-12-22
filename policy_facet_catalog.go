@@ -68,9 +68,42 @@ type PolicyFacetTarget struct {
 type PolicyFacetTargetLevel struct {
 	TypeSkeleton string
 	Name         string
-	// Object is the SMO class at this level. A condition can restrict the
-	// level when its facet AppliesTo that class.
+	// Object is the SMO class at this level.
 	Object string
+}
+
+// Accepts reports whether a condition on facet testing e can restrict the
+// level, by the rule of Microsoft's library: the facet is the level's own class
+// (Database, not Database Options, though both apply to a database), and e
+// becomes a filter on a query, which IN, NOT IN and every function other than
+// True, False and Enum cannot. The server does not check it. It checks another
+// rule for a policy evaluated on change: see AcceptsOnChange.
+func (l PolicyFacetTargetLevel) Accepts(facet string, e PolicyExpr) bool {
+	if facet != l.Object || e == nil {
+		return false
+	}
+	ok := true
+	InspectPolicyExpr(e, func(e PolicyExpr) bool {
+		switch e := e.(type) {
+		case *PolicyOperator:
+			ok = ok && e.Op != "IN" && e.Op != "NOT IN"
+		case *PolicyFunction:
+			ok = ok && (e.Name == "True" || e.Name == "False" || e.Name == "Enum")
+		case *PolicyUnknownExpr:
+			ok = false
+		}
+		return ok
+	})
+	return ok
+}
+
+// AcceptsOnChange reports whether a condition testing e can restrict the level
+// for a policy evaluated on change: only a database can be restricted, by a
+// comparison of its name (PolicyNameCondition). The server refuses any other,
+// and a second restricted level, with Msg 34016.
+func (l PolicyFacetTargetLevel) AcceptsOnChange(e PolicyExpr) bool {
+	kind, _ := PolicyNameCondition(e)
+	return l.Name == "Database" && kind != 0
 }
 
 // PolicyFacetProperty is a property a condition can test.

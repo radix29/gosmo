@@ -77,8 +77,11 @@ const noEndDateYYYYMMDD = 99991231
 // Schedule represents a shared SQL Server Agent schedule
 // (msdb.dbo.sysschedules), which may be attached to more than one job.
 type Schedule struct {
-	server               *Server
-	ID                   int
+	server *Server
+	ID     int
+	// UID is the schedule_uid, by which a policy refers to its schedule
+	// (Policy.ScheduleUID).
+	UID                  string
 	Name                 string
 	Enabled              bool
 	FreqType             ScheduleFreqType
@@ -105,7 +108,8 @@ const scheduleColumns = `sch.schedule_id, sch.name, sch.enabled, sch.freq_type, 
        sch.freq_subday_type, sch.freq_subday_interval, sch.freq_relative_interval,
        sch.freq_recurrence_factor, sch.active_start_date, sch.active_end_date,
        sch.active_start_time, sch.active_end_time,
-       sch.date_created, sch.date_modified, ISNULL(l.name, '')`
+       sch.date_created, sch.date_modified, ISNULL(l.name, ''),
+       CONVERT(nvarchar(36), sch.schedule_uid)`
 
 const scheduleFrom = `FROM   msdb.dbo.sysschedules sch
 LEFT   JOIN master.sys.server_principals l ON l.sid = sch.owner_sid`
@@ -134,7 +138,7 @@ func scanSchedule(s *Server, scan func(dest ...any) error) (*Schedule, error) {
 		&sch.FreqSubdayType, &sch.FreqSubdayInterval, &sch.FreqRelativeInterval,
 		&sch.FreqRecurrenceFactor, &startDate, &endDate,
 		&sch.ActiveStartTime, &sch.ActiveEndTime,
-		&sch.CreateDate, &sch.ModifyDate, &sch.OwnerLoginName,
+		&sch.CreateDate, &sch.ModifyDate, &sch.OwnerLoginName, &sch.UID,
 	); err != nil {
 		return nil, err
 	}
@@ -426,7 +430,8 @@ const jobScheduleProcColumns = `js.schedule_id, js.name, js.enabled, js.freq_typ
        js.freq_subday_type, js.freq_subday_interval, js.freq_relative_interval,
        js.freq_recurrence_factor, js.active_start_date, js.active_end_date,
        js.active_start_time, js.active_end_time,
-       js.date_created, ISNULL(sch.date_modified, js.date_created), ISNULL(l.name, '')`
+       js.date_created, ISNULL(sch.date_modified, js.date_created), ISNULL(l.name, ''),
+       CONVERT(nvarchar(36), js.schedule_uid)`
 
 // Schedules returns every schedule attached to the job. On a JobRef the job
 // is looked up by name first (see Server.JobRef).
