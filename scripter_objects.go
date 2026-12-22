@@ -23,6 +23,10 @@ import (
 // the ALTER TABLE ... ADD CONSTRAINT it really is — CREATE INDEX cannot
 // recreate it. The index's extended properties follow, and a constraint's
 // own with them (ScriptOptions.ExtendedProperties).
+//
+// An index of a type with no CREATE form here — a vector index, a hash
+// index, a type a newer SQL Server adds — is refused with ErrUnsupported
+// unless only its DROP is asked for.
 func (sc *Scripter) ScriptIndex(ctx context.Context, schema, table, name string) (string, error) {
 	if err := requireSchema("script index", schema, table); err != nil {
 		return "", err
@@ -42,6 +46,12 @@ func (sc *Scripter) ScriptIndex(ctx context.Context, schema, table, name string)
 	if err := hiddenDefinitionRefusal("index "+QuoteName(idx.Name)+" on "+qualifiedName(schema, table),
 		sc.opts.verb(), nil, []*Index{idx}, nil); err != nil {
 		return "", err
+	}
+	// Refused before the DROP is written: DROP + CREATE with nothing to
+	// create would lose the index.
+	if sc.opts.verb() != ScriptDrop && !idx.IsPrimaryKey && !idx.IsUniqueConstraint && !idx.isScriptable() {
+		return "", unsupportedf("gosmo: script index %s on %s: no CREATE form for this %s index",
+			QuoteName(idx.Name), qualifiedName(schema, table), idx.Type)
 	}
 	// The table's own data space decides whether the index needs its ON
 	// clause (indexDataSpaceClause).

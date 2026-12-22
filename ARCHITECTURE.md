@@ -488,6 +488,7 @@ The instance and database halves pair up: `ServerResourceStat` and
 | `Table.Indexes`       | `t.Indexes(ctx)` / `t.IndexByName(ctx, name)` |
 | Index and key listings, names and flags only | `db.IndexSummaries(ctx, schema, name)` (table or indexed view) / `db.KeySummaries(ctx, schema, name)` (primary key, unique constraints, foreign keys) — one lean read, no `TableByName`; `ErrNotFound` when missing or invisible |
 | XML indexes           | `t.XMLIndexes(ctx)` → `[]*XMLIndex` (primary/secondary/selective, and which primary) |
+| JSON indexes (SQL Server 2025) | `Index.JSONPaths` / `Index.OptimizeForArraySearch` on an index of type `IndexTypeJSON`, scripted as `CREATE JSON INDEX`; an index type with no `CREATE` form (vector, hash) is refused by `ScriptIndex` with `ErrUnsupported` and left as a comment by `ScriptTable` |
 | `Table.ForeignKeys`   | `t.ForeignKeys(ctx)` / `t.ForeignKeyByName(ctx, name)`; `t.ReferencingForeignKeys(ctx)` — the keys that reference the table, with their `DeleteAction`/`UpdateAction` (`ForeignKey.Schema`/`TableName` name the table a key is on), and `complete`: false when a key on a table the login cannot see does or may reference it |
 | `Table.Checks`        | `t.CheckConstraints(ctx)`             |
 | Graph edge constraints | `t.EdgeConstraints(ctx)` → `[]*EdgeConstraint` (2019+; empty below); `t.ReferencingEdgeConstraints(ctx)` — the constraints naming a node table in a clause (`Schema`/`TableName` set), with `complete` as for `ReferencingForeignKeys` |

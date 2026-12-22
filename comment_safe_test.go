@@ -69,6 +69,9 @@ func TestScriptCommentsContainHostileNames(t *testing.T) {
 			return scriptIndex(&Index{Name: n, Type: IndexTypeXML, KeyColumns: []IndexColumn{{Name: "doc"}}},
 				qualifiedName(n, n), DataSpace{}, DefaultScriptOptions())
 		},
+		"index of an unknown type": func(n string) string {
+			return scriptIndex(&Index{Name: n, Type: IndexType(n)}, qualifiedName(n, n), DataSpace{}, DefaultScriptOptions())
+		},
 		"hypothetical index": func(n string) string {
 			return scriptIndex(&Index{Name: n, Type: IndexTypeNonClustered, IsHypothetical: true,
 				KeyColumns: []IndexColumn{{Name: "c"}}}, qualifiedName(n, n), DataSpace{}, DefaultScriptOptions())

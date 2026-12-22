@@ -104,6 +104,14 @@ type Index struct {
 	BoundingBox    *SpatialBoundingBox
 	GridLevels     SpatialGridLevels
 	CellsPerObject int
+	// JSONPaths and OptimizeForArraySearch describe a JSON index
+	// (sys.json_indexes, SQL Server 2025): the SQL/JSON paths its FOR (…)
+	// names, sorted — the catalog keeps no order — and its
+	// OPTIMIZE_FOR_ARRAY_SEARCH option. An index created without FOR covers
+	// the whole document and has the one path "$". Both are zero for every
+	// other index type.
+	JSONPaths              []string
+	OptimizeForArraySearch bool
 }
 
 // DataCompression is the index's DATA_COMPRESSION: its first partition's
@@ -194,7 +202,8 @@ func (c IndexColumn) ref() string {
 //
 // Two queries, whatever the index count: one for the indexes, one for every
 // index column on the object at once — and two more, for the paths and
-// namespaces, only when the table has a selective XML index. Fetching each index's columns inside the
+// namespaces, only when the table has a selective XML index, and likewise two
+// only when it has a JSON one. Fetching each index's columns inside the
 // loop over the indexes cost a query per index, and Database.query pins its
 // own pooled connection and issues its own USE, so a table with 20 indexes ran
 // 42 round trips across 21 connections — with the outer one held throughout,
@@ -214,6 +223,9 @@ func (t *Table) Indexes(ctx context.Context) ([]*Index, error) {
 		return nil, err
 	}
 	if err := t.attachSelectiveXML(ctx, indexes); err != nil {
+		return nil, err
+	}
+	if err := t.attachJSONIndexes(ctx, indexes); err != nil {
 		return nil, err
 	}
 	return indexes, nil
@@ -239,6 +251,9 @@ func (t *Table) IndexByName(ctx context.Context, name string) (*Index, error) {
 		return nil, err
 	}
 	if err := t.attachSelectiveXML(ctx, indexes); err != nil {
+		return nil, err
+	}
+	if err := t.attachJSONIndexes(ctx, indexes); err != nil {
 		return nil, err
 	}
 	return indexes[0], nil
@@ -495,7 +510,7 @@ WHERE  ic.object_id ` + object
 
 // indexTypeFromDesc maps sys.indexes.type_desc to an IndexType. A type_desc
 // with no case here — NONCLUSTERED HASH, whose verbatim text is
-// IndexTypeNonClusteredHash, or a type a newer SQL Server adds — is carried
+// IndexTypeNonClusteredHash, JSON, or a type a newer SQL Server adds — is carried
 // through as the server's own text rather than left empty, so a caller
 // displays the real type instead of nothing.
 func indexTypeFromDesc(desc string) IndexType {
