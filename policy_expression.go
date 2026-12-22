@@ -325,7 +325,8 @@ func (c *PolicyCondition) ParseExpression() (PolicyExpr, error) {
 // XML element is an error.
 //
 // PolicyExecutionDetail.ResultDetail is not such an expression: its elements
-// also carry results, and parse as unknown.
+// also carry results, and parse as unknown. ParsePolicyResult
+// reads it.
 func ParsePolicyExpr(s string) (PolicyExpr, error) {
 	n, err := parsePolicyXML(s)
 	if err != nil {

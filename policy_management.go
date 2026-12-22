@@ -614,7 +614,7 @@ type PolicyExecutionDetail struct {
 	ExecutionDate time.Time
 	Succeeded     bool
 	// ResultDetail is the evaluated expression with each clause's actual
-	// value: XML.
+	// value: XML, which ParseResult reads.
 	ResultDetail     string
 	ExceptionMessage string
 	Exception        string
