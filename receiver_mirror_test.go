@@ -26,7 +26,9 @@ import (
 
 // receiverMirrorExceptions lists Set<X> methods that deliberately leave the
 // field <X> as it was, keyed "Type.Method".
-var receiverMirrorExceptions = map[string]string{}
+var receiverMirrorExceptions = map[string]string{
+	"Policy.SetEnabled": "it is an Alter, which reads the whole policy again",
+}
 
 func TestEverySetterMirrorsItsField(t *testing.T) {
 	fset := token.NewFileSet()

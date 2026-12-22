@@ -2,8 +2,8 @@ classDiagram
 
     %% =========================================================
     %% Policy-Based Management — msdb.dbo.syspolicy_*
-    %% (policy_management.go reads, policy_facet_catalog.go,
-    %% policy_expression.go)
+    %% (policy_management.go reads, policy_management_write.go,
+    %% policy_facet_catalog.go, policy_expression.go)
     %% =========================================================
 
     class Policies {
@@ -11,15 +11,22 @@ classDiagram
         +Server() *Server
         +Policies() []*Policy
         +PolicyByName(name) *Policy
+        +PolicyRef(name) *Policy
+        +CreatePolicy(req) *Policy
         +Conditions() []*PolicyCondition
         +ConditionByName(name) *PolicyCondition
+        +ConditionRef(name) *PolicyCondition
+        +CreateCondition(req) *PolicyCondition
         +Facets() []*PolicyFacet
         +Categories() []*PolicyCategory
         +CategoryByName(name) *PolicyCategory
+        +CategoryRef(name) *PolicyCategory
+        +CreateCategory(req) *PolicyCategory
         +CategorySubscriptions() []*PolicyCategorySubscription
         +ObjectSets() []*PolicyObjectSet
         +ObjectSetByName(name) *PolicyObjectSet
         +Configuration() *PolicyConfiguration
+        +SetConfiguration(PolicyConfigurationChanges) error
         +History(filter) []*PolicyExecution
         +HistoryDetails(filter) []*PolicyExecutionDetail
         +HealthState() []*PolicyHealthState
@@ -41,6 +48,10 @@ classDiagram
         +Description / HelpText / HelpLink
         +CreatedBy / CreateDate / ModifiedBy / ModifyDate
         +Server() *Server
+        +Alter(PolicyChanges) error
+        +SetEnabled(on) error
+        +Rename(newName) error
+        +Drop() error
     }
 
     class PolicyEvaluationMode {
@@ -65,6 +76,9 @@ classDiagram
         +Server() *Server
         +DependentPolicies() []*Policy
         +ParseExpression() PolicyExpr
+        +Alter(PolicyConditionChanges) error
+        +Rename(newName) error
+        +Drop() error
     }
 
     class PolicyExpr {
@@ -143,6 +157,9 @@ classDiagram
         +Name string
         +MandateDatabaseSubscriptions bool
         +Server() *Server
+        +SetMandateDatabaseSubscriptions(on) error
+        +Rename(newName) error
+        +Drop() error
     }
 
     class PolicyCategorySubscription {
@@ -168,6 +185,12 @@ classDiagram
         +Type string
         +IsEnabled bool
         +Levels []*PolicyTargetSetLevel
+    }
+
+    class PolicyTargetSpec {
+        +TypeSkeleton string
+        +IsEnabled bool
+        +Levels []PolicyTargetLevelSpec
     }
 
     class PolicyTargetSetLevel {
@@ -242,5 +265,6 @@ classDiagram
     PolicyFacetProperty --> PolicyPropertyType : Type
     PolicyObjectSet *-- PolicyTargetSet : TargetSets
     PolicyTargetSet *-- PolicyTargetSetLevel : Levels
+    Policy ..> PolicyTargetSpec : CreatePolicyRequest / PolicyChanges
     PolicyTargetSetLevel --> PolicyCondition : ConditionID
     PolicyExecution "1" --> "*" PolicyExecutionDetail : ExecutionID
