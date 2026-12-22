@@ -481,6 +481,7 @@ The instance and database halves pair up: `ServerResourceStat` and
 | `Database.Tables` (no-I/O handle) | `db.TableRef(schema, name)` — works under `WithScript`, where `TableByName`'s catalog read has nothing to find |
 | `Table.Columns`       | `t.Columns(ctx)`                      |
 | `Table.Indexes`       | `t.Indexes(ctx)` / `t.IndexByName(ctx, name)` |
+| Index and key listings, names and flags only | `db.IndexSummaries(ctx, schema, name)` (table or indexed view) / `db.KeySummaries(ctx, schema, name)` (primary key, unique constraints, foreign keys) — one lean read, no `TableByName`; `ErrNotFound` when missing or invisible |
 | XML indexes           | `t.XMLIndexes(ctx)` → `[]*XMLIndex` (primary/secondary/selective, and which primary) |
 | `Table.ForeignKeys`   | `t.ForeignKeys(ctx)` / `t.ForeignKeyByName(ctx, name)`; `t.ReferencingForeignKeys(ctx)` — the keys that reference the table, with their `DeleteAction`/`UpdateAction` (`ForeignKey.Schema`/`TableName` name the table a key is on), and `complete`: false when a key on a table the login cannot see does or may reference it |
 | `Table.Checks`        | `t.CheckConstraints(ctx)`             |
@@ -2685,10 +2686,16 @@ anything the caller wrote. `Connect` and `ConnectionString` fail with an
 `*ExtraParamError` naming the key.
 
 `dial timeout` is the one parameter that is both: gosmo writes it from
-`ConnectTimeout`, rounded up to whole seconds like `connection timeout`,
-because the driver applies `connection timeout` only after the TCP dial and
-otherwise dials on its own 15 s default. An `ExtraParams` entry for it replaces
-that default instead of being refused.
+`ConnectTimeout`, rounded up to whole seconds, since the driver otherwise dials
+on its own 15 s default. An `ExtraParams` entry for it replaces that default
+instead of being refused.
+
+gosmo writes `connection timeout=0`: the driver's timeout covers every read on
+the socket, queries and their cancellation included. `loginConnector`
+(`connection_timeout.go`) instead bounds login I/O by `ConnectTimeout`, clears
+the deadline once logged in, and keeps only a per-write bound. Every native
+connector dial goes through `newLoginConnector`, sign-in probes too. Another
+client using `ConnectionString` must bound login I/O itself.
 
 `ConnectionOptions.ConnectionString(maskSecrets)` renders the DSN gosmo would
 dial with, without dialling — for a UI's "copy connection string", a log line,
