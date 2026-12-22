@@ -2,9 +2,19 @@ package gosmo
 
 import (
 	"fmt"
+	"slices"
 	"strings"
+	"sync"
 	"time"
+	"unicode"
+	"unicode/utf16"
+
+	"golang.org/x/text/width"
 )
+
+// binaryCollation is the collation clause compares names under: code point
+// order, no equivalences of its own, on every supported version.
+const binaryCollation = "Latin1_General_100_BIN2"
 
 // object_filter.go narrows a catalog listing at the server. It is what an
 // Object Explorer-style folder filter ("show me the tables whose name contains
@@ -14,10 +24,11 @@ import (
 // TextOp is one comparison a text criterion makes.
 type TextOp int
 
-// TextEquals and TextNotEquals compare with SQL's `=` and `<>`, which pad the
-// shorter side with spaces: `Orders ` equals `Orders`. TextContains and
-// TextNotContains compare with LIKE, where a Unicode value's trailing spaces
-// are characters like any other. MatchText is the same comparison in Go.
+// TextEquals and TextNotEquals compare whole names, ignoring trailing spaces
+// as SQL's `=` and `<>` do: `Orders ` equals `Orders`. TextContains and
+// TextNotContains look for the text anywhere in the name, where trailing
+// spaces are characters like any other, as in LIKE. MatchText defines the
+// comparison; the pushed-down clause decides exactly the same.
 const (
 	TextContains TextOp = iota
 	TextNotContains
@@ -25,12 +36,16 @@ const (
 	TextNotEquals
 )
 
-// MatchText reports whether got satisfies the criterion op/want exactly as
-// ObjectFilter's pushed-down clause decides it, for a caller that filters a
-// listing itself (one read before a filter was set, or a folder whose filter
-// cannot be pushed down) and must agree with the server-side answer.
+// MatchText reports whether got satisfies the criterion op/want. It is the
+// definition ObjectFilter's pushed-down clause implements exactly, for a
+// caller that filters a listing itself (one read before a filter was set)
+// and must agree with the server-side answer.
 //
-//   - Case is ignored, as the clause's LOWER on both sides ignores it.
+//   - Each character is compared by its fold (see foldRune): case is ignored
+//     (Unicode simple lower case) and fullwidth and halfwidth forms equal
+//     their ordinary ones, so `wide_Ａ` equals `wide_a`. Nothing else is
+//     folded: accents, ignorable characters and the database's collation do
+//     not take part, so the answer is the same on every database.
 //   - Equals and Not Equals ignore trailing U+0020 on both sides (SQL's
 //     padding rule, as NameKey applies it). Without that, `[Orders ]` matches
 //     neither "Name equals Orders" nor "Name does not equal Orders" when one
@@ -44,17 +59,136 @@ func MatchText(op TextOp, got, want string) bool {
 	if want == "" {
 		return true
 	}
-	got, want = strings.ToLower(got), strings.ToLower(want)
 	switch op {
 	case TextNotContains:
-		return !strings.Contains(got, want)
+		return !strings.Contains(foldText(got), foldText(want))
 	case TextEquals:
-		return strings.TrimRight(got, " ") == strings.TrimRight(want, " ")
+		return foldText(strings.TrimRight(got, " ")) == foldText(strings.TrimRight(want, " "))
 	case TextNotEquals:
-		return strings.TrimRight(got, " ") != strings.TrimRight(want, " ")
+		return foldText(strings.TrimRight(got, " ")) != foldText(strings.TrimRight(want, " "))
 	default: // TextContains
-		return strings.Contains(got, want)
+		return strings.Contains(foldText(got), foldText(want))
 	}
+}
+
+// foldRune is the key MatchText compares a character by: its ordinary-width
+// form, lower-cased.
+func foldRune(r rune) rune {
+	if f := width.LookupRune(r).Folded(); f != 0 {
+		r = f
+	}
+	return unicode.ToLower(r)
+}
+
+// foldText is s with every character replaced by its foldRune.
+func foldText(s string) string { return strings.Map(foldRune, s) }
+
+// foldClasses maps a fold key to every character whose foldRune is that key,
+// for keys shared by more than one character; built on first use.
+var foldClasses = sync.OnceValue(func() map[rune][]rune {
+	m := map[rune][]rune{}
+	add := func(r rune) {
+		if k := foldRune(r); k != r {
+			m[k] = append(m[k], r)
+		}
+	}
+	// Width forms are all in the BMP; outside it only case maps a character.
+	for r := rune(0); r <= 0xFFFF; r++ {
+		if r < 0xD800 || r > 0xDFFF {
+			add(r)
+		}
+	}
+	for _, cr := range unicode.CaseRanges {
+		for r := rune(max(cr.Lo, 0x10000)); r <= rune(cr.Hi); r++ {
+			add(r)
+		}
+	}
+	for k, rs := range m {
+		if foldRune(k) == k {
+			rs = append(rs, k)
+		}
+		slices.Sort(rs)
+		m[k] = slices.Compact(rs)
+	}
+	return m
+})
+
+// foldPattern returns the body of a LIKE pattern that, compared under a
+// binary collation, matches exactly the text whose foldText is foldText(s):
+// each character becomes the bracket class of every character with the same
+// fold, LIKE syntax escaped for ESCAPE '\'. ok is false when a character's
+// class has a member outside the BMP alongside others: a non-SC binary
+// collation matches a bracket class one UTF-16 unit at a time, so such a
+// class cannot be written.
+func foldPattern(s string) (pattern string, ok bool) {
+	classes := foldClasses()
+	var b strings.Builder
+	for _, r := range s {
+		members, shared := classes[foldRune(r)]
+		if !shared {
+			b.WriteString(likeEscape(string(r)))
+			continue
+		}
+		b.WriteByte('[')
+		for _, m := range members {
+			if m > 0xFFFF {
+				return "", false
+			}
+			if strings.ContainsRune(`\%_[]^-`, m) {
+				b.WriteByte('\\')
+			}
+			b.WriteRune(m)
+		}
+		b.WriteByte(']')
+	}
+	return b.String(), true
+}
+
+// pushable reports whether clause sends c to the server; a criterion it
+// cannot write exactly is left to keepLocal instead.
+func (c TextCriterion) pushable() bool {
+	if c.Value == "" {
+		return false
+	}
+	_, ok := foldPattern(c.Value)
+	return ok
+}
+
+// keepLocal applies, in Go, the text criteria clause could not push down for
+// cols (see TextCriterion.pushable) to a listing read with that clause; key
+// gives an item's schema and name. Without such criteria it returns items as
+// they are.
+func keepLocal[T any](items []T, err error, f ObjectFilter, cols filterColumns, key func(T) (schema, name string)) ([]T, error) {
+	if err != nil {
+		return items, err
+	}
+	local := func(col string, criteria []TextCriterion) []TextCriterion {
+		var out []TextCriterion
+		for _, c := range criteria {
+			if col != "" && c.Value != "" && !c.pushable() {
+				out = append(out, c)
+			}
+		}
+		return out
+	}
+	byName, bySchema := local(cols.name, f.Name), local(cols.schema, f.Schema)
+	if len(byName) == 0 && len(bySchema) == 0 {
+		return items, nil
+	}
+	return slices.DeleteFunc(items, func(it T) bool {
+		schema, name := key(it)
+		for _, c := range byName {
+			if !MatchText(c.Op, name, c.Value) {
+				return true
+			}
+		}
+		for _, c := range bySchema {
+			if !MatchText(c.Op, schema, c.Value) {
+				return true
+			}
+		}
+		return false
+	}), nil
 }
 
 // DateOp is one comparison a date criterion makes. All three work on whole
@@ -87,9 +221,10 @@ type DateCriterion struct {
 // they are AND-ed, never OR-ed — and a zero ObjectFilter narrows nothing, so
 // the unfiltered listing is the same call with an empty one.
 //
-// Matching is case-insensitive regardless of the database's collation (see
-// the note on clause), which is the behaviour a user typing into a filter box
-// expects and the one a case-sensitive database would otherwise break.
+// Text matching is MatchText's, case- and width-insensitive regardless of the
+// database's collation (see the note on clause), which is the behaviour a
+// user typing into a filter box expects and the one a case-sensitive database
+// would otherwise break.
 type ObjectFilter struct {
 	Name    []TextCriterion
 	Schema  []TextCriterion
@@ -125,10 +260,18 @@ type filterColumns struct {
 // Two rules decide whether pushing a filter down is safe at all, and both are
 // implemented here rather than left to the caller:
 //
-//   - **Case.** Both sides are wrapped in LOWER, so the comparison does not
-//     depend on the database's collation. Under a case-sensitive collation a
-//     bare LIKE would drop rows a case-insensitive caller expects to keep,
-//     which is worse than not filtering at all.
+//   - **Same answer as MatchText.** A collation's equivalences (width, kana,
+//     ignorable characters, its own case tables) differ from MatchText's and
+//     from one database to the next, and a caller that filters the result
+//     again with MatchText would then lose an object under both Equals and
+//     Not Equals. So no collation decides: the column is compared under a
+//     binary collation against foldPattern, a pattern listing every
+//     character with the same fold, which is MatchText exactly — for the
+//     negative operators as much as the positive ones. Equals compares
+//     RTRIM(column) to the pattern without wildcards: `=`'s padding, as
+//     MatchText applies it, behind a DATALENGTH test that keeps it as cheap
+//     as a LOWER(column) = LOWER(@p) comparison. A value foldPattern cannot
+//     write is not sent at all; keepLocal applies it after the read.
 //   - **Wildcards.** The user's text goes through likeEscape and the pattern
 //     carries ESCAPE, so `%`, `_` and `[` in an object name are matched
 //     literally rather than as pattern syntax.
@@ -148,20 +291,28 @@ func (f ObjectFilter) clause(cols filterColumns) (string, []any) {
 			return
 		}
 		for _, c := range criteria {
-			if c.Value == "" {
+			if !c.pushable() {
 				continue
 			}
 			switch c.Op {
 			case TextEquals:
-				fmt.Fprintf(&b, " AND LOWER(%s) = LOWER(%s)", col, arg(c.Value))
+				// Every match is exactly as long, in UTF-16 units, as the
+				// trimmed value (each class member is a BMP character), so a
+				// DATALENGTH test — no collation involved — rejects most
+				// rows before the pattern is tried.
+				v := strings.TrimRight(c.Value, " ")
+				p, _ := foldPattern(v)
+				fmt.Fprintf(&b, " AND DATALENGTH(RTRIM(%s)) = %s AND RTRIM(%s) COLLATE %s LIKE %s ESCAPE '\\'",
+					col, arg(2*len(utf16.Encode([]rune(v)))), col, binaryCollation, arg(p))
 			case TextNotEquals:
-				fmt.Fprintf(&b, " AND LOWER(%s) <> LOWER(%s)", col, arg(c.Value))
+				p, _ := foldPattern(strings.TrimRight(c.Value, " "))
+				fmt.Fprintf(&b, " AND RTRIM(%s) COLLATE %s NOT LIKE %s ESCAPE '\\'", col, binaryCollation, arg(p))
 			case TextNotContains:
-				fmt.Fprintf(&b, " AND LOWER(%s) NOT LIKE LOWER(%s) ESCAPE '\\'",
-					col, arg("%"+likeEscape(c.Value)+"%"))
+				p, _ := foldPattern(c.Value)
+				fmt.Fprintf(&b, " AND (%s) COLLATE %s NOT LIKE %s ESCAPE '\\'", col, binaryCollation, arg("%"+p+"%"))
 			default: // TextContains
-				fmt.Fprintf(&b, " AND LOWER(%s) LIKE LOWER(%s) ESCAPE '\\'",
-					col, arg("%"+likeEscape(c.Value)+"%"))
+				p, _ := foldPattern(c.Value)
+				fmt.Fprintf(&b, " AND (%s) COLLATE %s LIKE %s ESCAPE '\\'", col, binaryCollation, arg("%"+p+"%"))
 			}
 		}
 	}

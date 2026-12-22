@@ -164,8 +164,8 @@ func TestSecurityScriptRefusesHiddenOwnership(t *testing.T) {
 				row: []driver.Value{"sa", []byte{1}},
 			}, cannedRow{match: "HAS_PERMS_BY_NAME", cols: []string{"allowed"}, row: []driver.Value{true}},
 				cannedRow{match: "FROM   sys.database_permissions perm",
-					cols: []string{"grantee", "state", "permission", "class", "class_desc", "major_id", "kind", "schema", "name", "column"},
-					row:  []driver.Value{"public", "G", "CONNECT", int64(0), "DATABASE", int64(0), nil, nil, nil, nil}})
+					cols: []string{"grantee", "state", "permission", "class", "class_desc", "major_id", "kind", "schema", "name", "column", "grantor"},
+					row:  []driver.Value{"public", "G", "CONNECT", int64(0), "DATABASE", int64(0), nil, nil, nil, nil, ""}})
 			sc := NewScripter(d, DefaultScriptOptions())
 			var script string
 			var err error

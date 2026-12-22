@@ -31,7 +31,9 @@ type Dependency struct {
 // referenced_id NULL, so a join on it alone dropped the edge (Dependents had
 // the mirror-image bug). Such a reference is resolved here by name, the way
 // the module's owner calling it would: the referencing object's own schema
-// first, then dbo; it comes back with IsCallerDependent set. A reference to
+// first, then dbo, taking only an object EXEC can run (callerDependentTarget),
+// so a table that merely shares the name is not reported as the EXEC's
+// target; it comes back with IsCallerDependent set. A reference to
 // an object that does not exist resolves to nothing and is left out, as
 // before. Several references to one object are one edge: schema-bound if any
 // is, caller-dependent only if every one is.
@@ -44,14 +46,8 @@ SELECT SCHEMA_NAME(o.schema_id), o.name, o.type_desc,
        CAST(MAX(CAST(sed.is_schema_bound_reference AS int)) AS bit),
        CAST(MIN(CASE WHEN sed.referenced_id IS NULL THEN 1 ELSE 0 END) AS bit)
 FROM   sys.sql_expression_dependencies sed
-JOIN   sys.objects o ON o.object_id = COALESCE(sed.referenced_id,
-           CASE WHEN sed.referenced_schema_name IS NULL
-                 AND sed.referenced_database_name IS NULL
-                 AND sed.referenced_server_name IS NULL
-           THEN COALESCE(
-               OBJECT_ID(QUOTENAME(OBJECT_SCHEMA_NAME(sed.referencing_id)) + N'.' + QUOTENAME(sed.referenced_entity_name)),
-               OBJECT_ID(N'[dbo].' + QUOTENAME(sed.referenced_entity_name)))
-           END)
+` + callerDependentTarget + `
+JOIN   sys.objects o ON o.object_id = ` + resolvedReferencedID + `
 WHERE  sed.referencing_id = OBJECT_ID(@p1)
   AND  sed.referenced_class = 1
 GROUP  BY o.schema_id, o.name, o.type_desc
@@ -76,7 +72,8 @@ ORDER  BY o.name`
 //
 // Fabric Warehouse has no such DMV (Msg 15871), so there the list joins
 // sys.sql_expression_dependencies instead, resolving a NULL referenced_id with
-// Dependencies' schema-then-dbo rule. That finds a caller-dependent reference
+// Dependencies' schema-then-dbo rule (executable objects only for a
+// caller-dependent EXEC). That finds a caller-dependent reference
 // only when it resolves to schema.name for the referencing object's owner, as
 // Dependencies would report it from the other side.
 func (d *Database) Dependents(ctx context.Context, schema, name string) ([]*Dependency, error) {
@@ -89,15 +86,9 @@ SELECT SCHEMA_NAME(o.schema_id), o.name, o.type_desc,
        CAST(MAX(CAST(sed.is_schema_bound_reference AS int)) AS bit),
        CAST(MIN(CASE WHEN sed.referenced_id IS NULL THEN 1 ELSE 0 END) AS bit)
 FROM   sys.sql_expression_dependencies sed
+` + callerDependentTarget + `
 JOIN   sys.objects o ON o.object_id = sed.referencing_id
-WHERE  COALESCE(sed.referenced_id,
-           CASE WHEN sed.referenced_schema_name IS NULL
-                 AND sed.referenced_database_name IS NULL
-                 AND sed.referenced_server_name IS NULL
-           THEN COALESCE(
-               OBJECT_ID(QUOTENAME(OBJECT_SCHEMA_NAME(sed.referencing_id)) + N'.' + QUOTENAME(sed.referenced_entity_name)),
-               OBJECT_ID(N'[dbo].' + QUOTENAME(sed.referenced_entity_name)))
-           END) = OBJECT_ID(@p1)
+WHERE  ` + resolvedReferencedID + ` = OBJECT_ID(@p1)
   AND  sed.referencing_class = 1
   AND  sed.referenced_class = 1
 GROUP  BY o.schema_id, o.name, o.type_desc
@@ -127,6 +118,37 @@ WHERE  r.referencing_class = 1
 ORDER  BY o.name`
 	return d.dependencyEdges(ctx, q, schema, name)
 }
+
+// callerDependentTarget resolves sed's caller-dependent reference — an
+// unqualified EXEC target, stored with referenced_id NULL — as SQL Server
+// resolves the name when the module runs: the module's own schema first,
+// then dbo, and in each only an object EXEC can run (a procedure of any
+// kind, a scalar function, or a synonym). A table or view of that name is
+// skipped, as EXEC skips it (Msg 2812 when nothing else matches), so it
+// neither becomes the edge nor hides the procedure dbo holds. ct.object_id
+// is NULL for every other reference.
+const callerDependentTarget = `OUTER APPLY (
+    SELECT TOP (1) x.object_id
+    FROM   (VALUES (1, QUOTENAME(OBJECT_SCHEMA_NAME(sed.referencing_id))), (2, N'[dbo]')) s (ord, sch)
+    JOIN   sys.objects x ON x.object_id = OBJECT_ID(s.sch + N'.' + QUOTENAME(sed.referenced_entity_name))
+    WHERE  sed.referenced_id IS NULL
+      AND  sed.is_caller_dependent = 1
+      AND  x.type IN ('P', 'PC', 'X', 'RF', 'FN', 'FS', 'SN')
+    ORDER  BY s.ord) ct`
+
+// resolvedReferencedID is sed's referenced object: referenced_id when the
+// catalog bound it; for a one-part name it did not, a caller-dependent
+// reference's callerDependentTarget, and any other's object of that name in
+// the module's schema, then in dbo.
+const resolvedReferencedID = `COALESCE(sed.referenced_id,
+           CASE WHEN sed.referenced_schema_name IS NULL
+                 AND sed.referenced_database_name IS NULL
+                 AND sed.referenced_server_name IS NULL
+           THEN CASE WHEN sed.is_caller_dependent = 1 THEN ct.object_id
+           ELSE COALESCE(
+               OBJECT_ID(QUOTENAME(OBJECT_SCHEMA_NAME(sed.referencing_id)) + N'.' + QUOTENAME(sed.referenced_entity_name)),
+               OBJECT_ID(N'[dbo].' + QUOTENAME(sed.referenced_entity_name))) END
+           END)`
 
 func (d *Database) dependencyEdges(ctx context.Context, q, schema, name string) ([]*Dependency, error) {
 	ref := qualifiedName(schema, name)

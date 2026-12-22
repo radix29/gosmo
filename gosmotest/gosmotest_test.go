@@ -239,8 +239,10 @@ func TestBulkInsert(t *testing.T) {
 
 	f.OnFunc(func(q gosmotest.Query) bool { return strings.HasPrefix(q.Text, "INSERTBULK ") && q.Arg(0) == int64(2) },
 		gosmotest.Fail(mssql.Error{Number: 515, Class: 16, Message: "Cannot insert the value NULL"}))
+	// Row 1 was only handed to the driver, never committed: a failed load
+	// reports nothing written (GSMO-23).
 	n, err = f.Server().DatabaseRef("app").BulkInsert(context.Background(), bc, rows(3))
-	if se, ok := gosmo.AsSQLError(err); !ok || se.Number != 515 || n != 1 {
+	if se, ok := gosmo.AsSQLError(err); !ok || se.Number != 515 || n != 0 {
 		t.Errorf("failed load: %d, %v", n, err)
 	}
 }

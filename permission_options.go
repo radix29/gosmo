@@ -303,8 +303,11 @@ func (s Securable) on() string {
 }
 
 // check refuses a request whose verb, securable or permission name the
-// statement cannot carry, before anything is rendered.
-func (s Securable) check(verb PermissionVerb, perm string) error {
+// statement cannot carry, before anything is rendered. known, when not nil,
+// is asked about a name the class's allowlist lacks — the instance's
+// sys.fn_builtin_permissions for a class with a builtinClass — so a
+// permission a newer engine added is still accepted where it exists.
+func (s Securable) check(verb PermissionVerb, perm string, known func(string) bool) error {
 	lower := strings.ToLower(string(verb))
 	switch verb {
 	case VerbGrant, VerbDeny, VerbRevoke:
@@ -343,19 +346,19 @@ func (s Securable) check(verb PermissionVerb, perm string) error {
 		}
 		return nil
 	}
-	if !s.Class.allows(perm, false) {
+	if !s.Class.allows(perm, false) && (known == nil || s.Class.builtinClass() == "" || !known(perm)) {
 		return invalidf("gosmo: %s permission: %q cannot be granted on a %s", lower, perm, strings.ToLower(string(s.Class)))
 	}
 	return nil
 }
 
-// statement validates the request and renders it.
-func (s Securable) statement(verb PermissionVerb, perm PermissionName, principal string, opts PermissionOptions) (string, error) {
+// statement validates the request and renders it; known is check's.
+func (s Securable) statement(verb PermissionVerb, perm PermissionName, principal string, opts PermissionOptions, known func(string) bool) (string, error) {
 	if perm == nil {
 		return "", invalidf("gosmo: %s permission: no permission named", strings.ToLower(string(verb)))
 	}
 	name := perm.permissionName()
-	if err := s.check(verb, name); err != nil {
+	if err := s.check(verb, name, known); err != nil {
 		return "", err
 	}
 	return permissionStmt{
@@ -370,14 +373,17 @@ func (s Securable) statement(verb PermissionVerb, perm PermissionName, principal
 // plain statement.
 //
 // A permission name the class does not accept (EXECUTE on a table, SELECT on
-// a procedure), a modifier the verb has no form for, and an incomplete
+// a procedure) is refused; for a server, database or schema permission the
+// static allowlist is backed by the instance's sys.fn_builtin_permissions, so
+// a name the engine lists — including one already granted, which REVOKE must
+// be able to remove — is accepted even if this library predates it. A modifier the verb has no form for, and an incomplete
 // securable are refused with ErrInvalidRequest before anything is sent; a
 // missing schema with ErrSchemaRequired.
 func (d *Database) ApplyPermission(ctx context.Context, verb PermissionVerb, sec Securable, perm PermissionName, principal string, opts PermissionOptions) error {
 	if sec.Class == SecurableServer {
 		return invalidf("gosmo: %s permission: a server permission goes through Server.ApplyPermission", strings.ToLower(string(verb)))
 	}
-	q, err := sec.statement(verb, perm, principal, opts)
+	q, err := sec.statement(verb, perm, principal, opts, d.server.builtinKnown(ctx, sec.Class))
 	if err != nil {
 		return err
 	}
@@ -418,7 +424,7 @@ func (s *Server) ApplyPermission(ctx context.Context, verb PermissionVerb, sec S
 		return invalidf("gosmo: %s permission: a %s permission goes through Database.ApplyPermission",
 			strings.ToLower(string(verb)), strings.ToLower(string(sec.Class)))
 	}
-	stmt, err := sec.statement(verb, perm, principal, opts)
+	stmt, err := sec.statement(verb, perm, principal, opts, s.builtinKnown(ctx, sec.Class))
 	if err != nil {
 		return err
 	}

@@ -199,7 +199,8 @@ ORDER  BY MIN(te.type)`, objectID)
 // binary as 0x…, float and real with every digit, money with four decimals,
 // date and time types in ISO 8601 — datetimeoffset with its own offset, as
 // style 126 keeps it (127 shifts to UTC and writes Z, so +02:00 replayed as
-// +00:00).
+// +00:00). float and real go into nvarchar(30): style 3 into nvarchar(max)
+// fails on any negative value (Msg 8115).
 const clrParameterSelect = `
 SELECT p.parameter_id, p.name, tp.name, p.max_length, p.precision, p.scale,
        SCHEMA_NAME(tp.schema_id), tp.is_user_defined, p.is_output, p.has_default_value,
@@ -207,8 +208,8 @@ SELECT p.parameter_id, p.name, tp.name, p.max_length, p.precision, p.scale,
        CASE CAST(SQL_VARIANT_PROPERTY(p.default_value, 'BaseType') AS sysname)
          WHEN N'binary'         THEN CONVERT(nvarchar(max), CAST(p.default_value AS varbinary(max)), 1)
          WHEN N'varbinary'      THEN CONVERT(nvarchar(max), CAST(p.default_value AS varbinary(max)), 1)
-         WHEN N'float'          THEN CONVERT(nvarchar(max), CAST(p.default_value AS float), 3)
-         WHEN N'real'           THEN CONVERT(nvarchar(max), CAST(p.default_value AS real), 3)
+         WHEN N'float'          THEN CONVERT(nvarchar(30), CAST(p.default_value AS float), 3)
+         WHEN N'real'           THEN CONVERT(nvarchar(30), CAST(p.default_value AS real), 3)
          WHEN N'money'          THEN CONVERT(nvarchar(max), CAST(p.default_value AS money), 2)
          WHEN N'smallmoney'     THEN CONVERT(nvarchar(max), CAST(p.default_value AS money), 2)
          WHEN N'date'           THEN CONVERT(nvarchar(max), CAST(p.default_value AS date), 126)

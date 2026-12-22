@@ -46,13 +46,15 @@ type ServerPermissionEntry struct {
 	State         PermissionState  // GRANT, GRANT_WITH_GRANT_OPTION or DENY
 }
 
-// ServerPermissions returns every server-level GRANT/DENY entry.
+// ServerPermissions returns every server-level GRANT/DENY entry. A grantor or
+// grantee whose principal row the caller may not see still keeps its entry,
+// named by SUSER_NAME ("" when that too is withheld; GSMO-38).
 func (s *Server) ServerPermissions(ctx context.Context) ([]*ServerPermissionEntry, error) {
 	const q = `
-SELECT pr.name, pr.type_desc, grantor.name, sp.permission_name, sp.state_desc
+SELECT COALESCE(pr.name, SUSER_NAME(sp.grantee_principal_id), N''), ISNULL(pr.type_desc, N''),
+       ISNULL(SUSER_NAME(sp.grantor_principal_id), N''), sp.permission_name, sp.state_desc
 FROM   sys.server_permissions sp
-JOIN   sys.server_principals pr      ON pr.principal_id      = sp.grantee_principal_id
-JOIN   sys.server_principals grantor ON grantor.principal_id = sp.grantor_principal_id
+LEFT   JOIN sys.server_principals pr      ON pr.principal_id      = sp.grantee_principal_id
 WHERE  sp.class_desc = 'SERVER'
 ORDER  BY pr.name, sp.permission_name`
 
@@ -108,6 +110,24 @@ var serverPermissionNames = map[ServerPermission]bool{
 	"VIEW ANY DEFINITION":             true,
 	"VIEW SERVER STATE":               true,
 	"VIEW SERVER SECURITY AUDIT":      true,
+	// Added from sys.fn_builtin_permissions(SERVER) on 2022 (GSMO-39); each was
+	// granted live.
+	"ALTER ANY EVENT SESSION ADD EVENT":             true,
+	"ALTER ANY EVENT SESSION ADD TARGET":            true,
+	"ALTER ANY EVENT SESSION DISABLE":               true,
+	"ALTER ANY EVENT SESSION DROP EVENT":            true,
+	"ALTER ANY EVENT SESSION DROP TARGET":           true,
+	"ALTER ANY EVENT SESSION ENABLE":                true,
+	"ALTER ANY EVENT SESSION OPTION":                true,
+	"CREATE ANY EVENT SESSION":                      true,
+	"CREATE LOGIN":                                  true,
+	"DROP ANY EVENT SESSION":                        true,
+	"VIEW ANY CRYPTOGRAPHICALLY SECURED DEFINITION": true,
+	"VIEW ANY ERROR LOG":                            true,
+	"VIEW ANY PERFORMANCE DEFINITION":               true,
+	"VIEW ANY SECURITY DEFINITION":                  true,
+	"VIEW SERVER PERFORMANCE STATE":                 true,
+	"VIEW SERVER SECURITY STATE":                    true,
 }
 
 // validServerPermission reports whether name is a recognized server-scoped

@@ -64,16 +64,17 @@ func ColumnPermissionNames() []string {
 // class/minor_id predicate both column-permission reads share; each caller
 // appends its own AND plus ORDER BY. A column entry is an OBJECT_OR_COLUMN
 // row with a non-zero minor_id, which is the part neither caller varies.
+// The principals are resolved as in permissionEntrySelect (GSMO-38).
 const columnPermissionSelect = `
-SELECT pr.name, pr.type_desc, grantor.name, sch.name, obj.name, RTRIM(obj.type),
+SELECT COALESCE(pr.name, USER_NAME(dp.grantee_principal_id), N''), ISNULL(pr.type_desc, N''),
+       ISNULL(USER_NAME(dp.grantor_principal_id), N''), sch.name, obj.name, RTRIM(obj.type),
        col.name, dp.permission_name, dp.state_desc
 FROM   sys.database_permissions dp
 JOIN   sys.objects obj                 ON obj.object_id = dp.major_id
 JOIN   sys.schemas sch                 ON sch.schema_id = obj.schema_id
 JOIN   sys.columns col                 ON col.object_id = dp.major_id
                                       AND col.column_id = dp.minor_id
-JOIN   sys.database_principals pr      ON pr.principal_id      = dp.grantee_principal_id
-JOIN   sys.database_principals grantor ON grantor.principal_id = dp.grantor_principal_id
+LEFT   JOIN sys.database_principals pr      ON pr.principal_id      = dp.grantee_principal_id
 WHERE  dp.class_desc = 'OBJECT_OR_COLUMN' AND dp.minor_id > 0`
 
 // ColumnPermissions returns every column-level GRANT/DENY entry recorded on

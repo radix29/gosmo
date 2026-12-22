@@ -96,20 +96,29 @@ func (r *Route) FullName() string { return QuoteName(r.Name) }
 // second ahead of the client read LIFETIME = 600 back as 601 remaining — a
 // route that outlives the one it was scripted from. A Route not read from
 // the catalog (built by hand) falls back to the client's clock.
+//
+// 0 is therefore ambiguous — no lifetime, expired, or under a second left —
+// and a script must not read it as "no lifetime": ScriptRoute tells the three
+// apart (Route.remaining) and refuses to recreate a route that has expired or
+// is about to.
 func (r *Route) LifetimeSeconds() int {
+	left, ok := r.remaining()
+	if !ok || left < 0 {
+		return 0
+	}
+	return int(left.Seconds())
+}
+
+// remaining is the time left until r expires — negative once it has — and
+// false for a route with no lifetime (lifetime NULL), which never expires.
+func (r *Route) remaining() (time.Duration, bool) {
 	if r.Expires.IsZero() {
-		return 0
+		return 0, false
 	}
-	var secs int
 	if !r.readAt.IsZero() {
-		secs = int((time.Duration(r.remainingMs)*time.Millisecond - time.Since(r.readAt)).Seconds())
-	} else {
-		secs = int(time.Until(r.Expires).Seconds())
+		return time.Duration(r.remainingMs)*time.Millisecond - time.Since(r.readAt), true
 	}
-	if secs < 0 {
-		return 0
-	}
-	return secs
+	return time.Until(r.Expires), true
 }
 
 // routeSelect is the SELECT the listing and the by-name finder share.

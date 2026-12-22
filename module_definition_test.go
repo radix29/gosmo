@@ -168,7 +168,8 @@ func TestExternalFunctionsReadOnlyXFObjects(t *testing.T) {
 		if !strings.Contains(q, "WHERE  o.type = 'XF'") || strings.Contains(q, "o.type IN") {
 			t.Errorf("external listing is not restricted to XF:\n%s", q)
 		}
-		if filtered && (!strings.Contains(q, "LOWER(o.name) = LOWER(@p1)") || len(args) != 1 || args[0] != "Predict") {
+		if filtered && (!strings.Contains(q, "DATALENGTH(RTRIM(o.name)) = @p1 AND RTRIM(o.name) COLLATE Latin1_General_100_BIN2 LIKE @p2") ||
+			len(args) != 2 || args[1] != "[PpＰｐ][RrＲｒ][EeＥｅ][DdＤｄ][IiİＩｉ][CcＣｃ][TtＴｔ]") {
 			t.Errorf("external listing lost its pushed-down filter: %s %v", q, args)
 		}
 	}

@@ -42,7 +42,8 @@ type Index struct {
 	// Partitions is each partition's DATA_COMPRESSION and XML_COMPRESSION,
 	// in partition_number order: element i is partition i+1. An unpartitioned
 	// index has one; a hypothetical index has none. DataCompression and
-	// XMLCompression derive the first partition's.
+	// XMLCompression derive the first partition's. A primary or secondary
+	// XML index's are those of its storage in the internal node table.
 	Partitions []PartitionOptions
 	// StatisticsNoRecompute is the index's STATISTICS_NORECOMPUTE option,
 	// read from its statistics object (sys.stats.no_recompute) — sys.indexes
@@ -298,7 +299,7 @@ SELECT i.name, i.index_id, i.type_desc, i.is_unique, i.is_primary_key,
        i.is_unique_constraint, i.is_disabled, i.is_hypothetical, i.fill_factor,
        CASE WHEN i.has_filter = 1 AND i.filter_definition IS NULL THEN NULL ELSE ISNULL(i.filter_definition, '') END,
        i.is_padded, i.ignore_dup_key, i.allow_row_locks, i.allow_page_locks,
-       ` + partitionCompressionList(t.db.serverMajorVersion(), "i.object_id", "i.index_id") + `,
+       ` + indexPartitionCompressionList(t.db.serverMajorVersion()) + `,
        ` + dataSpaceColumns + `,
        ISNULL(st.no_recompute, CAST(0 AS bit)), ISNULL(st.is_incremental, CAST(0 AS bit)),
        ` + bitSince(t.db.serverMajorVersion(), SQLServer2019, "i.optimize_for_sequential_key") + `,

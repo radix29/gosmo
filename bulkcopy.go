@@ -115,8 +115,10 @@ func SliceRows(rows [][]any) iter.Seq2[[]any, error] {
 // default (UTC) session timezone; a go-mssqldb "timezone" DSN parameter
 // moves its day by the difference.
 //
-// Cancelling ctx stops the load; the count of rows copied before cancellation
-// is returned alongside the error.
+// The count is the server's, reported when the load is flushed. On an error
+// it is 0: rows handed to the driver before a refused value, a source error,
+// a failed flush or cancelling ctx were never committed, so a caller resuming
+// the import starts again from its first row.
 //
 // Under WithScript it refuses with an ErrUnsupported error before touching
 // the server: the rows travel as a TDS bulk-load stream, not T-SQL, so there
@@ -168,7 +170,8 @@ func (d *Database) BulkInsert(ctx context.Context, bc BulkCopy, rows iter.Seq2[[
 }
 
 // load is BulkInsert's copy on conn, a session switched to the target's
-// database. It returns the rows copied, the server's count once flushed.
+// database. It returns the rows copied, the server's count once flushed,
+// and 0 with any error.
 func (bc *BulkCopy) load(ctx context.Context, conn *sql.Conn, target string, rows iter.Seq2[[]any, error]) (int64, error) {
 	convs, err := bc.converters(ctx, conn, target)
 	if err != nil {
@@ -190,15 +193,19 @@ func (bc *BulkCopy) load(ctx context.Context, conn *sql.Conn, target string, row
 	// caller, so it is discarded instead (DiscardConn).
 	discard := func() { DiscardConn(conn) }
 
+	// n numbers the source rows handed to the driver, for messages only: the
+	// driver buffers them until the flush, and a load abandoned before it
+	// commits none of them, so every error before a successful flush returns
+	// 0 rows copied.
 	var n int64
 	for row, rerr := range rows {
 		if rerr != nil {
 			discard()
-			return n, fmt.Errorf("gosmo: bulk insert into %s: reading row %d: %w", target, n+1, rerr)
+			return 0, fmt.Errorf("gosmo: bulk insert into %s: reading row %d: %w", target, n+1, rerr)
 		}
 		if len(row) != len(bc.Columns) {
 			discard()
-			return n, invalidf("gosmo: bulk insert into %s: row %d has %d values, want %d",
+			return 0, invalidf("gosmo: bulk insert into %s: row %d has %d values, want %d",
 				target, n+1, len(row), len(bc.Columns))
 		}
 		vals := make([]any, len(row))
@@ -213,23 +220,24 @@ func (bc *BulkCopy) load(ctx context.Context, conn *sql.Conn, target string, row
 				if ve, ok := errors.AsType[*BulkValueError](err); ok {
 					ve.Row = n + 1
 				}
-				return n, fmt.Errorf("gosmo: bulk insert into %s: %w", target, err)
+				return 0, fmt.Errorf("gosmo: bulk insert into %s: %w", target, err)
 			}
 			vals[i] = cv
 		}
 		if _, err := stmt.ExecContext(ctx, vals...); err != nil {
 			discard()
-			return n, fmt.Errorf("gosmo: bulk insert into %s: row %d: %w", target, n+1, err)
+			return 0, fmt.Errorf("gosmo: bulk insert into %s: row %d: %w", target, n+1, err)
 		}
 		n++
 	}
 
 	// A final Exec with no arguments flushes the buffered rows and reports the
-	// authoritative server-side row count.
+	// authoritative server-side row count. A failed flush confirms none: the
+	// server rolls the one-batch load back.
 	res, err := stmt.ExecContext(ctx)
 	if err != nil {
 		discard()
-		return n, fmt.Errorf("gosmo: bulk insert into %s: flush: %w", target, err)
+		return 0, fmt.Errorf("gosmo: bulk insert into %s: flush: %w", target, err)
 	}
 	if copied, err := res.RowsAffected(); err == nil {
 		n = copied

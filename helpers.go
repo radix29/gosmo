@@ -353,6 +353,12 @@ var moduleFilterColumns = filterColumns{
 	created: "o.create_date",
 }
 
+// viewKey, procedureKey and functionKey give keepLocal a module's schema and
+// name.
+func viewKey(v *View) (string, string)                    { return v.Schema, v.Name }
+func procedureKey(p *StoredProcedure) (string, string)    { return p.Schema, p.Name }
+func functionKey(f *UserDefinedFunction) (string, string) { return f.Schema, f.Name }
+
 // moduleListWhere is the one listing behind the view, stored procedure and
 // function families, user and system: moduleColumns then extra, from src,
 // narrowed by where (an ObjectFilter clause over moduleFilterColumns, or a

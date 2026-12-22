@@ -273,6 +273,11 @@ func (x XEvents) readFile(ctx context.Context, pathPattern string, cursor EventF
 	if !cursor.IsZero() {
 		file, offset = cursor.File, cursor.Offset
 	}
+	// The function's rows come with no promised order, and a cursor makes the
+	// next read skip its buffer and every earlier one of that file, so the
+	// rows are ordered as the cursor counts: a buffer's rows together, each
+	// file's buffers by offset, the files by name — the order rollover
+	// writes them in, their names carrying a fixed-width sequence stamp.
 	q := `
 SELECT file_name, file_offset, event_data
 FROM   sys.fn_xe_file_target_read_file(@p1, NULL, @p2, @p3)`
@@ -288,6 +293,7 @@ FROM   sys.fn_xe_file_target_read_file(@p1, NULL, @p2, @p3)`
 		}
 		q += "\nWHERE  object_name COLLATE DATABASE_DEFAULT IN (" + in.String() + ")"
 	}
+	q += "\nORDER BY file_name, file_offset"
 	rows, err := s.query(ctx, q, args...)
 	if err != nil {
 		return nil, cursor, eventFileReadError(what, cursor, err)
@@ -306,7 +312,8 @@ FROM   sys.fn_xe_file_target_read_file(@p1, NULL, @p2, @p3)`
 			return nil, cursor, fmt.Errorf("gosmo: %s: %w", what, err)
 		}
 		if f != bufFile || off != bufOffset {
-			// A new buffer: the previous one is complete.
+			// A new buffer: the previous one is complete, its rows being
+			// contiguous in the query's order.
 			if bufOffset >= 0 {
 				out = append(out, pending...)
 				next = EventFileCursor{File: bufFile, Offset: bufOffset}

@@ -37,12 +37,13 @@ type scriptedExtProp struct {
 // even datetime2, datetimeoffset and time, whose own default is ISO: from a
 // sql_variant it is not (verified on 17, 2026-10-13). Those three go out in
 // style 121 and datetime in 126, both of which read back the same under any
-// DATEFORMAT.
+// DATEFORMAT. float and real go into nvarchar(30), not (max): style 3 into
+// nvarchar(max) fails on any negative value (Msg 8115).
 const extPropValueText = `CASE CONVERT(sysname, SQL_VARIANT_PROPERTY(ep.value, 'BaseType'))
            WHEN 'binary'        THEN CONVERT(nvarchar(max), CONVERT(varbinary(8000), ep.value), 1)
            WHEN 'varbinary'     THEN CONVERT(nvarchar(max), CONVERT(varbinary(8000), ep.value), 1)
-           WHEN 'float'         THEN CONVERT(nvarchar(max), CONVERT(float, ep.value), 3)
-           WHEN 'real'          THEN CONVERT(nvarchar(max), CONVERT(real, ep.value), 3)
+           WHEN 'float'         THEN CONVERT(nvarchar(30), CONVERT(float, ep.value), 3)
+           WHEN 'real'          THEN CONVERT(nvarchar(30), CONVERT(real, ep.value), 3)
            WHEN 'money'         THEN CONVERT(nvarchar(max), CONVERT(money, ep.value), 2)
            WHEN 'smallmoney'    THEN CONVERT(nvarchar(max), CONVERT(money, ep.value), 2)
            WHEN 'datetime'      THEN CONVERT(nvarchar(max), CONVERT(datetime, ep.value), 126)

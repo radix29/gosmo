@@ -484,8 +484,10 @@ func TestBulkLoadConvertsEachValue(t *testing.T) {
 	if want := "gosmo: bulk insert into [dbo].[t]: row 2, column [Qty]: 300 is out of range (0 to 255)"; err.Error() != want {
 		t.Errorf("error %q, want %q", err, want)
 	}
-	if n != 1 || len(bulkFake.execs) != 1 {
-		t.Errorf("load sent %d rows (count %d) before the bad one, want 1", len(bulkFake.execs), n)
+	// The row sent before the bad one was never committed, so the load
+	// reports none written (GSMO-23).
+	if n != 0 || len(bulkFake.execs) != 1 {
+		t.Errorf("load sent %d rows (count %d) before the bad one, want 1 sent and a count of 0", len(bulkFake.execs), n)
 	}
 }
 

@@ -320,9 +320,11 @@ func TestBlockedRequestsScansEveryColumnAndPassesThePID(t *testing.T) {
 func TestBlockerReadsUseTheWaitingTasks(t *testing.T) {
 	norm := func(q string) string { return strings.Join(strings.Fields(q), " ") }
 	common := []string{
-		"FROM sys.dm_os_waiting_tasks WHERE blocking_session_id > 0 AND blocking_session_id <> session_id",
-		"ORDER BY wait_duration_ms DESC, blocking_session_id",
-		"ON wb.session_id = r.session_id AND wb.rn = 1",
+		// A waiting task is attributed to its own request (GSMO-03), not to
+		// every request of its session.
+		"FROM sys.dm_os_waiting_tasks AS wt JOIN sys.dm_os_tasks AS ot ON ot.task_address = wt.waiting_task_address WHERE wt.blocking_session_id > 0 AND wt.blocking_session_id <> wt.session_id",
+		"PARTITION BY ot.session_id, ot.request_id ORDER BY wt.wait_duration_ms DESC, wt.blocking_session_id",
+		"ON wb.session_id = r.session_id AND wb.request_id = r.request_id AND wb.rn = 1",
 	}
 
 	s, c := activityServer(t, activityReply{key: "dm_exec_requests", cols: cols(5), rows: [][]driver.Value{
@@ -361,7 +363,9 @@ func TestBlockerReadsUseTheWaitingTasks(t *testing.T) {
 			"ORDER BY x.wait_ms DESC",
 		}},
 		{"ActiveSessions", sessions, []string{
-			"COALESCE(wb.blocking_session_id, NULLIF(r.blocking_session_id, r.session_id), 0), COALESCE(wb.wait_type, r.wait_type, N''), COALESCE(wb.wait_duration_ms, r.wait_time, 0)",
+			"COALESCE(wb.blocking_session_id, NULLIF(r.blocking_session_id, r.session_id), 0) AS blocker, COALESCE(wb.wait_type, r.wait_type, N'') AS blocker_wait_type, COALESCE(wb.wait_duration_ms, r.wait_time, 0) AS blocker_wait_ms",
+			// One representative request per session (GSMO-04).
+			"ON r.session_id = s.session_id AND r.req_rn = 1",
 		}},
 	} {
 		for _, w := range append(common, tc.want...) {

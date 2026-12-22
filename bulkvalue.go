@@ -48,7 +48,9 @@ type BulkColumn struct {
 	// no declared length (sys.columns' 16 is a pointer's size).
 	Length int
 
-	// Precision and Scale are decimal/numeric's.
+	// Precision and Scale are decimal/numeric's; Scale is also the
+	// fractional-second digits (0 to 7) of time, datetime2 and
+	// datetimeoffset, as sys.columns.scale reports them.
 	Precision, Scale int
 
 	// CodePage is the code page of a char, varchar or text column's
@@ -125,8 +127,13 @@ func (e *BulkValueError) Unwrap() error { return ErrInvalidRequest }
 //   - date … datetimeoffset: a time.Time within the type's range, for
 //     datetimeoffset in UTC as well, with an offset in whole minutes within
 //     ±14:00 (the driver sends the UTC instant and truncates the offset);
-//     smalldatetime rounded to the minute as SQL Server rounds (29.998
-//     seconds down, 29.999 up), which go-mssqldb would truncate.
+//     time, datetime2 and datetimeoffset rounded to Scale fractional digits
+//     as SQL Server rounds a datetime2(7) (half up, onto the next day if it
+//     must, but truncated where rounding would leave the type's range:
+//     past 23:59:59 for time, past 9999-12-31 for the others), which
+//     go-mssqldb would truncate; smalldatetime rounded to the minute as SQL
+//     Server rounds (29.998 seconds down, 29.999 up), which go-mssqldb
+//     would also truncate.
 //     smalldatetime and datetime are sent as the value's wall clock in UTC,
 //     whatever its Location, so they store what was written, not the UTC
 //     instant. Text passes through to the driver's own parsing.
@@ -199,7 +206,7 @@ func (c BulkColumn) converter() (bulkConv, error) {
 	case "real":
 		return floatConv(32), nil
 	case "date", "time", "datetime", "smalldatetime", "datetime2", "datetimeoffset":
-		return timeConv(c.Type), nil
+		return timeConv(c.Type, c.Scale), nil
 	case "uniqueidentifier":
 		return convGUID, nil
 	case "binary", "varbinary":
@@ -476,10 +483,11 @@ func floatConv(bits int) bulkConv {
 	}
 }
 
-// timeConv applies each date/time type's range to a time.Time, and rounds
-// smalldatetime to the minute as SQL Server does (29.998 seconds down,
-// 29.999 up): go-mssqldb would drop the seconds.
-func timeConv(typ string) bulkConv {
+// timeConv applies each date/time type's range to a time.Time, rounds
+// time, datetime2 and datetimeoffset to scale fractional digits, and
+// smalldatetime to the minute (29.998 seconds down, 29.999 up), as SQL
+// Server does: go-mssqldb would truncate them.
+func timeConv(typ string, scale int) bulkConv {
 	return func(v any) (any, string) {
 		t, ok := v.(time.Time)
 		if !ok {
@@ -490,6 +498,9 @@ func timeConv(typ string) bulkConv {
 		case "date", "datetime2", "datetimeoffset":
 			if t.Year() < 1 || t.Year() > 9999 {
 				return nil, fmt.Sprintf("%s is out of range for %s (years 1 to 9999)", text(), typ)
+			}
+			if typ == "datetime2" {
+				return roundToScale(t, scale, func(r time.Time) bool { return r.Year() <= 9999 }), ""
 			}
 			if typ != "datetimeoffset" {
 				break
@@ -504,6 +515,9 @@ func timeConv(typ string) bulkConv {
 			if _, off := t.Zone(); off%60 != 0 || off < -14*3600 || off > 14*3600 {
 				return nil, fmt.Sprintf("%s has an offset datetimeoffset cannot hold (whole minutes within ±14:00)", t.Format("2006-01-02 15:04:05.999999999 -07:00:00"))
 			}
+			return roundToScale(t, scale, func(r time.Time) bool { return r.Year() <= 9999 && r.UTC().Year() <= 9999 }), ""
+		case "time":
+			return roundToScale(t, scale, func(r time.Time) bool { return r.Year() == t.Year() && r.YearDay() == t.YearDay() }), ""
 		case "datetime":
 			// The driver's encodeDateTime reads the wall fields only; the
 			// same UTC rebuild as smalldatetime keeps one rule for both.
@@ -535,6 +549,24 @@ func timeConv(typ string) bulkConv {
 		}
 		return t, ""
 	}
+}
+
+// roundToScale rounds t to scale fractional-second digits, half up, as SQL
+// Server converts a datetime2(7) to a smaller scale; where the rounded value
+// fails inRange (it would leave the type's range) SQL Server truncates
+// instead, and so does roundToScale. A scale outside 0 to 6 leaves t as is.
+func roundToScale(t time.Time, scale int, inRange func(time.Time) bool) time.Time {
+	if scale < 0 || scale >= 7 {
+		return t
+	}
+	unit := time.Second
+	for range scale {
+		unit /= 10
+	}
+	if r := t.Round(unit); inRange(r) {
+		return r
+	}
+	return t.Truncate(unit)
 }
 
 // wallUTC is t's wall clock read as a UTC time.

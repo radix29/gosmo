@@ -782,13 +782,23 @@ func scriptLiteral(v any) (string, error) {
 //     or smalldatetime (Msg 241/295, live on 17); without it, a datetime,
 //     datetime2 or date target reads the same wall-clock time the bound value
 //     (the driver sends datetimeoffset) converts to. A datetimeoffset target
-//     reads it as +00:00, so bind a UTC time for one.
+//     would read it as +00:00 — a different instant than the bound value
+//     unless t is UTC — so a caller that knows its target is datetimeoffset
+//     uses datetimeoffsetLiteral instead (scriptExecProc reads the
+//     procedure's parameter type for that, and refuses a non-UTC time whose
+//     target it cannot tell).
 //   - The fraction is trimmed to the digits it needs, up to seven. datetime
 //     and smalldatetime take at most three (Msg 241/295 for more), so a time
 //     meant for one of them is truncated to the millisecond first
 //     (datetimeLiteral), or its script will not run by hand.
 func timeLiteral(t time.Time) string {
 	return "'" + t.Format("2006-01-02T15:04:05.9999999") + "'"
+}
+
+// datetimeoffsetLiteral is timeLiteral with t's offset, for a datetimeoffset
+// target: the same instant and offset the driver sends for a bound t.
+func datetimeoffsetLiteral(t time.Time) string {
+	return "'" + t.Format("2006-01-02T15:04:05.9999999-07:00") + "'"
 }
 
 // datetimeLiteral is timeLiteral truncated to the millisecond, for text whose
