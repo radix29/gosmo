@@ -218,10 +218,10 @@ func ServerSecurableKey(kind ServerSecurableKind, name string) string {
 
 // ProbedDatabaseRoles are the fixed database roles DatabaseCapabilities probes.
 //
-// The three SQLAgent* roles and DatabaseMailUserRole exist only in msdb;
-// elsewhere IS_ROLEMEMBER returns NULL for them and they read as false. They are probed for every
-// database rather than only msdb because doing so costs nothing and keeps one
-// code path.
+// The three SQLAgent* roles, DatabaseMailUserRole and PolicyAdministratorRole
+// exist only in msdb; elsewhere IS_ROLEMEMBER returns NULL for them and they
+// read as false. They are probed for every database rather than only msdb
+// because doing so costs nothing and keeps one code path.
 var ProbedDatabaseRoles = []string{
 	"db_owner",
 	"db_securityadmin",
@@ -236,6 +236,7 @@ var ProbedDatabaseRoles = []string{
 	"SQLAgentReaderRole",
 	"SQLAgentOperatorRole",
 	"DatabaseMailUserRole",
+	"PolicyAdministratorRole",
 }
 
 // ProbedDatabasePermissions are the database-scope permissions

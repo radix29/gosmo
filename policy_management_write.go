@@ -15,7 +15,12 @@ import (
 // # Permissions
 //
 // The procedures want a member of msdb's PolicyAdministratorRole, or msdb's
-// dbo, and refuse anyone else with Msg 15003 or 229.
+// dbo, which is what a sysadmin is there, and refuse anyone else with Msg 15003
+// or 229. That includes a member of msdb's db_owner role and a login with
+// CONTROL SERVER: they may execute the procedures, whose own check then
+// refuses them. PolicyConfigurationChanges.Enabled needs more than the role:
+// it alters msdb's syspolicy_event_queue, refused to a member with nothing
+// else (Msg 15151). Probed on 13, 14 and 17, 2026-12-22.
 //
 // # What the server does not check
 //
