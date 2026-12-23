@@ -444,8 +444,8 @@ func (f *PolicyFile) validate() error {
 		long = append(long, f.Schedule.Name)
 	}
 	for _, name := range append(long, p.Name) {
-		if len(utf16.Encode([]rune(name))) > 128 {
-			return invalidf("the name %q is longer than 128 characters", name)
+		if err := policyNameFits(name); err != nil {
+			return err
 		}
 	}
 	facet, ok := PolicyFacetInfoByName(p.Facet)

@@ -40,6 +40,13 @@ func TestPolicyDatabaseFilter(t *testing.T) {
 			"(CAST(CASE WHEN dtb.name IN (N'master', N'model', N'msdb', N'tempdb') THEN 1 ELSE dtb.is_distributor END AS bit) = CAST(1 AS bit)) AND " + accessible},
 		{"by access", policyTestIs("IsAccessible", "Bool", "!=", yes), false, nil,
 			"(CAST(HAS_DBACCESS(dtb.name) AS bit) <> CAST(1 AS bit)) AND " + notSystem, "(CAST(HAS_DBACCESS(dtb.name) AS bit) <> CAST(1 AS bit))"},
+		{"true", yes, false, nil, "(CAST(1 AS bit) = CAST(1 AS bit)) AND " + notSystem + " AND " + accessible,
+			"(CAST(1 AS bit) = CAST(1 AS bit)) AND " + accessible},
+		{"system, not compared", &PolicyAttribute{Name: "IsSystemObject", TypeClass: "Bool"}, false, nil,
+			"(CAST(CASE WHEN dtb.name IN (N'master', N'model', N'msdb', N'tempdb') THEN 1 ELSE dtb.is_distributor END AS bit) = CAST(1 AS bit)) AND " + accessible,
+			"(CAST(CASE WHEN dtb.name IN (N'master', N'model', N'msdb', N'tempdb') THEN 1 ELSE dtb.is_distributor END AS bit) = CAST(1 AS bit)) AND " + accessible},
+		{"access, not compared", &PolicyAttribute{Name: "IsAccessible", TypeClass: "Bool"}, false, nil,
+			"(CAST(HAS_DBACCESS(dtb.name) AS bit) = CAST(1 AS bit)) AND " + notSystem, "(CAST(HAS_DBACCESS(dtb.name) AS bit) = CAST(1 AS bit))"},
 		{"nobody subscribes", nil, true, nil, "none", "none"},
 		{"one subscribes", nil, true, []string{"a"}, "dtb.name IN (N'a')", "dtb.name IN (N'a')"},
 		{"two subscribe", nil, true, []string{"a", "b"}, "dtb.name IN (N'a', N'b') AND " + accessible, "dtb.name IN (N'a', N'b') AND " + accessible},
@@ -68,6 +75,34 @@ func TestPolicyDatabaseFilter(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// T-SQL has no Boolean value that is a predicate: one that stands alone is
+// compared, and one that is compared already stays a value.
+func TestPolicyFilterBareBoolean(t *testing.T) {
+	yes, no := &PolicyFunction{Name: "True"}, &PolicyFunction{Name: "False"}
+	access := &PolicyAttribute{Name: "IsAccessible", TypeClass: "Bool"}
+	named := policyTestIs("Name", "String", "=", policyTestText("a"))
+	join := func(op string, l, r PolicyExpr) PolicyExpr { return &PolicyOperator{Op: op, Left: l, Right: r} }
+	for _, c := range []struct {
+		name string
+		e    PolicyExpr
+		want string
+	}{
+		{"true", yes, "(CAST(1 AS bit) = CAST(1 AS bit))"},
+		{"false", no, "(CAST(0 AS bit) = CAST(1 AS bit))"},
+		{"in parentheses", &PolicyGroup{Expr: &PolicyGroup{Expr: no}}, "(CAST(0 AS bit) = CAST(1 AS bit))"},
+		{"a property", access, "(CAST(HAS_DBACCESS(dtb.name) AS bit) = CAST(1 AS bit))"},
+		{"under AND", join("AND", named, &PolicyGroup{Expr: yes}), "(((dtb.name) = N'a') AND (CAST(1 AS bit) = CAST(1 AS bit)))"},
+		{"under OR", join("OR", no, named), "((CAST(0 AS bit) = CAST(1 AS bit)) OR ((dtb.name) = N'a'))"},
+		{"nested", join("AND", named, &PolicyGroup{Expr: join("OR", no, yes)}),
+			"(((dtb.name) = N'a') AND ((CAST(0 AS bit) = CAST(1 AS bit)) OR (CAST(1 AS bit) = CAST(1 AS bit))))"},
+		{"compared", join("=", access, &PolicyGroup{Expr: no}), "(CAST(HAS_DBACCESS(dtb.name) AS bit) = CAST(0 AS bit))"},
+	} {
+		if got, err := (&policyEvaluator{}).policyFilter("Database", policyDatabaseProps, c.e); err != nil || got != c.want {
+			t.Errorf("%s = %s, %v; want %s", c.name, got, err, c.want)
+		}
 	}
 }
 

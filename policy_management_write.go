@@ -43,12 +43,24 @@ import (
 //     while they are attached to it, and its use of ExecuteSql (Msg 34017)
 //     only as it is enabled. So a policy goes in before its target sets, and
 //     is enabled after them.
+//   - A name over sysname's 128 UTF-16 units is cut short without a word, so
+//     every create and rename checks it with policyNameFits.
 //   - Renaming a policy leaves its object set's name alone, so the name a new
 //     policy's object set would get may be taken.
 //   - The triggers behind the policy and condition tables end the transaction
 //     when they refuse. So a write that can reach one is an execAtomic even as
 //     a single statement: inside InTransaction, whatever followed a swallowed
 //     refusal would otherwise run, and commit, on its own.
+
+// policyNameFits refuses a name the procedures' sysname parameters would cut
+// short without a word: the object would get a shorter name than asked for.
+// It returns a bare error; the caller adds the operation.
+func policyNameFits(name string) error {
+	if len(utf16.Encode([]rune(name))) > 128 {
+		return invalidf("the name is longer than 128 characters: %q", name)
+	}
+	return nil
+}
 
 // policyRename is the EXEC of one of the three rename procedures.
 func policyRename(proc, name, newName string) string {
@@ -117,6 +129,9 @@ func (pm Policies) CreateCondition(ctx context.Context, req CreatePolicyConditio
 	case req.Expression == nil:
 		return nil, invalidf("gosmo: create policy condition %q: condition has no expression", req.Name)
 	}
+	if err := policyNameFits(req.Name); err != nil {
+		return nil, fmt.Errorf("gosmo: create policy condition: %w", err)
+	}
 	var a procArgs
 	a.str("@name", req.Name)
 	a.str("@description", req.Description)
@@ -169,6 +184,9 @@ func (c *PolicyCondition) Alter(ctx context.Context, o PolicyConditionChanges) e
 func (c *PolicyCondition) Rename(ctx context.Context, newName string) error {
 	if newName == "" {
 		return invalidf("gosmo: rename policy condition %q: new name is empty", c.Name)
+	}
+	if err := policyNameFits(newName); err != nil {
+		return fmt.Errorf("gosmo: rename policy condition %q: %w", c.Name, err)
 	}
 	if _, err := c.server.exec(ctx, policyRename("sp_syspolicy_rename_condition", c.Name, newName)); err != nil {
 		return fmt.Errorf("gosmo: rename policy condition %q: %w", c.Name, err)
@@ -501,6 +519,9 @@ func (pm Policies) CreatePolicy(ctx context.Context, req CreatePolicyRequest) (*
 	case req.Facet == "":
 		return nil, invalidf("gosmo: create policy %q: policy has no facet", req.Name)
 	}
+	if err := policyNameFits(req.Name); err != nil {
+		return nil, fmt.Errorf("gosmo: create policy: %w", err)
+	}
 	// Built once to refuse a bad request before anything is read.
 	if _, err := policyCreateStmts(req, ""); err != nil {
 		return nil, fmt.Errorf("gosmo: create policy %q: %w", req.Name, err)
@@ -526,7 +547,8 @@ type PolicyChanges struct {
 	Condition *string
 	// Facet, when not empty, is Condition's facet and gives the policy a new
 	// object set on it, as CreatePolicy would with Targets, in place of the one
-	// it has. It needs Condition and Targets.
+	// it has. It needs Condition. A target not listed in Targets is created
+	// disabled, so with no Targets the policy applies to nothing.
 	Facet string
 	// Targets replace the description of the target sets they name; without
 	// Facet, one not listed is left as stored.
@@ -626,7 +648,7 @@ func policyAlterStmts(name string, o PolicyChanges, objectSet string) ([]string,
 			"IF @restricted_mode IS NOT NULL RAISERROR(34011, 16, 1, 'root_condition', @restricted_mode)")
 	}
 
-	if len(o.Targets) == 0 {
+	if o.Facet == "" && len(o.Targets) == 0 {
 		return stmts, nil
 	}
 	var targets []string
@@ -663,8 +685,8 @@ func (p *Policy) Alter(ctx context.Context, o PolicyChanges) error {
 	}
 	objectSet := ""
 	if o.Facet != "" {
-		if o.Condition == nil || len(o.Targets) == 0 {
-			return invalidf("gosmo: alter policy %q: a new facet needs a condition and targets", p.Name)
+		if o.Condition == nil {
+			return invalidf("gosmo: alter policy %q: a new facet needs a condition", p.Name)
 		}
 		if _, err := policyAlterStmts(p.Name, o, ""); err != nil {
 			return fmt.Errorf("gosmo: alter policy %q: %w", p.Name, err)
@@ -699,6 +721,9 @@ func (p *Policy) SetEnabled(ctx context.Context, on bool) error {
 func (p *Policy) Rename(ctx context.Context, newName string) error {
 	if newName == "" {
 		return invalidf("gosmo: rename policy %q: new name is empty", p.Name)
+	}
+	if err := policyNameFits(newName); err != nil {
+		return fmt.Errorf("gosmo: rename policy %q: %w", p.Name, err)
 	}
 	if err := p.server.execAtomic(ctx, []string{policyRename("sp_syspolicy_rename_policy", p.Name, newName)}); err != nil {
 		return fmt.Errorf("gosmo: rename policy %q: %w", p.Name, err)
@@ -749,6 +774,9 @@ func (pm Policies) CreateCategory(ctx context.Context, req CreatePolicyCategoryR
 	if req.Name == "" {
 		return nil, invalidf("gosmo: create policy category: category has no name")
 	}
+	if err := policyNameFits(req.Name); err != nil {
+		return nil, fmt.Errorf("gosmo: create policy category: %w", err)
+	}
 	var a procArgs
 	a.str("@name", req.Name)
 	a.bit("@mandate_database_subscriptions", req.MandateDatabaseSubscriptions)
@@ -777,6 +805,9 @@ func (c *PolicyCategory) SetMandateDatabaseSubscriptions(ctx context.Context, on
 func (c *PolicyCategory) Rename(ctx context.Context, newName string) error {
 	if newName == "" {
 		return invalidf("gosmo: rename policy category %q: new name is empty", c.Name)
+	}
+	if err := policyNameFits(newName); err != nil {
+		return fmt.Errorf("gosmo: rename policy category %q: %w", c.Name, err)
 	}
 	if _, err := c.server.exec(ctx, policyRename("sp_syspolicy_rename_policy_category", c.Name, newName)); err != nil {
 		return fmt.Errorf("gosmo: rename policy category %q: %w", c.Name, err)

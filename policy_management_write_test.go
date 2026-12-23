@@ -120,6 +120,8 @@ func TestPolicyStatementShapes(t *testing.T) {
 			addLevel + "@type_skeleton = N'Server/Database/View/Trigger', @level_name = N'Trigger', @condition_name = N'', @target_set_level_id = 0",
 		}
 	}
+	noTriggerSets := triggerSets("0")
+	noTriggerSets[2] = strings.Replace(noTriggerSets[2], "N'o''db'", "N''", 1)
 	trigger := []PolicyTargetSpec{{TypeSkeleton: "Server/Database/Table/Trigger", IsEnabled: true,
 		Levels: []PolicyTargetLevelSpec{{TypeSkeleton: "Server/Database", Condition: "o'db"}}}}
 
@@ -181,6 +183,11 @@ func TestPolicyStatementShapes(t *testing.T) {
 				checked(update+"@condition_name = N'c''c', @schedule_uid = @schedule_uid, @object_set = N'o''p_ObjectSet', @is_enabled = 0"),
 				triggerSets("1"),
 				[]string{update + "@schedule_uid = @schedule_uid, @is_enabled = @is_enabled"})},
+		{"alter facet, no targets", alter(PolicyChanges{Condition: new("c'c"), Facet: "Trigger", IsEnabled: new(true), ScheduleUID: new("")}),
+			batch([]string{addObjectSet("Trigger")},
+				checked(update+"@condition_name = N'c''c', @schedule_uid = N'00000000-0000-0000-0000-000000000000', @object_set = N'o''p_ObjectSet', @is_enabled = 0"),
+				noTriggerSets,
+				[]string{update + "@schedule_uid = N'00000000-0000-0000-0000-000000000000', @is_enabled = 1"})},
 		{"alter nothing", alter(PolicyChanges{}), nil},
 		{"rename", func(ctx context.Context) error { return p.Rename(ctx, "n'w") },
 			batch([]string{"EXEC msdb.dbo.sp_syspolicy_rename_policy @name = N'o''p', @new_name = N'n''w'"})},
@@ -220,6 +227,38 @@ func TestPolicyObjectSetNameIsFree(t *testing.T) {
 		}
 		if n := len(utf16.Encode([]rune(got))); n > 122 {
 			t.Errorf("%q is %d units, no room for a number", got, n)
+		}
+	}
+}
+
+// sysname counts UTF-16 units, so an emoji is two of the 128.
+func TestPolicyNameLength(t *testing.T) {
+	pm := captureServer(t, 17).Policies()
+	fits, long := strings.Repeat("a", 126)+"😀", strings.Repeat("a", 127)+"😀"
+	for what, write := range map[string]func(context.Context, string) error{
+		"create policy condition": func(ctx context.Context, name string) error {
+			return errOnly(pm.CreateCondition(ctx, CreatePolicyConditionRequest{Name: name, Facet: "Database", Expression: policyTestExpr()}))
+		},
+		"rename policy condition": func(ctx context.Context, name string) error { return pm.ConditionRef("c").Rename(ctx, name) },
+		"create policy": func(ctx context.Context, name string) error {
+			return errOnly(pm.CreatePolicy(ctx, CreatePolicyRequest{Name: name, Condition: "c", Facet: "IDatabaseOptions"}))
+		},
+		"rename policy": func(ctx context.Context, name string) error { return pm.PolicyRef("p").Rename(ctx, name) },
+		"create policy category": func(ctx context.Context, name string) error {
+			return errOnly(pm.CreateCategory(ctx, CreatePolicyCategoryRequest{Name: name}))
+		},
+		"rename policy category": func(ctx context.Context, name string) error { return pm.CategoryRef("k").Rename(ctx, name) },
+	} {
+		captured.reset()
+		err := write(t.Context(), long)
+		if !errors.Is(err, ErrInvalidRequest) || !strings.HasPrefix(err.Error(), "gosmo: "+what) || !strings.Contains(err.Error(), "longer than 128") {
+			t.Errorf("%s, 129 units: %v", what, err)
+		}
+		if q := captured.find("syspolicy"); q != "" {
+			t.Errorf("%s, 129 units: sent before refusing: %s", what, q)
+		}
+		if got := strings.Join(rgStatements(t, func(ctx context.Context) error { return write(ctx, fits) }), "\n"); !strings.Contains(got, fits) {
+			t.Errorf("%s, 128 units: sent %q", what, got)
 		}
 	}
 }
@@ -266,9 +305,9 @@ func TestPolicyWriteRefusals(t *testing.T) {
 		"alter to no condition": {func(ctx context.Context) error {
 			return pm.PolicyRef("p").Alter(ctx, PolicyChanges{Condition: new("")})
 		}, ErrInvalidRequest},
-		"facet without targets": {func(ctx context.Context) error {
-			return pm.PolicyRef("p").Alter(ctx, PolicyChanges{Condition: new("c"), Facet: "Trigger"})
-		}, ErrInvalidRequest},
+		"alter to a facet with no targets": {func(ctx context.Context) error {
+			return pm.PolicyRef("p").Alter(ctx, PolicyChanges{Condition: new("c"), Facet: "Processor"})
+		}, ErrUnsupported},
 		"facet without condition": {func(ctx context.Context) error {
 			return pm.PolicyRef("p").Alter(ctx, PolicyChanges{Facet: "IDatabaseOptions", Targets: []PolicyTargetSpec{db}})
 		}, ErrInvalidRequest},
