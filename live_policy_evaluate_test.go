@@ -337,6 +337,9 @@ func TestLivePolicyEvaluate(t *testing.T) {
 		// want has our own targets, "a" for one that complies and "!a" for one
 		// that does not, "?a" for one with an error; nil when not checked here.
 		want []string
+		// libraryFails marks a condition the library makes invalid SQL of: it
+		// drops the error and finds no target.
+		libraryFails bool
 	}{
 		{name: "every database", facet: options, check: is(options, "AutoClose", "=", false), want: []string{"!a", "b"}},
 		{name: "one database", facet: options, check: is(options, "AutoClose", "=", false), levels: levels{"Database": is("Database", "Name", "=", a)}, want: []string{"!a"}},
@@ -377,6 +380,12 @@ func TestLivePolicyEvaluate(t *testing.T) {
 		{name: "disabled logins", facet: "ILoginOptions", check: is("ILoginOptions", "LoginType", "=", "SqlLogin"),
 			levels: levels{"Login": is("Login", "IsDisabled", "=", true)}, want: []string{"login"}},
 		{name: "a system login", facet: "Login", check: is("Login", "Name", "=", "SA"), levels: levels{"Login": is("Login", "Name", "=", "sa")}, want: []string{}},
+		{name: "true", facet: options, check: is(options, "AutoClose", "=", false), levels: levels{"Database": value("", "", true)}, want: []string{"!a", "b"}, libraryFails: true},
+		{name: "false", facet: options, check: is(options, "AutoClose", "=", false), levels: levels{"Database": value("", "", false)}, want: []string{}, libraryFails: true},
+		{name: "true under AND, tables", facet: names, check: is(names, "Name", "LIKE", "ok%"), objects: []string{"Table"},
+			levels: levels{"Database": join("AND", ours, value("", "", true)), "Table": value("", "", true)}, want: []string{"a.dbo.ok_1", "!a.x.bad", "b.dbo.ok_1", "!b.x.bad"}, libraryFails: true},
+		{name: "false under OR", facet: options, check: is(options, "AutoClose", "=", false), levels: levels{"Database": join("OR", value("", "", false), ours)}, want: []string{"!a", "b"}, libraryFails: true},
+		{name: "logins, true", facet: "Login", check: is("Login", "PasswordPolicyEnforced", "=", true), levels: levels{"Login": value("", "", true)}, want: []string{"!login"}, libraryFails: true},
 		{name: "server", facet: "Server", check: join("AND", is("Server", "IsClustered", "=", false), is("Server", "AuditLevel", "=", "Failure"),
 			is("Server", "MasterDBPath", "LIKE", "%DATA"), is("Server", "PhysicalMemory", ">", 1000))},
 		{name: "server security", facet: "IServerSecurityFacet", check: join("AND", is("IServerSecurityFacet", "PublicServerRoleIsGrantedPermissions", "=", false),
@@ -385,6 +394,7 @@ func TestLivePolicyEvaluate(t *testing.T) {
 		{name: "server settings", facet: "IServerSettings", check: is("IServerSettings", "NumberOfLogFiles", "=", -1)},
 	}
 	found := map[string]*PolicyEvaluation{}
+	libraryFails := map[string]bool{}
 	for i, c := range cases {
 		req := CreatePolicyRequest{Name: fmt.Sprintf("%s_p%02d %s", pre, i, c.name), Facet: c.facet, Condition: condition(c.facet, c.check)}
 		if c.category != "" {
@@ -424,6 +434,7 @@ func TestLivePolicyEvaluate(t *testing.T) {
 			continue
 		}
 		found[p.Name] = r
+		libraryFails[p.Name] = c.libraryFails
 		if r.ServerExcluded != (c.name == "restriction does not") {
 			t.Errorf("%s: ServerExcluded = %v", c.name, r.ServerExcluded)
 		}
@@ -487,6 +498,12 @@ func TestLivePolicyEvaluate(t *testing.T) {
 		}
 		if l.Failure != "" {
 			t.Errorf("%s: library failed: %s", l.Policy, l.Failure)
+		}
+		if libraryFails[l.Policy] {
+			if len(l.Targets) != 0 {
+				t.Errorf("%s: the library found %d targets, want its query to fail", l.Policy, len(l.Targets))
+			}
+			continue
 		}
 		lines := map[string]string{}
 		for _, target := range r.Targets {

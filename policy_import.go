@@ -52,7 +52,8 @@ type PolicyImportPlan struct {
 	// database subscriptions.
 	NewCategory bool
 	// NewSchedule is set when the policy needs a schedule the server does not
-	// have. ScheduleUID is the one to use or, for a new one, to give it.
+	// have. ScheduleUID is the one to use or, for a new one, to give it. It is
+	// empty when the policy is to have none.
 	NewSchedule bool
 	ScheduleUID string
 }
@@ -75,7 +76,8 @@ func (c PolicyImportCondition) Differs() bool { return c.Existing != nil && !c.S
 // PlanImport compares a file with the server and changes nothing. A condition
 // whose namesake is on another facet cannot be replaced, and is refused with
 // ErrInvalidRequest, as is a schedule the file only names and the server does
-// not have.
+// not have, when the policy is evaluated on schedule. With another mode that
+// uid is left out of the import: it is what a deleted schedule leaves behind.
 func (pm Policies) PlanImport(ctx context.Context, f *PolicyFile) (*PolicyImportPlan, error) {
 	if err := f.Validate(); err != nil {
 		return nil, err
@@ -116,6 +118,8 @@ func (pm Policies) PlanImport(ctx context.Context, f *PolicyFile) (*PolicyImport
 		}
 		plan.ScheduleUID = uid
 		switch {
+		case f.Schedule == nil && s == nil && f.Policy.EvaluationMode != PolicyOnSchedule:
+			plan.ScheduleUID = ""
 		case f.Schedule == nil && s == nil:
 			return fail(invalidf("the file does not describe the policy's schedule %s, and the server does not have it", uid))
 		case f.Schedule == nil:
