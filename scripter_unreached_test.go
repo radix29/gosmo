@@ -116,6 +116,7 @@ func TestScriptServerRoleRestoresOwnerAndMembers(t *testing.T) {
 	f := gosmotest.New(t)
 	f.On("WHERE r.type = 'R' AND r.name = @p1", gosmotest.Rows(
 		[]any{"ops", int64(300), false, "sa", []byte{1, 2}, scriptWhen, scriptWhen, `[{"v":"alice"},{"v":"bob"}]`}))
+	f.On("SELECT COUNT(*)\nFROM   sys.server_role_members rm", gosmotest.Rows([]any{int64(0)}))
 	sc := gosmo.NewServerScripter(f.Server(), gosmo.DefaultScriptOptions())
 
 	got, err := sc.ScriptServerRole(context.Background(), "ops")
@@ -129,6 +130,51 @@ func TestScriptServerRoleRestoresOwnerAndMembers(t *testing.T) {
 		if !strings.Contains(got, w) {
 			t.Errorf("missing %q in:\n%s", w, got)
 		}
+	}
+	if strings.Contains(got, "--") {
+		t.Errorf("a role with every member visible carries a comment:\n%s", got)
+	}
+}
+
+// A member the login cannot see has a sys.server_role_members row but no name,
+// so the script cannot add it. It used to be left out without a word; CREATE
+// and DROP AND CREATE now open with how many are missing. DROP adds no members,
+// so it neither counts nor comments.
+func TestScriptServerRoleCountsHiddenMembers(t *testing.T) {
+	const (
+		count  = "SELECT COUNT(*)\nFROM   sys.server_role_members rm"
+		drop   = "IF SUSER_ID(N'ops') IS NOT NULL\n    DROP SERVER ROLE [ops];\nGO\n"
+		create = "CREATE SERVER ROLE [ops] AUTHORIZATION [sa];\nGO\nALTER SERVER ROLE [ops] ADD MEMBER [alice];\nGO\n"
+		one    = "-- 1 member of this server role is not visible to this login: its ADD MEMBER is not scripted.\n"
+		two    = "-- 2 members of this server role are not visible to this login: their ADD MEMBER is not scripted.\n"
+	)
+	for _, tc := range []struct {
+		name   string
+		verb   gosmo.ScriptVerb
+		hidden int64
+		want   string
+	}{
+		{"create, one", gosmo.ScriptCreate, 1, one + create},
+		{"create, two", gosmo.ScriptCreate, 2, two + create},
+		{"drop and create", gosmo.ScriptDropAndCreate, 2, two + drop + "\n" + create},
+		{"drop", gosmo.ScriptDrop, 2, drop},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := gosmotest.New(t)
+			f.On("WHERE r.type = 'R' AND r.name = @p1", gosmotest.Rows(
+				[]any{"ops", int64(300), false, "sa", []byte{1, 2}, scriptWhen, scriptWhen, `[{"v":"alice"}]`}))
+			if tc.verb != gosmo.ScriptDrop {
+				f.On(count, gosmotest.Rows([]any{tc.hidden}))
+			}
+			opts := gosmo.DefaultScriptOptions()
+			opts.Verb = tc.verb
+			opts.IncludeIfNotExists = false
+
+			got, err := gosmo.NewServerScripter(f.Server(), opts).ScriptServerRole(context.Background(), "ops")
+			if err != nil || got != tc.want {
+				t.Errorf("got %q, %v; want %q", got, err, tc.want)
+			}
+		})
 	}
 }
 

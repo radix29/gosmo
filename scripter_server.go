@@ -206,8 +206,9 @@ func mappedObjectName(l *Login, kind string) string {
 // including the ALTER SERVER ROLE statements that restore its membership.
 // A role whose owner the login cannot see fails CREATE and DROP AND CREATE
 // with ErrDefinitionHidden: without AUTHORIZATION the role would belong to
-// whoever replays the script. DROP is still scripted. Members the login
-// cannot see are left out (ServerRole.Members holds only visible ones).
+// whoever replays the script. DROP is still scripted. A member the login
+// cannot see has no name to script, so CREATE and DROP AND CREATE open with a
+// comment saying how many are missing.
 func (sc *ServerScripter) ScriptServerRole(ctx context.Context, name string) (string, error) {
 	r, err := sc.server.ServerRoleByName(ctx, name)
 	if err != nil {
@@ -216,7 +217,43 @@ func (sc *ServerScripter) ScriptServerRole(ctx context.Context, name string) (st
 	if err := hiddenOwnerRefusal("server role "+QuoteName(r.Name), r.Owner, sc.opts.verb()); err != nil {
 		return "", err
 	}
-	return buildServerRoleScript(r, sc.opts), nil
+	script := buildServerRoleScript(r, sc.opts)
+	if sc.opts.verb() == ScriptDrop {
+		return script, nil
+	}
+	hidden, err := r.hiddenMembers(ctx)
+	if err != nil {
+		return "", err
+	}
+	return hiddenMembersNote(hidden) + script, nil
+}
+
+// hiddenMembers counts r's direct members the login cannot see.
+// sys.server_role_members has a row for each of them, but
+// sys.server_principals hides the principal, so Members leaves them out.
+func (r *ServerRole) hiddenMembers(ctx context.Context) (int, error) {
+	const q = `
+SELECT COUNT(*)
+FROM   sys.server_role_members rm
+LEFT   JOIN sys.server_principals m ON m.principal_id = rm.member_principal_id
+WHERE  rm.role_principal_id = @p1 AND m.principal_id IS NULL`
+	var n int
+	if err := r.server.queryRowScan(ctx, q, []any{r.ID}, &n); err != nil {
+		return 0, fmt.Errorf("gosmo: hidden members of server role %q: %w", r.Name, err)
+	}
+	return n, nil
+}
+
+// hiddenMembersNote is the comment for n members hiddenMembers counted, ""
+// for none.
+func hiddenMembersNote(n int) string {
+	switch n {
+	case 0:
+		return ""
+	case 1:
+		return "-- 1 member of this server role is not visible to this login: its ADD MEMBER is not scripted.\n"
+	}
+	return fmt.Sprintf("-- %d members of this server role are not visible to this login: their ADD MEMBER is not scripted.\n", n)
 }
 
 // buildServerRoleScript assembles one server role's script. DROP SERVER ROLE
