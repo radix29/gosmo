@@ -185,6 +185,68 @@ ORDER  BY SCHEMA_NAME(o.schema_id), o.name`)
 	})
 }
 
+// CatalogConstraintKind distinguishes a CatalogConstraint's kind. The zero
+// value is no kind.
+type CatalogConstraintKind int
+
+const (
+	CatalogPrimaryKey CatalogConstraintKind = iota + 1
+	CatalogUniqueConstraint
+	CatalogForeignKey
+	CatalogCheckConstraint
+	CatalogDefaultConstraint
+	CatalogEdgeConstraint
+)
+
+// CatalogConstraint is one table constraint, by name: what ALTER TABLE ...
+// DROP CONSTRAINT and CHECK CONSTRAINT name. Schema and Table are the table it
+// is on. The full definitions are Table's (ForeignKeys, CheckConstraints, ...).
+type CatalogConstraint struct {
+	Schema string
+	Table  string
+	Name   string
+	Kind   CatalogConstraintKind
+}
+
+// TableConstraints returns the name and kind of every constraint on a user
+// table of the database that the login can see: keys, unique, check, default
+// and edge constraints, sorted by table then name.
+func (d *Database) TableConstraints(ctx context.Context) ([]CatalogConstraint, error) {
+	rows, err := d.query(ctx, `
+SELECT SCHEMA_NAME(t.schema_id), t.name, o.name, o.type
+FROM   sys.objects o
+JOIN   sys.objects t ON t.object_id = o.parent_object_id
+WHERE  o.type IN ('PK','UQ','F','C','D','EC') AND t.type = 'U' AND t.is_ms_shipped = 0
+ORDER  BY SCHEMA_NAME(t.schema_id), t.name, o.name`)
+	return scanRows(rows, err, "list table constraints", func(scan func(...any) error) (CatalogConstraint, error) {
+		var c CatalogConstraint
+		var typeCode string
+		err := scan(&c.Schema, &c.Table, &c.Name, &typeCode)
+		c.Kind = catalogConstraintKind(typeCode)
+		return c, err
+	})
+}
+
+// catalogConstraintKind maps a sys.objects.type code, CHAR(2) and so
+// space-padded, to a constraint's kind.
+func catalogConstraintKind(typeCode string) CatalogConstraintKind {
+	switch strings.TrimSpace(typeCode) {
+	case "PK":
+		return CatalogPrimaryKey
+	case "UQ":
+		return CatalogUniqueConstraint
+	case "F":
+		return CatalogForeignKey
+	case "C":
+		return CatalogCheckConstraint
+	case "D":
+		return CatalogDefaultConstraint
+	case "EC":
+		return CatalogEdgeConstraint
+	}
+	return 0
+}
+
 // SystemCatalog returns a bulk snapshot of every catalog view in the "sys"
 // schema (sys.tables, sys.columns, sys.objects, ...) and every view in
 // INFORMATION_SCHEMA (TABLES, COLUMNS, ...), and of every
