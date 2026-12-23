@@ -137,12 +137,13 @@ type DatabaseCapabilities struct {
 	ColumnPermissions map[string]map[string]CapabilityState
 
 	// SecurablePermissions maps each assembly, user-defined type, XML schema
-	// collection, certificate, asymmetric key and symmetric key in the
+	// collection, user-defined database role, certificate, asymmetric key,
+	// symmetric key and full-text catalog, stoplist and property list in the
 	// database — keyed by DatabaseSecurableKey — to the state of each name in
 	// ProbedSecurablePermissions on it. Read it through HasOnSecurable or
 	// PermitsOnSecurable.
 	//
-	// It exists because none of the maps above can answer for these six
+	// It exists because none of the maps above can answer for these
 	// classes: ObjectPermissions is class 1 only, and a principal granted
 	// CONTROL on one assembly, or owning it, holds no database- or
 	// schema-scope permission at all. A caller gating the drop on those alone

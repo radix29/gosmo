@@ -209,8 +209,9 @@ func explicitPrincipalCapabilityQuery(first int, perms []string) (string, []any)
 	  AND USER_NAME(p.major_id) IS NOT NULL`, args
 }
 
-// securableCapabilityQuery builds the class 5/6/10/23/24/25/26/29/31 block: one
-// row per assembly, user-defined type, XML schema collection, symmetric key,
+// securableCapabilityQuery builds the class 4/5/6/10/23/24/25/26/29/31 block: one
+// row per assembly, user-defined type, XML schema collection, user-defined
+// database role, symmetric key,
 // certificate, asymmetric key, full-text catalog, full-text stoplist and
 // search property list per probed permission,
 // tagged "K:<permission>" with the securable as DatabaseSecurableKey spells it.
@@ -273,6 +274,11 @@ UNION ALL
 	       HAS_PERMS_BY_NAME(QUOTENAME(k.name), 'ASYMMETRIC KEY', n.v)
 	FROM sys.asymmetric_keys AS k CROSS JOIN (VALUES ` + vals + `) AS n(v)
 	WHERE k.name NOT LIKE '##%'
+UNION ALL
+	SELECT CONCAT('K:', n.v), CONCAT('ROLE::', rol.name),
+	       HAS_PERMS_BY_NAME(QUOTENAME(rol.name), 'ROLE', n.v)
+	FROM sys.database_principals AS rol CROSS JOIN (VALUES ` + vals + `) AS n(v)
+	WHERE rol.type = 'R' AND rol.is_fixed_role = 0 AND rol.name <> 'public'
 UNION ALL
 	SELECT CONCAT('K:', n.v), CONCAT('FULLTEXT CATALOG::', f.name),
 	       HAS_PERMS_BY_NAME(QUOTENAME(f.name), 'FULLTEXT CATALOG', n.v)
@@ -340,6 +346,21 @@ UNION ALL
 	  AND p.state = 'D'
 	  AND p.grantee_principal_id IN (SELECT id FROM cap_srv_me)
 	  AND p.permission_name IN (n.v, 'CONTROL')`, args
+}
+
+// serverRoleCapabilityQuery builds the user-defined server role block: one row
+// per role per probed permission, tagged "L:<permission>" with the role as the
+// name. Like the securable block it asks HAS_PERMS_BY_NAME, because ownership of
+// a role leaves no permission row to read. public has is_fixed_role 0 at server
+// scope, so it is left out by name.
+func serverRoleCapabilityQuery(first int, perms []string) (string, []any) {
+	args := make([]any, len(perms))
+	for i, n := range perms {
+		args[i] = n
+	}
+	return "SELECT CONCAT('L:', n.v), rol.name, HAS_PERMS_BY_NAME(QUOTENAME(rol.name), 'SERVER ROLE', n.v)" +
+		" FROM sys.server_principals AS rol CROSS JOIN (VALUES " + valuesList(first, len(perms)) + ") AS n(v)" +
+		" WHERE rol.type = 'R' AND rol.is_fixed_role = 0 AND rol.name <> 'public'", args
 }
 
 // availabilityGroupCapabilityQuery builds the AVAILABILITY GROUP-scope (class

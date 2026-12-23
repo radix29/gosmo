@@ -24,6 +24,7 @@ type capabilityDest struct {
 	master             map[string]CapabilityState
 	explicitServer     map[string]map[string]CapabilityState
 	availabilityGroups map[string]map[string]CapabilityState
+	serverRoles        map[string]map[string]CapabilityState
 	schemas            map[string]map[string]CapabilityState
 	explicitSchemas    map[string]map[string]CapabilityState
 	explicitDB         map[string]CapabilityState
@@ -114,8 +115,14 @@ func scanCapabilityRows(rows rowSource, into capabilityDest) error {
 			if st, ok := capabilityStateOf(answer); ok {
 				setSecurableState(into.availabilityGroups, name, strings.TrimPrefix(kind, "G:"), st)
 			}
+		case strings.HasPrefix(kind, "L:"):
+			// The user-defined server role block, keyed by the role's name: a
+			// HAS_PERMS_BY_NAME answer with one row per role, like "G:".
+			if st, ok := capabilityStateOf(answer); ok {
+				setSecurableState(into.serverRoles, name, strings.TrimPrefix(kind, "L:"), st)
+			}
 		case strings.HasPrefix(kind, "K:"):
-			// The class 5/6/10/23/24/25/26/29/31 block, keyed by DatabaseSecurableKey. A
+			// The class 4/5/6/10/23/24/25/26/29/31 block, keyed by DatabaseSecurableKey. A
 			// HAS_PERMS_BY_NAME answer like "G:", so a NULL is skipped rather
 			// than recorded as a denial — and like "G:" there is one row per
 			// securable, so nothing needs a denial to win over a grant.
