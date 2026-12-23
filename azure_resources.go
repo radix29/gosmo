@@ -72,11 +72,11 @@ ORDER BY end_time`
 // max caps how far back the read reaches; a max of 0 or less means the whole
 // retained history.
 //
-// The view exists only on an Azure engine edition, so this refuses anywhere
-// else with an ErrUnsupportedVersion error rather than letting the server
-// answer with an "invalid object name".
+// The view exists only on an Azure SQL Managed Instance, so this refuses
+// anywhere else, other Azure editions included, with an ErrUnsupportedVersion
+// error rather than letting the server answer with an "invalid object name".
 func (s *Server) ServerResourceStats(ctx context.Context, max int) ([]*ServerResourceStat, error) {
-	if !s.info.IsAzure() {
+	if !s.info.IsManagedInstance() {
 		return nil, unsupportedVersionf("gosmo: server resource stats: sys.server_resource_stats requires an Azure SQL Managed Instance")
 	}
 	if max <= 0 {
@@ -118,7 +118,8 @@ const serverResourceStatsAll = 100000
 // that wants the shape rather than the history.
 //
 // It returns ErrNotFound when the view is empty, which a freshly created
-// instance is until its first 15-second window closes.
+// instance is until its first 15-second window closes, and ErrUnsupportedVersion
+// off a Managed Instance, as ServerResourceStats does.
 func (s *Server) LatestServerResourceStats(ctx context.Context) (*ServerResourceStat, error) {
 	stats, err := s.ServerResourceStats(ctx, 1)
 	if err != nil {

@@ -42,13 +42,13 @@ func liveAzureServer(t *testing.T) (*Server, bool) {
 }
 
 func TestLiveAzureServerResourceStats(t *testing.T) {
-	srv, azure := liveAzureServer(t)
+	srv, _ := liveAzureServer(t)
 	ctx := t.Context()
 
 	stats, err := srv.ServerResourceStats(ctx, 20)
-	if !azure {
+	if !srv.Info().IsManagedInstance() {
 		if !errors.Is(err, ErrUnsupportedVersion) {
-			t.Fatalf("on a non-Azure instance: err = %v, want ErrUnsupportedVersion", err)
+			t.Fatalf("off a Managed Instance: err = %v, want ErrUnsupportedVersion", err)
 		}
 		return
 	}
