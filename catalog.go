@@ -160,6 +160,31 @@ func (d *Database) CallerDefaultSchema(ctx context.Context) (string, error) {
 	return schema.String, nil
 }
 
+// CatalogName is one object's schema and name.
+type CatalogName struct {
+	Schema string
+	Name   string
+}
+
+// TableSourceNames returns the name of everything in the database that a FROM
+// clause can name without calling it and that the login can see: tables,
+// views, synonyms and service queues, the shipped and system ones included —
+// what Catalog leaves out (cdc's tables, master's spt_values, every sys view).
+// A name missing from it is therefore either not there or not visible. Sorted
+// by schema then name; table-valued functions are not listed.
+func (d *Database) TableSourceNames(ctx context.Context) ([]CatalogName, error) {
+	rows, err := d.query(ctx, `
+SELECT SCHEMA_NAME(o.schema_id), o.name
+FROM   sys.all_objects o
+WHERE  o.type IN ('U','V','S','IT','SN','SQ')
+ORDER  BY SCHEMA_NAME(o.schema_id), o.name`)
+	return scanRows(rows, err, "list table source names", func(scan func(...any) error) (CatalogName, error) {
+		var n CatalogName
+		err := scan(&n.Schema, &n.Name)
+		return n, err
+	})
+}
+
 // SystemCatalog returns a bulk snapshot of every catalog view in the "sys"
 // schema (sys.tables, sys.columns, sys.objects, ...) and every view in
 // INFORMATION_SCHEMA (TABLES, COLUMNS, ...), and of every
