@@ -132,6 +132,41 @@ func TestScriptServerRoleRestoresOwnerAndMembers(t *testing.T) {
 	}
 }
 
+// An owner the login cannot see reads as "". CREATE SERVER ROLE without
+// AUTHORIZATION would make whoever replays it the owner, so CREATE and DROP
+// AND CREATE are refused; DROP names no owner and stays scriptable.
+func TestScriptServerRoleRefusesAHiddenOwner(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		verb    gosmo.ScriptVerb
+		refused bool
+	}{
+		{"create", gosmo.ScriptCreate, true},
+		{"drop and create", gosmo.ScriptDropAndCreate, true},
+		{"drop", gosmo.ScriptDrop, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := gosmotest.New(t)
+			f.On("WHERE r.type = 'R' AND r.name = @p1", gosmotest.Rows(
+				[]any{"ops", int64(300), false, "", []byte{1, 2}, scriptWhen, scriptWhen, `[{"v":"alice"}]`}))
+			opts := gosmo.DefaultScriptOptions()
+			opts.Verb = tc.verb
+
+			got, err := gosmo.NewServerScripter(f.Server(), opts).ScriptServerRole(context.Background(), "ops")
+			if !tc.refused {
+				if want := "IF SUSER_ID(N'ops') IS NOT NULL\n    DROP SERVER ROLE [ops];\nGO\n"; err != nil || got != want {
+					t.Fatalf("got %q, %v; want %q", got, err, want)
+				}
+				return
+			}
+			if got != "" || !errors.Is(err, gosmo.ErrDefinitionHidden) || !errors.Is(err, gosmo.ErrUnsupported) ||
+				!strings.Contains(err.Error(), "server role [ops]: owner") {
+				t.Fatalf("got %q, %v; want an ErrDefinitionHidden refusal naming the role's owner", got, err)
+			}
+		})
+	}
+}
+
 func TestScriptBackupDeviceMapsTheCatalogType(t *testing.T) {
 	f := gosmotest.New(t)
 	f.On("FROM   sys.backup_devices", gosmotest.Rows([]any{"nightly", "DISK", "/var/opt/mssql/backup/nightly.bak"}))
