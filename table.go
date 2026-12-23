@@ -158,8 +158,8 @@ type ForeignKey struct {
 	Name string
 	// Schema and TableName are the table the key is on (its parent): t's own
 	// on Table.ForeignKeys and ForeignKeyByName, the referencing table's on
-	// Table.ReferencingForeignKeys. A whole-database script's prefetch leaves
-	// them empty.
+	// Table.ReferencingForeignKeys and Database.ForeignKeys. A whole-database
+	// script's prefetch leaves them empty.
 	Schema            string
 	TableName         string
 	Columns           []string
@@ -226,6 +226,35 @@ ORDER  BY fk.name`, t.ObjectID)
 	})
 }
 
+// ForeignKeys returns every foreign key in the database that the login can
+// see, in one read, ordered by the table each is on, then the key's name.
+// Each key's Schema and TableName name that table. ReferencedSchema,
+// ReferencedTable and ReferencedColumns are empty where the login cannot see
+// the referenced table. Keys Microsoft ships are left out.
+func (d *Database) ForeignKeys(ctx context.Context) ([]*ForeignKey, error) {
+	rows, err := d.query(ctx, foreignKeySelectWhere(foreignKeyParentColumns, "fk.is_ms_shipped = 0")+foreignKeyParentOrder)
+	return scanRows(rows, err, fmt.Sprintf("list foreign keys in %q", d.Name), scanForeignKeyWithParent)
+}
+
+// foreignKeyParentColumns is foreignKeySelectWhere's extra for a read spanning
+// tables, scanned by scanForeignKeyWithParent. A key's schema is its table's.
+const foreignKeyParentColumns = ", SCHEMA_NAME(fk.schema_id), OBJECT_NAME(fk.parent_object_id)"
+
+const foreignKeyParentOrder = `
+ORDER  BY SCHEMA_NAME(fk.schema_id), OBJECT_NAME(fk.parent_object_id), fk.name`
+
+// scanForeignKeyWithParent is scanForeignKey for a row that also carries
+// foreignKeyParentColumns.
+func scanForeignKeyWithParent(scan func(...any) error) (*ForeignKey, error) {
+	var schema, table string
+	fk, err := scanForeignKey(scan, &schema, &table)
+	if err != nil {
+		return nil, err
+	}
+	fk.Schema, fk.TableName = schema, table
+	return fk, nil
+}
+
 // ReferencingForeignKeys returns the foreign keys that reference the table —
 // the keys on other tables, and a self-reference, whose referenced side it
 // is — ordered by the referencing table, then the key's name. Each key's
@@ -251,19 +280,9 @@ func (t *Table) ReferencingForeignKeys(ctx context.Context) (keys []*ForeignKey,
 	if err := t.requireLoaded("list foreign keys referencing"); err != nil {
 		return nil, false, err
 	}
-	// A key's schema is its table's.
-	rows, err := t.db.query(ctx, foreignKeySelectWhere(", SCHEMA_NAME(fk.schema_id), OBJECT_NAME(fk.parent_object_id)",
-		"fk.referenced_object_id = @p1")+`
-ORDER  BY SCHEMA_NAME(fk.schema_id), OBJECT_NAME(fk.parent_object_id), fk.name`, t.ObjectID)
-	keys, err = scanRows(rows, err, fmt.Sprintf("list foreign keys referencing %s", t.FullName()), func(scan func(...any) error) (*ForeignKey, error) {
-		var schema, table string
-		fk, err := scanForeignKey(scan, &schema, &table)
-		if err != nil {
-			return nil, err
-		}
-		fk.Schema, fk.TableName = schema, table
-		return fk, nil
-	})
+	rows, err := t.db.query(ctx, foreignKeySelectWhere(foreignKeyParentColumns,
+		"fk.referenced_object_id = @p1")+foreignKeyParentOrder, t.ObjectID)
+	keys, err = scanRows(rows, err, fmt.Sprintf("list foreign keys referencing %s", t.FullName()), scanForeignKeyWithParent)
 	if err != nil {
 		return nil, false, err
 	}

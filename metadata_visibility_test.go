@@ -116,6 +116,32 @@ func TestForeignKeysKeepRowsWithHiddenReferences(t *testing.T) {
 	}
 }
 
+func TestDatabaseForeignKeys(t *testing.T) {
+	d := captureDatabase(t)
+	captured.reset(cannedRow{
+		match: "FROM   sys.foreign_keys fk",
+		cols: []string{"name", "is_disabled", "is_not_trusted", "is_not_for_replication",
+			"delete_action", "update_action", "schema", "table", "columns", "referenced_columns",
+			"parent_schema", "parent_table"},
+		row: []driver.Value{"FK_line", false, false, false, "CASCADE", "NO_ACTION",
+			"sales", "Order", `[{"v":"a"},{"v":"b"}]`, `[{"v":"x"},{"v":"y"}]`, "ship", "Line"},
+	})
+	keys, err := d.ForeignKeys(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(keys) != 1 || keys[0].Schema != "ship" || keys[0].TableName != "Line" ||
+		keys[0].ReferencedSchema != "sales" || keys[0].ReferencedTable != "Order" ||
+		!slices.Equal(keys[0].Columns, []string{"a", "b"}) ||
+		!slices.Equal(keys[0].ReferencedColumns, []string{"x", "y"}) {
+		t.Fatalf("keys = %+v", keys)
+	}
+	q := captured.find("FROM   sys.foreign_keys fk")
+	if !strings.Contains(q, "WHERE  fk.is_ms_shipped = 0") || strings.Contains(q, "@p1") {
+		t.Fatalf("want every user key, unparameterised: %s", q)
+	}
+}
+
 func TestScriptingHiddenOwnersDoesNotInventOwnership(t *testing.T) {
 	for _, schema := range []bool{false, true} {
 		for _, verb := range []ScriptVerb{ScriptCreate, ScriptDropAndCreate, ScriptDrop} {

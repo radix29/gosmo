@@ -24,6 +24,7 @@ classDiagram
         +TableRef(schema, name) *Table
         +CreateTable(req) *Table
         +Catalog() *Catalog
+        +ForeignKeys() []*ForeignKey
         +SystemCatalog() *Catalog
         +TablesFiltered(filter) []*Table
         +TablesOfKind(kind) []*Table
