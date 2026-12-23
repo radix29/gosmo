@@ -43,6 +43,9 @@ func (spaceConn) QueryContext(_ context.Context, q string, args []driver.NamedVa
 		}
 	}
 	spaceQueries = append(spaceQueries, q)
+	if strings.Contains(q, "sys.internal_partitions") {
+		return &spaceResult{}, nil // no columnstore; see table_space_test.go
+	}
 	return &spaceResult{rows: spaceRows}, nil
 }
 

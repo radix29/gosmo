@@ -338,3 +338,20 @@ func TestOnExecDropConnAndHold(t *testing.T) {
 		t.Errorf("released write: %v", err)
 	}
 }
+
+// A space read's second query, for columnstore storage, needs no rule; a
+// test's own rule for it answers first.
+func TestColumnstoreStorageHasADefault(t *testing.T) {
+	for _, own := range []bool{false, true} {
+		f := gosmotest.New(t).On("WITH alloc AS", gosmotest.Rows([]any{int64(1), "dbo", "T", false, int64(5), int64(4), int64(3), int64(2)}))
+		want := int64(4 * 8)
+		if own {
+			f.On("sys.internal_partitions", gosmotest.Rows([]any{int64(1), int64(1), int64(1), "IN_ROW_DATA", int64(10), int64(6), int64(4)}))
+			want += 10 * 8
+		}
+		sizes, err := f.Server().DatabaseRef("d").TableSizes(t.Context())
+		if err != nil || len(sizes) != 1 || sizes[0].ReservedKB != want {
+			t.Errorf("own rule %v: TableSizes = %+v, %v; want one table with %d KB reserved", own, sizes, err, want)
+		}
+	}
+}

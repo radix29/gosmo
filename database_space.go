@@ -202,7 +202,7 @@ type TableSize struct {
 }
 
 // TableSizes returns every table in sys.tables with its space in
-// sp_spaceused's per-object arithmetic, in one round trip — the per-table
+// sp_spaceused's per-object arithmetic, in two round trips — the per-table
 // procedure costs a call per table. Ordered by schema and name.
 //
 // sp_spaceused reads sys.dm_db_partition_stats, which needs VIEW DATABASE
@@ -243,19 +243,51 @@ LEFT   JOIN alloc al ON al.object_id = t.object_id
 GROUP  BY t.object_id, t.schema_id, t.name, t.is_memory_optimized, r.row_count
 ORDER  BY SCHEMA_NAME(t.schema_id), t.name`
 
+	type pageCounts struct{ reserved, used, data int64 }
+	var counts []*pageCounts // one per row, in order
+	byID := make(map[int]*pageCounts)
 	rows, err := d.query(ctx, q)
-	return scanRows(rows, err, fmt.Sprintf("table sizes in %q", d.Name), func(scan func(...any) error) (*TableSize, error) {
-		ts := &TableSize{}
-		var reserved, used, pages int64
+	sizes, err := scanRows(rows, err, fmt.Sprintf("table sizes in %q", d.Name), func(scan func(...any) error) (*TableSize, error) {
+		ts, c := &TableSize{}, &pageCounts{}
 		if err := scan(&ts.ObjectID, &ts.Schema, &ts.Name, &ts.IsMemoryOptimized, &ts.Rows,
-			&reserved, &used, &pages); err != nil {
+			&c.reserved, &c.used, &c.data); err != nil {
 			return nil, err
 		}
-		if !ts.IsMemoryOptimized {
-			ts.ReservedKB, ts.DataKB, ts.IndexKB, ts.UnusedKB = spaceusedSplit(reserved, used, pages)
-		}
+		counts = append(counts, c)
+		byID[ts.ObjectID] = c
 		return ts, nil
 	})
+	if err != nil {
+		return nil, err
+	}
+	units, err := d.columnstoreUnits(ctx, columnstoreUnitsAll)
+	if err != nil {
+		return nil, err
+	}
+	for _, u := range units {
+		c := byID[u.objectID]
+		if c == nil {
+			continue
+		}
+		c.reserved += u.total
+		c.used += u.used
+		// The query's "data" counter: in-row data pages, other types' used.
+		switch {
+		case !u.isBase():
+		case u.unitType == 1:
+			c.data += u.data
+		default:
+			c.data += u.used
+		}
+	}
+	// Split only now: its floors at zero apply to the complete counters.
+	for i, ts := range sizes {
+		if !ts.IsMemoryOptimized {
+			c := counts[i]
+			ts.ReservedKB, ts.DataKB, ts.IndexKB, ts.UnusedKB = spaceusedSplit(c.reserved, c.used, c.data)
+		}
+	}
+	return sizes, nil
 }
 
 // spaceusedSplit is sp_spaceused's per-object result from its three page

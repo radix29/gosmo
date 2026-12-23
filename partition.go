@@ -403,13 +403,12 @@ type TableSpaceInfo struct {
 
 // allocationUnitContainer joins an allocation unit to the partition that owns
 // it. The equality join keeps the storage reads fast on databases with many
-// tables (OPEN-THREADS.md § Columnstore delta stores).
+// tables: OR branches and a correlated EXISTS here took over 300 s for 2000.
 //
-// A columnstore delta store (an OPEN, CLOSED or TOMBSTONE row group) has its
-// own hobt, owned by no row of sys.partitions, so its pages are not counted:
-// a columnstore table with a delta store reports less than
-// sys.dm_db_partition_stats. Every other table matches the DMV exactly,
-// because partition_id and hobt_id are the same value.
+// It does not reach a columnstore index's delta stores, delete bitmaps and
+// delete buffers, whose hobts no row of sys.partitions owns. Each read that
+// uses it adds those from Database.columnstoreUnits, and then matches
+// sys.dm_db_partition_stats.
 const allocationUnitContainer = `a.container_id = p.partition_id`
 
 // SpaceUsed returns space usage for the table.
@@ -443,12 +442,19 @@ WHERE  p.object_id = @p1`
 		return nil, fmt.Errorf("gosmo: space used for %s: %w", t.FullName(), err)
 	}
 	info.FileGroup = fg.String
+	units, err := t.db.columnstoreUnits(ctx, columnstoreUnitsTable, t.ObjectID)
+	if err != nil {
+		return nil, err
+	}
+	for _, u := range units {
+		info.addColumnstore(u)
+	}
 	return info, nil
 }
 
 // TableSpaceUsedAll returns space usage for every user table in the
 // database, keyed by object_id — the same breakdown Table.SpaceUsed gives
-// for one table, for all of them in a single round trip.
+// for one table, for all of them in two round trips.
 //
 // Use this over a loop of Table.SpaceUsed whenever the caller wants more
 // than a couple of tables: the per-table form costs one query (and one
@@ -507,6 +513,15 @@ GROUP  BY p.object_id`
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("gosmo: table space used on %q: %w", d.Name, err)
+	}
+	units, err := d.columnstoreUnits(ctx, columnstoreUnitsAll)
+	if err != nil {
+		return nil, err
+	}
+	for _, u := range units {
+		if info := out[u.objectID]; info != nil {
+			info.addColumnstore(u)
+		}
 	}
 	return out, nil
 }
