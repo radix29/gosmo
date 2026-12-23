@@ -367,7 +367,7 @@ func buildCreateStatisticStatement(tableName string, req CreateStatisticRequest)
 	q := fmt.Sprintf("CREATE STATISTICS %s ON %s (%s)",
 		QuoteName(req.Name), tableName, strings.Join(quotedCols, ", "))
 	if req.FilterDefinition != "" {
-		q += " WHERE " + req.FilterDefinition
+		q += " WHERE " + sqlText(req.FilterDefinition)
 	}
 
 	var withs []string
