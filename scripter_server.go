@@ -204,9 +204,16 @@ func mappedObjectName(l *Login, kind string) string {
 
 // ScriptServerRole generates the CREATE (or DROP) script for one server role,
 // including the ALTER SERVER ROLE statements that restore its membership.
+// A role whose owner the login cannot see fails CREATE and DROP AND CREATE
+// with ErrDefinitionHidden: without AUTHORIZATION the role would belong to
+// whoever replays the script. DROP is still scripted. Members the login
+// cannot see are left out (ServerRole.Members holds only visible ones).
 func (sc *ServerScripter) ScriptServerRole(ctx context.Context, name string) (string, error) {
 	r, err := sc.server.ServerRoleByName(ctx, name)
 	if err != nil {
+		return "", err
+	}
+	if err := hiddenOwnerRefusal("server role "+QuoteName(r.Name), r.Owner, sc.opts.verb()); err != nil {
 		return "", err
 	}
 	return buildServerRoleScript(r, sc.opts), nil
