@@ -52,6 +52,29 @@ type Database struct {
 	IsDistributor bool
 }
 
+// ReadCollation returns Collation, reading it from inside the database when
+// it is empty: sys.databases reports a NULL collation_name for a database
+// AUTO_CLOSE has closed, so a Database from Server.DatabaseByName or
+// Server.Databases can carry none for one that is ONLINE. The read opens
+// the database; on success it is kept in Collation, and in CatalogCollation
+// when that was empty too (its fallback is the same NULL collation_name). On
+// a database that cannot be entered (offline, restoring, no access) it
+// returns the error and both stay empty.
+func (d *Database) ReadCollation(ctx context.Context) (string, error) {
+	if d.Collation != "" {
+		return d.Collation, nil
+	}
+	c, err := d.inDatabaseCollation(ctx)
+	if err != nil {
+		return "", err
+	}
+	d.Collation = c
+	if d.CatalogCollation == "" {
+		d.CatalogCollation = c
+	}
+	return c, nil
+}
+
 // systemDatabaseMaxID is the highest database_id SQL Server permanently
 // reserves for its own system databases: master=1, tempdb=2, model=3,
 // msdb=4. Every user database gets an id above this range.
