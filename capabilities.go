@@ -195,6 +195,23 @@ var ProbedAvailabilityGroupPermissions = []string{
 	"ALTER",
 }
 
+// ProbedServerRolePermissions are the permissions Capabilities probes on every
+// user-defined server role, once per role, with HAS_PERMS_BY_NAME.
+//
+// ALTER is the exact answer for ALTER SERVER ROLE ... ADD / DROP MEMBER
+// (2026-12-23, majors 13, 14 and 17, identical): it reads 1, and the statement
+// goes through, under ALTER or CONTROL on the role, its ownership (direct or
+// through a role), ALTER ANY SERVER ROLE and CONTROL SERVER; it reads 0, and
+// the statement is refused (Msg 15151), under TAKE OWNERSHIP on the role,
+// membership in it, securityadmin, and a DENY of ALTER on the role or of ALTER
+// ANY SERVER ROLE beside any of those grants.
+//
+// Fixed roles are not asked about: ALTER reads 1 on ones the server refuses.
+// They take membership in that role, or sysadmin — see ServerRoles.
+var ProbedServerRolePermissions = []string{
+	"ALTER",
+}
+
 // ServerSecurableKind is the kind of server securable
 // Capabilities.ExplicitServerPermissions is keyed by. Its values are the
 // securable words SQL Server itself uses in DENY ... ON <kind>::<name>.
@@ -440,7 +457,8 @@ var ProbedPrincipalPermissions = []string{
 
 // ProbedSecurablePermissions are the permissions DatabaseCapabilities probes on
 // every assembly (class 5), user-defined type (class 6), XML schema collection
-// (class 10), full-text catalog (class 23), symmetric key (class 24),
+// (class 10), user-defined database role (class 4), full-text catalog (class
+// 23), symmetric key (class 24),
 // certificate (class 25), asymmetric key (class 26), full-text stoplist (class
 // 29) and search property list (class 31) in the database, once per securable.
 //
@@ -525,6 +543,17 @@ var ProbedPrincipalPermissions = []string{
 // REFERENCES or CONTROL on the database and db_ddladmin — and 0 under ALTER
 // on the database or ALTER ANY FULLTEXT CATALOG, which are refused (Msg 7666,
 // 30023, 30025) however much ALTER on the table they hold.
+//
+// ALTER on a user-defined database role is the exact answer for ALTER ROLE ...
+// ADD / DROP MEMBER, with one exception (2026-12-23, majors 13, 14 and 17,
+// identical): it reads 1, and the statement goes through, under ALTER or
+// CONTROL on the role, its ownership (direct or through a role), ALTER ANY
+// ROLE, db_securityadmin and ALTER on the database; it reads 0, and the
+// statement is refused (Msg 15151), under membership in the role,
+// db_accessadmin, and a DENY of ALTER on the role or of ALTER ANY ROLE beside
+// any of those grants. The exception is db_owner, whose members get past a
+// DENY that reads 0 here. Fixed roles are not asked about: ALTER reads 1 on
+// ones the server refuses.
 var ProbedSecurablePermissions = []string{
 	"CONTROL",
 	"ALTER",
@@ -559,6 +588,10 @@ const (
 	// DatabaseSecurableAsymmetricKey is an asymmetric key — class 26,
 	// schemaless.
 	DatabaseSecurableAsymmetricKey DatabaseSecurableKind = "ASYMMETRIC KEY"
+
+	// DatabaseSecurableRole is a user-defined database role — class 4,
+	// schemaless. The fixed roles and public are not asked about.
+	DatabaseSecurableRole DatabaseSecurableKind = "ROLE"
 
 	// DatabaseSecurableFullTextCatalog is a full-text catalog — class 23,
 	// schemaless.

@@ -68,9 +68,9 @@ type Capabilities struct {
 	//   - ENDPOINT: DENY ALTER ON ENDPOINT::e withholds ALTER ENDPOINT, and
 	//     the refusal is Msg 6004 rather than 15151.
 	//
-	// Membership also checks ALTER on the *member*: adding a login carrying a
-	// class-101 DENY to a server role nobody denied is refused too, so a
-	// membership gate has to ask about both principals.
+	// Membership checks the role and never the *member*: a login carrying a
+	// class-101 DENY is added to a server role nobody denied (corrected
+	// 2026-12-22, majors 13, 14 and 17).
 	ExplicitServerPermissions map[string]map[string]CapabilityState
 
 	// AvailabilityGroupPermissions maps each availability group on the
@@ -96,6 +96,15 @@ type Capabilities struct {
 	// which is checked against the database rather than the group and goes
 	// through with the DENY in place.
 	AvailabilityGroupPermissions map[string]map[string]CapabilityState
+
+	// ServerRolePermissions maps each user-defined server role to the state of
+	// each name in ProbedServerRolePermissions on it. Read it through
+	// ServerRolePermission or PermitsOnServerRole.
+	//
+	// A HAS_PERMS_BY_NAME answer, so not sparse: every user-defined role the
+	// login can see has a row. A role with none is fixed, public, or was created
+	// since the probe.
+	ServerRolePermissions map[string]map[string]CapabilityState
 }
 
 // InServerRole reports whether the login is a member of the named fixed server
@@ -243,6 +252,24 @@ func (c *Capabilities) PermitsOnAvailabilityGroup(group, name string) bool {
 	return c.AvailabilityGroupPermission(group, name) != CapabilityDenied
 }
 
+// ServerRolePermission returns the state of one permission on a user-defined
+// server role. A fixed role, public, a role the probe did not reach and a name
+// that was never probed are CapabilityUnknown.
+func (c *Capabilities) ServerRolePermission(role, name string) CapabilityState {
+	if c == nil {
+		return CapabilityUnknown
+	}
+	return c.ServerRolePermissions[role][name]
+}
+
+// PermitsOnServerRole reports that the permission is not known to be denied on
+// the user-defined server role — the test for withholding its membership edits.
+// Do not ask it about a fixed role, which it knows nothing about and permits:
+// see ProbedServerRolePermissions.
+func (c *Capabilities) PermitsOnServerRole(role, name string) bool {
+	return c.ServerRolePermission(role, name) != CapabilityDenied
+}
+
 // Capabilities reports what the connected login may do at the server scope.
 //
 // One round trip: role membership and permission states come back as one
@@ -261,6 +288,10 @@ func (s *Server) Capabilities(ctx context.Context) (*Capabilities, error) {
 	q += "\nUNION ALL\n" + gq
 	args = append(args, gargs...)
 
+	lq, largs := serverRoleCapabilityQuery(len(args)+1, ProbedServerRolePermissions)
+	q += "\nUNION ALL\n" + lq
+	args = append(args, largs...)
+
 	mq, margs := masterCapabilityQuery(len(args)+1, ProbedMasterPermissions)
 	q += "\nUNION ALL\n" + mq
 	args = append(args, margs...)
@@ -277,6 +308,7 @@ func (s *Server) Capabilities(ctx context.Context) (*Capabilities, error) {
 		MasterPermissions:            map[string]CapabilityState{},
 		ExplicitServerPermissions:    map[string]map[string]CapabilityState{},
 		AvailabilityGroupPermissions: map[string]map[string]CapabilityState{},
+		ServerRolePermissions:        map[string]map[string]CapabilityState{},
 	}
 	if err := scanCapabilityRows(rows, capabilityDest{
 		roles:              c.ServerRoles,
@@ -284,6 +316,7 @@ func (s *Server) Capabilities(ctx context.Context) (*Capabilities, error) {
 		master:             c.MasterPermissions,
 		explicitServer:     c.ExplicitServerPermissions,
 		availabilityGroups: c.AvailabilityGroupPermissions,
+		serverRoles:        c.ServerRolePermissions,
 	}); err != nil {
 		return nil, fmt.Errorf("gosmo: read server capabilities: %w", err)
 	}

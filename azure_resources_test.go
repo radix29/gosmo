@@ -69,6 +69,30 @@ func TestAzureResourceReadsRefuseOffAzure(t *testing.T) {
 	}
 }
 
+// TestServerResourceStatsRefuseOffManagedInstance pins the narrower gate of
+// sys.server_resource_stats: only a Managed Instance has the view, so every
+// other Azure edition is refused too, before anything reaches the server.
+func TestServerResourceStatsRefuseOffManagedInstance(t *testing.T) {
+	for _, edition := range []EngineEdition{EngineAzureSQLDatabase, EngineAzureSynapse, EngineAzureSQLEdge,
+		EngineAzureSynapseSrvls, EngineFabricSQLDatabase} {
+		for _, r := range azureReads {
+			if !strings.HasSuffix(r.name, "ServerResourceStats") {
+				continue
+			}
+			t.Run(edition.String()+"/"+r.name, func(t *testing.T) {
+				d := qsRecDB(t, 17, nil, nil)
+				d.server.info.EngineEdition = edition
+				if err := r.read(d); !errors.Is(err, ErrUnsupportedVersion) {
+					t.Errorf("err = %v, want ErrUnsupportedVersion", err)
+				}
+				if calls := qsRec.recorded(); len(calls) != 0 {
+					t.Errorf("a refused read reached the driver: %q", calls[0].sql)
+				}
+			})
+		}
+	}
+}
+
 // TestDatabaseAzureReadsRefuseWithoutServerInfo pins serverInfo's nil-safety:
 // a Database built without a server, or over one that never read its
 // ServerInfo, is refused rather than panicking.

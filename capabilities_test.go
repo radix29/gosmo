@@ -131,6 +131,7 @@ func TestProbedNameListsAreWellFormed(t *testing.T) {
 		{"ProbedDatabaseRoles", ProbedDatabaseRoles, false},
 		{"ProbedSchemaPermissions", ProbedSchemaPermissions, true},
 		{"ProbedSecurablePermissions", ProbedSecurablePermissions, true},
+		{"ProbedServerRolePermissions", ProbedServerRolePermissions, true},
 	} {
 		seen := map[string]bool{}
 		for _, n := range list.names {
@@ -1420,7 +1421,7 @@ func TestTheServerProbeAsksForExplicitServerDenials(t *testing.T) {
 	}
 	want := len(ProbedServerRoles) + len(ProbedServerPermissions) +
 		len(ProbedServerSecurablePermissions) + len(ProbedAvailabilityGroupPermissions) +
-		len(ProbedMasterPermissions)
+		len(ProbedServerRolePermissions) + len(ProbedMasterPermissions)
 	if len(script.srvArgs) != want {
 		t.Errorf("the server probe bound %d names, want %d", len(script.srvArgs), want)
 	}
@@ -1456,6 +1457,42 @@ func TestServerCapabilitiesReadSecurableDenialsApartFromTheProbe(t *testing.T) {
 	}
 	if !c.Allows("ALTER ANY LOGIN") {
 		t.Error("the server-scope grant stopped reading back once the securable denial arrived")
+	}
+}
+
+// A user-defined server role's answer reads back by name. A DENY row on the same
+// role is a different map, and a NULL is not a denial.
+func TestPermitsOnServerRoleReadsTheProbe(t *testing.T) {
+	script := &capScript{serverRows: [][]driver.Value{
+		{"L:ALTER", "mine", int64(1)},
+		{"L:ALTER", "theirs", int64(0)},
+		{"L:ALTER", "null", nil},
+		{"V:ALTER", "SERVER ROLE::mine", int64(0)},
+	}}
+	c, err := capServer(t, script).Capabilities(context.Background())
+	if err != nil {
+		t.Fatalf("Capabilities: %v", err)
+	}
+	for role, want := range map[string]CapabilityState{
+		"mine": CapabilityGranted, "theirs": CapabilityDenied, "null": CapabilityUnknown, "unseen": CapabilityUnknown,
+	} {
+		if got := c.ServerRolePermission(role, "ALTER"); got != want {
+			t.Errorf("ServerRolePermission(%s) = %v, want %v", role, got, want)
+		}
+		if got := c.PermitsOnServerRole(role, "ALTER"); got != (want != CapabilityDenied) {
+			t.Errorf("PermitsOnServerRole(%s) = %v", role, got)
+		}
+	}
+	if !(*Capabilities)(nil).PermitsOnServerRole("mine", "ALTER") {
+		t.Error("an unprobed server withheld a role")
+	}
+	for _, frag := range []string{
+		"HAS_PERMS_BY_NAME(QUOTENAME(rol.name), 'SERVER ROLE', n.v)",
+		"rol.is_fixed_role = 0 AND rol.name <> 'public'",
+	} {
+		if !strings.Contains(script.srvQuery, frag) {
+			t.Errorf("the server probe is missing %q:\n%s", frag, script.srvQuery)
+		}
 	}
 }
 
@@ -1580,6 +1617,9 @@ func TestTheSecurableBlockAsksPerSecurable(t *testing.T) {
 		{"CONCAT('ASYMMETRIC KEY::', k.name)", "an asymmetric key is keyed as DatabaseSecurableKey spells it"},
 		{"HAS_PERMS_BY_NAME(QUOTENAME(k.name), 'ASYMMETRIC KEY', n.v)", "an asymmetric key is asked as its own class, quoted"},
 		{"FROM sys.asymmetric_keys AS k CROSS JOIN", "asymmetric keys are read from their own view"},
+		{"CONCAT('ROLE::', rol.name)", "a database role is keyed as DatabaseSecurableKey spells it"},
+		{"HAS_PERMS_BY_NAME(QUOTENAME(rol.name), 'ROLE', n.v)", "a database role is asked as its own class, quoted"},
+		{"rol.is_fixed_role = 0 AND rol.name <> 'public'", "ALTER reads 1 on fixed roles the server refuses"},
 		{"CONCAT('FULLTEXT CATALOG::', f.name)", "a full-text catalog is keyed as DatabaseSecurableKey spells it"},
 		{"HAS_PERMS_BY_NAME(QUOTENAME(f.name), 'FULLTEXT CATALOG', n.v)", "a full-text catalog is asked as its own class, quoted"},
 		{"FROM sys.fulltext_catalogs AS f CROSS JOIN", "full-text catalogs are read from their own view"},
@@ -1606,6 +1646,7 @@ func TestTheSecurableBlockAsksPerSecurable(t *testing.T) {
 		{DatabaseSecurableSymmetricKey, "", "k1", "SYMMETRIC KEY::k1"},
 		{DatabaseSecurableCertificate, "", "c1", "CERTIFICATE::c1"},
 		{DatabaseSecurableAsymmetricKey, "", "a1", "ASYMMETRIC KEY::a1"},
+		{DatabaseSecurableRole, "", "r1", "ROLE::r1"},
 		{DatabaseSecurableFullTextCatalog, "", "f1", "FULLTEXT CATALOG::f1"},
 		{DatabaseSecurableFullTextStoplist, "", "s1", "FULLTEXT STOPLIST::s1"},
 		{DatabaseSecurableSearchPropertyList, "", "p1", "SEARCH PROPERTY LIST::p1"},

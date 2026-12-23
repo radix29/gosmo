@@ -364,7 +364,7 @@ The instance and database halves pair up: `ServerResourceStat` and
 | Azure engine edition             | `srv.Info().IsAzure()` — the test every version gate asks before it believes `VersionMajor`, which Azure freezes; `IsDatabaseScoped()` / `IsManagedInstance()` / `IsFabricSQLDatabase()` refine it (all nil-safe) |
 | Fabric Warehouse                 | `srv.IsFabricDW()` — decided once at `Connect`/`NewServer` from `EngineEdition` (11, unless a Synapse serverless host) and the host name; `ConnectionOptions.FabricDW` (`new(true)`) overrides it |
 | Version gate for a caller        | `srv.Info().AtLeast(v)` / `AtLeastBuild(v, build)` — gosmo's own gate, exported: an unread version and an Azure edition count as newest |
-| Azure resource history           | `srv.ServerResourceStats(ctx, max)` / `srv.LatestServerResourceStats(ctx)` — `sys.server_resource_stats`, one row per 15-second window |
+| Azure resource history           | `srv.ServerResourceStats(ctx, max)` / `srv.LatestServerResourceStats(ctx)` — `sys.server_resource_stats`, one row per 15-second window; Managed Instance only |
 | Azure resource limits            | `srv.InstanceResourceGovernance(ctx)` / `srv.OSJobObject(ctx)` — see [Azure instance resources](#azure-instance-resources) |
 | Azure per-database limits        | `srv.UserDBResourceGovernance(ctx)` — one row per database on the instance, from wherever the connection is |
 | Allocated size of every database, data and log | `srv.DatabaseSizes(ctx)` → `map[database_id]DatabaseSize{DataKB, LogKB}` — one `sys.master_files` read, any state; a database the login cannot see is absent |
