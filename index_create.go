@@ -176,7 +176,7 @@ func buildCreateIndexStatement(tableName string, major int, req CreateIndexReque
 	}
 
 	if req.FilterDefinition != "" {
-		fmt.Fprintf(&sb, " WHERE %s", req.FilterDefinition)
+		fmt.Fprintf(&sb, " WHERE %s", sqlText(req.FilterDefinition))
 	}
 	if withs := req.withOptions(); len(withs) > 0 {
 		fmt.Fprintf(&sb, " WITH (%s)", strings.Join(withs, ", "))

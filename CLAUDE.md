@@ -160,6 +160,8 @@ write, drop them; never mutate pre-existing objects.
   `tsql.BlockCommentSafe` inside `/* */` (`*/` closes it, `/*` nests). Otherwise
   the remainder runs as T-SQL. `comment_safe_test.go` lists every site; a new one
   goes there too.
+- **SQL the caller writes with a clause after it goes through `sqlText`**
+  (`quoting.go`): a trailing `--` comment would swallow the clause with no error.
 - **A name from the catalog is matched exactly.** Picking one of several fetched
   rows by name goes through `matchName` (`helpers.go`): exact first, a single
   case-insensitive match only as fallback, several `ErrAmbiguous`. A bare
