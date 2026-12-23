@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"io"
+	"strings"
 	"testing"
 )
 
@@ -27,7 +28,13 @@ func (*diskUsageConn) ExecContext(context.Context, string, []driver.NamedValue) 
 	return driver.ResultNoRows, nil // the USE
 }
 
-func (*diskUsageConn) QueryContext(context.Context, string, []driver.NamedValue) (driver.Rows, error) {
+func (*diskUsageConn) QueryContext(_ context.Context, q string, args []driver.NamedValue) (driver.Rows, error) {
+	if len(args) > 0 {
+		q, _ = args[0].Value.(string) // the batch sp_executesql runs
+	}
+	if strings.Contains(q, "sys.internal_partitions") {
+		return &diskUsageRows{done: true}, nil // no columnstore
+	}
 	return &diskUsageRows{}, nil
 }
 

@@ -32,7 +32,8 @@
 // An Exec no rule answers succeeds with no rows affected: writes are recorded,
 // not refused. The server metadata gosmo reads on connect (Server.Info) has
 // default rules, answered from Fake.Info, which a test may change before
-// its first call to Server.
+// its first call to Server. So has the second read of gosmo's space reads,
+// for columnstore storage: a database with none.
 //
 // A query sent with a sqlexp.ReturnMessage — gosmo's BACKUP and RESTORE,
 // which read the server's progress messages — is a write as an Exec is
@@ -287,6 +288,10 @@ func New(t testing.TB) *Fake {
 			}
 			return Result{Sets: []Set{{Rows: [][]any{{db}}}}}
 		}},
+		// The columnstore storage gosmo's space reads (Table.SpaceUsed,
+		// Database.TableSizes, …) add to their own figures: none, so a test
+		// scripts only the read it is about.
+		{contains("FROM   sys.internal_partitions ip"), Rows()},
 	}
 	return f
 }

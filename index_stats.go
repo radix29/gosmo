@@ -189,6 +189,16 @@ ORDER  BY a.type_desc`
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("gosmo: storage info for index %q: %w", idx.Name, err)
 	}
+	// An index known to be no columnstore has no such storage to read.
+	if idx.Type == "" || idx.Type.IsColumnStore() {
+		units, err := db.columnstoreUnits(ctx, columnstoreUnitsIndex, idx.Name, table)
+		if err != nil {
+			return nil, err
+		}
+		for _, u := range units {
+			info.addColumnstore(u)
+		}
+	}
 	return info, nil
 }
 

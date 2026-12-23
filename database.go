@@ -194,9 +194,9 @@ type DiskUsage struct {
 
 // DiskUsage returns the database's disk-usage breakdown.
 //
-// It is one round trip: the file figures and the allocation figures are
-// unrelated aggregates over unrelated tables, so they are cross-joined rather
-// than queried one after the other.
+// The file figures and the allocation figures are unrelated aggregates over
+// unrelated tables, so they are cross-joined rather than queried one after the
+// other. A second read adds the columnstore indexes' internal storage.
 func (d *Database) DiskUsage(ctx context.Context) (DiskUsage, error) {
 	// The allocation half deliberately spans every object, system tables
 	// included: this describes the file, not the user's schema, and pages
@@ -238,6 +238,19 @@ CROSS JOIN (
 			&du.DataMB, &du.IndexMB, &du.UnusedMB)
 	}, q); err != nil {
 		return DiskUsage{}, fmt.Errorf("gosmo: disk usage: %w", err)
+	}
+	units, err := d.columnstoreUnits(ctx, columnstoreUnitsAll)
+	if err != nil {
+		return DiskUsage{}, err
+	}
+	for _, u := range units {
+		usedMB := float64(u.used) * 8 / 1024
+		if u.isBase() {
+			du.DataMB += usedMB
+		} else {
+			du.IndexMB += usedMB
+		}
+		du.UnusedMB += float64(u.total-u.used) * 8 / 1024
 	}
 	du.LogUsedMB = du.LogFilesMB - du.LogUnusedMB
 	return du, nil
