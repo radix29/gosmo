@@ -114,7 +114,9 @@ var gatedColumns = []gatedColumn{
 	{"tables", "is_edge", "t.is_edge", SQLServer2017, false, ""},
 	{"tables", "is_edge", "t.is_edge", SQLServer2017, false, ""},
 
-	// sys.columns — graph_type, 2017, with graph tables.
+	// sys.columns — graph_type, 2017, with graph tables: the column listing and
+	// the bulk catalog.
+	{"columns", "graph_type", "ISNULL(c.graph_type, 0)", SQLServer2017, false, ""},
 	{"columns", "graph_type", "ISNULL(c.graph_type, 0)", SQLServer2017, false, ""},
 
 	// sys.columns and sys.parameters — the vector type's facets, 2025.

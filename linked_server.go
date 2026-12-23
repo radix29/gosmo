@@ -72,7 +72,8 @@ func (s *Server) LinkedServerDatabases(ctx context.Context, linked string) ([]st
 // LinkedServerCatalog returns Database.Catalog's snapshot of database on
 // linked server linked: every user table and view with its columns, sorted
 // by schema then name. Functions is always empty — a four-part name cannot
-// call a table-valued function.
+// call a table-valued function. Its columns carry their name, type and
+// nullability only (see CatalogColumn).
 func (s *Server) LinkedServerCatalog(ctx context.Context, linked, database string) (*Catalog, error) {
 	rows, err := s.query(ctx, openQuery(linked, linkedCatalogQuery(database)))
 	what := fmt.Sprintf("load catalog for %q on linked server %q", database, linked)

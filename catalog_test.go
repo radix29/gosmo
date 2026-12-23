@@ -35,6 +35,16 @@ func TestCatalogFabricQueryInsightsSources(t *testing.T) {
 	}
 }
 
+// graph_type does not exist on SQL Server 2016; naming it there would fail the
+// whole catalog.
+func TestCatalogGatesGraphType(t *testing.T) {
+	for major, want := range map[int]bool{int(SQLServer2016): false, int(SQLServer2017): true} {
+		if got := strings.Contains(catalogColumnsSelect(major, "sys.objects", "sys.columns", "1 = 1"), "c.graph_type"); got != want {
+			t.Errorf("major %d reads graph_type: %v, want %v", major, got, want)
+		}
+	}
+}
+
 func TestCatalogObjectType(t *testing.T) {
 	cases := []struct {
 		typeCode string

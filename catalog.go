@@ -28,9 +28,9 @@ const (
 )
 
 // CatalogColumn is one column of a CatalogObject — the subset of Column's
-// fields relevant to identifying and describing a column, without the
-// per-table detail (identity, computed, default, rowguid) that a bulk
-// snapshot has no need for.
+// fields relevant to identifying and describing a column and to telling
+// whether SELECT * returns it and an INSERT may name it, without the rest of
+// the per-table detail (default, collation, masking, rowguid).
 type CatalogColumn struct {
 	Name       string
 	DataType   DataType
@@ -41,6 +41,18 @@ type CatalogColumn struct {
 	// IsTypeHidden is Column.IsTypeHidden's: DataType is the base system type
 	// ("" for a CLR type) of a user-defined type the login cannot see.
 	IsTypeHidden bool
+
+	// These are Column's fields of the same names, from sys.columns. For a
+	// view's column it records the identity property but not that the column
+	// behind it is computed or generated. LinkedServerCatalog, whose remote may
+	// predate some of them, leaves all of them zero.
+	IsIdentity          bool
+	IsComputed          bool
+	IsSparse            bool
+	IsColumnSet         bool
+	GeneratedAlwaysType int
+	IsHidden            bool // SELECT * leaves the column out
+	GraphType           int
 }
 
 // CatalogObject is one table, view or table-valued function and its columns,
@@ -209,11 +221,11 @@ type catalogQuery struct {
 // their columns, aggregates, types — in one round trip on one connection;
 // five when cq.types is empty. A refusal of any one fails the whole read.
 func (d *Database) catalog(ctx context.Context, cq catalogQuery) (*Catalog, error) {
-	v := cq.views
+	v, major := cq.views, d.serverMajorVersion()
 	q := catalogObjectsSelect(v.objects, cq.objects) + ";\n" +
-		catalogColumnsSelect(v.objects, v.columns, cq.objects) + ";\n" +
+		catalogColumnsSelect(major, v.objects, v.columns, cq.objects) + ";\n" +
 		catalogObjectsSelect(v.objects, cq.functions) + ";\n" +
-		catalogColumnsSelect(v.objects, v.columns, cq.functions) + ";\n" +
+		catalogColumnsSelect(major, v.objects, v.columns, cq.functions) + ";\n" +
 		catalogAggregatesSelect(v.objects, v.parameters, cq.aggregates)
 	if cq.types != "" {
 		q += ";\n" + catalogTypesSelect(cq.types)
@@ -290,11 +302,14 @@ ORDER  BY SCHEMA_NAME(o.schema_id), o.name`, objectsView, where)
 }
 
 // catalogColumnsSelect selects every column of every object matching where,
-// ordered by object.
-func catalogColumnsSelect(objectsView, columnsView, where string) string {
+// ordered by object. graph_type is gated as in columnSelect.
+func catalogColumnsSelect(major int, objectsView, columnsView, where string) string {
 	return fmt.Sprintf(`
 SELECT c.object_id, c.name, `+typeNameSQL("c")+`,
-       c.max_length, c.precision, c.scale, c.is_nullable, `+typeHiddenSQL+`
+       c.max_length, c.precision, c.scale, c.is_nullable, `+typeHiddenSQL+`,
+       c.is_identity, c.is_computed, c.is_sparse, c.is_column_set,
+       c.generated_always_type, c.is_hidden,
+       `+colSince(major, SQLServer2017, "ISNULL(c.graph_type, 0)", "CAST(0 AS int)")+`
 FROM   %s c
 LEFT   JOIN sys.types tp ON tp.user_type_id = c.user_type_id
 JOIN   %s o ON o.object_id = c.object_id
@@ -347,7 +362,9 @@ func scanCatalogColumns(rows *dbRows, objects []CatalogObject) error {
 		var objectID int
 		var col CatalogColumn
 		if err := rows.Scan(&objectID, &col.Name, &col.DataType,
-			&col.MaxLength, &col.Precision, &col.Scale, &col.IsNullable, &col.IsTypeHidden); err != nil {
+			&col.MaxLength, &col.Precision, &col.Scale, &col.IsNullable, &col.IsTypeHidden,
+			&col.IsIdentity, &col.IsComputed, &col.IsSparse, &col.IsColumnSet,
+			&col.GeneratedAlwaysType, &col.IsHidden, &col.GraphType); err != nil {
 			return err
 		}
 		if o, ok := byID[objectID]; ok {
