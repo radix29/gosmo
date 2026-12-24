@@ -481,43 +481,37 @@ func writeDatabaseSettings(sb *strings.Builder, d *Database, l *databaseLayout) 
 	set := func(clause string) {
 		fmt.Fprintf(sb, "ALTER DATABASE %s SET %s;\nGO\n", QuoteName(name), clause)
 	}
-	onOff := func(opt string, v bool) {
-		if v {
-			set(opt + " ON")
-		} else {
-			set(opt + " OFF")
-		}
-	}
+	setBool := func(opt string, v bool) { set(opt + " " + onOff(v)) }
 	o := l.opts
 	if o != nil {
-		onOff("ANSI_NULL_DEFAULT", o.ANSINullDefault)
-		onOff("ANSI_NULLS", o.ANSINulls)
-		onOff("ANSI_PADDING", o.ANSIPadding)
-		onOff("ANSI_WARNINGS", o.ANSIWarnings)
-		onOff("ARITHABORT", o.ArithAbort)
-		onOff("AUTO_CLOSE", o.AutoClose)
-		onOff("AUTO_SHRINK", o.AutoShrink)
-		onOff("AUTO_CREATE_STATISTICS", o.AutoCreateStats)
-		onOff("AUTO_UPDATE_STATISTICS", o.AutoUpdateStats)
-		onOff("AUTO_UPDATE_STATISTICS_ASYNC", o.AutoUpdateStatsAsync)
-		onOff("CURSOR_CLOSE_ON_COMMIT", o.CursorCloseOnCommit)
+		setBool("ANSI_NULL_DEFAULT", o.ANSINullDefault)
+		setBool("ANSI_NULLS", o.ANSINulls)
+		setBool("ANSI_PADDING", o.ANSIPadding)
+		setBool("ANSI_WARNINGS", o.ANSIWarnings)
+		setBool("ARITHABORT", o.ArithAbort)
+		setBool("AUTO_CLOSE", o.AutoClose)
+		setBool("AUTO_SHRINK", o.AutoShrink)
+		setBool("AUTO_CREATE_STATISTICS", o.AutoCreateStats)
+		setBool("AUTO_UPDATE_STATISTICS", o.AutoUpdateStats)
+		setBool("AUTO_UPDATE_STATISTICS_ASYNC", o.AutoUpdateStatsAsync)
+		setBool("CURSOR_CLOSE_ON_COMMIT", o.CursorCloseOnCommit)
 		switch o.DefaultCursor {
 		case "LOCAL", "GLOBAL":
 			set("CURSOR_DEFAULT " + o.DefaultCursor)
 		}
-		onOff("CONCAT_NULL_YIELDS_NULL", o.ConcatNullYieldsNull)
-		onOff("NUMERIC_ROUNDABORT", o.NumericRoundAbort)
-		onOff("QUOTED_IDENTIFIER", o.QuotedIdentifier)
-		onOff("RECURSIVE_TRIGGERS", o.RecursiveTriggers)
+		setBool("CONCAT_NULL_YIELDS_NULL", o.ConcatNullYieldsNull)
+		setBool("NUMERIC_ROUNDABORT", o.NumericRoundAbort)
+		setBool("QUOTED_IDENTIFIER", o.QuotedIdentifier)
+		setBool("RECURSIVE_TRIGGERS", o.RecursiveTriggers)
 		if o.IsBrokerEnabled {
 			set("ENABLE_BROKER")
 		} else {
 			set("DISABLE_BROKER")
 		}
-		onOff("DATE_CORRELATION_OPTIMIZATION", o.DateCorrelation)
-		onOff("TRUSTWORTHY", o.IsTrustworthy)
+		setBool("DATE_CORRELATION_OPTIMIZATION", o.DateCorrelation)
+		setBool("TRUSTWORTHY", o.IsTrustworthy)
 		// IN_TRANSITION_TO_ON settles at ON once the open transactions end.
-		onOff("ALLOW_SNAPSHOT_ISOLATION",
+		setBool("ALLOW_SNAPSHOT_ISOLATION",
 			o.SnapshotIsolation == "ON" || o.SnapshotIsolation == "IN_TRANSITION_TO_ON")
 		if o.ForcedParameterization {
 			set("PARAMETERIZATION FORCED")
@@ -526,13 +520,13 @@ func writeDatabaseSettings(sb *strings.Builder, d *Database, l *databaseLayout) 
 		}
 		// A database the script has just created has no other session in
 		// it, so READ_COMMITTED_SNAPSHOT needs no termination clause.
-		onOff("READ_COMMITTED_SNAPSHOT", o.ReadCommittedSnapshot)
-		onOff("HONOR_BROKER_PRIORITY", o.HonorBrokerPriority)
+		setBool("READ_COMMITTED_SNAPSHOT", o.ReadCommittedSnapshot)
+		setBool("HONOR_BROKER_PRIORITY", o.HonorBrokerPriority)
 		switch o.PageVerify {
 		case "CHECKSUM", "TORN_PAGE_DETECTION", "NONE":
 			set("PAGE_VERIFY " + o.PageVerify)
 		}
-		onOff("DB_CHAINING", o.DBChaining)
+		setBool("DB_CHAINING", o.DBChaining)
 		if o.TargetRecoveryTimeSeconds >= 0 {
 			set(fmt.Sprintf("TARGET_RECOVERY_TIME = %d SECONDS", o.TargetRecoveryTimeSeconds))
 		}
@@ -550,17 +544,13 @@ func writeDatabaseSettings(sb *strings.Builder, d *Database, l *databaseLayout) 
 				sb.WriteString("-- Reading ADR's version store filegroup needs VIEW DATABASE PERFORMANCE STATE (VIEW SERVER STATE before 2022): PERSISTENT_VERSION_STORE_FILEGROUP not scripted.\n")
 				fallthrough
 			default:
-				onOff("ACCELERATED_DATABASE_RECOVERY =", o.AcceleratedDatabaseRecovery)
+				setBool("ACCELERATED_DATABASE_RECOVERY =", o.AcceleratedDatabaseRecovery)
 			}
 		}
 	}
 	if ct := l.ct; ct != nil && ct.Enabled && changeTrackingRetentionUnits[ct.RetentionUnit] {
-		cleanup := "OFF"
-		if ct.AutoCleanup {
-			cleanup = "ON"
-		}
 		set(fmt.Sprintf("CHANGE_TRACKING = ON (CHANGE_RETENTION = %d %s, AUTO_CLEANUP = %s)",
-			ct.RetentionPeriod, ct.RetentionUnit, cleanup))
+			ct.RetentionPeriod, ct.RetentionUnit, onOff(ct.AutoCleanup)))
 	}
 	if qs := l.qs; qs != nil {
 		if qs.DesiredState == QueryStoreOff {

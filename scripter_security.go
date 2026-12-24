@@ -602,11 +602,7 @@ func buildSecurityPolicyScript(p *SecurityPolicy, opts ScriptOptions) string {
 				fmt.Fprintf(sb, " %s", pred.Operation)
 			}
 		}
-		state := "OFF"
-		if p.IsEnabled {
-			state = "ON"
-		}
-		fmt.Fprintf(sb, "\n    WITH (STATE = %s, SCHEMABINDING = %s)", state, onOff(p.IsSchemaBound))
+		fmt.Fprintf(sb, "\n    WITH (STATE = %s, SCHEMABINDING = %s)", onOff(p.IsEnabled), onOff(p.IsSchemaBound))
 		if p.IsNotForReplication {
 			sb.WriteString("\n    NOT FOR REPLICATION")
 		}
@@ -709,12 +705,4 @@ func unwrapPredicate(def string) string {
 		}
 	}
 	return strings.TrimSpace(def[1 : len(def)-1])
-}
-
-// onOff renders a T-SQL ON/OFF option value.
-func onOff(v bool) string {
-	if v {
-		return "ON"
-	}
-	return "OFF"
 }

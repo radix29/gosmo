@@ -188,11 +188,7 @@ func (spec CreateServerAuditSpecificationRequest) createStatement() (string, err
 		}
 		stmt += "\n    " + clauses
 	}
-	state := "OFF"
-	if spec.Enabled {
-		state = "ON"
-	}
-	return stmt + "\nWITH ( STATE = " + state + " )", nil
+	return stmt + "\nWITH ( STATE = " + onOff(spec.Enabled) + " )", nil
 }
 
 // CreateServerAuditSpecification creates a server audit specification.
@@ -213,12 +209,8 @@ func (s *Server) CreateServerAuditSpecification(ctx context.Context, spec Create
 // STATE is the one ALTER form the server accepts on an enabled
 // specification.
 func (spec *ServerAuditSpecification) SetEnabled(ctx context.Context, on bool) error {
-	state := "OFF"
-	if on {
-		state = "ON"
-	}
 	stmt := fmt.Sprintf("ALTER SERVER AUDIT SPECIFICATION %s WITH ( STATE = %s )",
-		QuoteName(spec.Name), state)
+		QuoteName(spec.Name), onOff(on))
 	if _, err := spec.server.exec(ctx, stmt); err != nil {
 		return fmt.Errorf("gosmo: set server audit specification %q state: %w", spec.Name, err)
 	}

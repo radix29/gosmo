@@ -658,23 +658,7 @@ func (s *Server) UserDBResourceGovernance(ctx context.Context) ([]*UserDBResourc
 		return nil, unsupportedVersionf("gosmo: user db resource governance: sys.dm_user_db_resource_governance requires an Azure SQL Database or Managed Instance")
 	}
 	rows, err := s.query(ctx, userDBResourceGovernanceQuery)
-	if err != nil {
-		return nil, fmt.Errorf("gosmo: user db resource governance: %w", err)
-	}
-	defer rows.Close()
-
-	var out []*UserDBResourceGovernance
-	for rows.Next() {
-		g, err := scanUserDBResourceGovernance(rows)
-		if err != nil {
-			return nil, fmt.Errorf("gosmo: user db resource governance: %w", err)
-		}
-		out = append(out, g)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("gosmo: user db resource governance: %w", err)
-	}
-	return out, nil
+	return scanRows(rows, err, "user db resource governance", scanUserDBResourceGovernance)
 }
 
 // ResourceGovernance returns this database's row of
@@ -689,26 +673,10 @@ func (d *Database) ResourceGovernance(ctx context.Context) (*UserDBResourceGover
 	}
 	// The view ignores the connection's database, so this filters by name
 	// rather than relying on Database.query's USE.
-	rows, err := d.query(ctx, userDBResourceGovernanceRowQuery, d.Name)
-	if err != nil {
-		return nil, fmt.Errorf("gosmo: database resource governance: %w", err)
-	}
-	defer rows.Close()
-
-	if !rows.Next() {
-		if err := rows.Err(); err != nil {
-			return nil, fmt.Errorf("gosmo: database resource governance: %w", err)
-		}
-		return nil, notFoundf("gosmo: database resource governance: no row for %s", d.Name)
-	}
-	g, err := scanUserDBResourceGovernance(rows)
-	if err != nil {
-		return nil, fmt.Errorf("gosmo: database resource governance: %w", err)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("gosmo: database resource governance: %w", err)
-	}
-	return g, nil
+	return readByName(ctx, d, func(_ *Database, scan func(...any) error) (*UserDBResourceGovernance, error) {
+		return scanUserDBResourceGovernance(scan)
+	}, userDBResourceGovernanceRowQuery, []any{d.Name},
+		notFoundf("gosmo: database resource governance: no row for %s", d.Name), "database resource governance")
 }
 
 // userDBResourceGovernanceRowQuery is the same read narrowed to one database.
@@ -719,7 +687,7 @@ var userDBResourceGovernanceRowQuery = strings.Replace(userDBResourceGovernanceQ
 // Every column is taken through a sql.Null* destination, in view order:
 // nineteen of them are nullable in the view, and the ones that are not today
 // are a resize away from being so.
-func scanUserDBResourceGovernance(rows interface{ Scan(...any) error }) (*UserDBResourceGovernance, error) {
+func scanUserDBResourceGovernance(scan func(...any) error) (*UserDBResourceGovernance, error) {
 	g := &UserDBResourceGovernance{}
 	var (
 		dbID, dtu, cpuLimit                      sql.NullInt64
@@ -747,7 +715,7 @@ func scanUserDBResourceGovernance(rows interface{ Scan(...any) error }) (*UserDB
 		pGroupOutbound, pPoolOutbound            sql.NullInt64
 		replRole, vtRBIO                         sql.NullInt64
 	)
-	if err := rows.Scan(&dbID, &logicalGUID, &physicalGUID, &serverName, &dbName,
+	if err := scan(&dbID, &logicalGUID, &physicalGUID, &serverName, &dbName,
 		&slo, &dtu, &cpuLimit,
 		&minCPU, &maxCPU, &capCPU, &minCores, &maxDOP, &minMem, &maxMem,
 		&maxSess, &maxGrant, &maxDB, &governBgIO,

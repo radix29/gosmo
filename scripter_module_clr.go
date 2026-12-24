@@ -355,49 +355,42 @@ func clrTableColumn(name, typ, collation, dbCollation string) string {
 // clrDatabaseTrigger reads a CLR database-scope DDL trigger's CREATE, or ""
 // when the trigger is not CLR (an encrypted one, whose definition is NULL).
 func (d *Database) clrDatabaseTrigger(ctx context.Context, name string) (string, error) {
-	var objectID int
-	err := d.queryRow(ctx, func(row *sql.Row) error { return row.Scan(&objectID) }, `
+	return clrDDLTrigger(ctx, d, name, "DATABASE", `
 SELECT tr.object_id
 FROM   sys.triggers tr
 JOIN   sys.assembly_modules am ON am.object_id = tr.object_id
-WHERE  tr.parent_class = 0 AND tr.name = @p1`, name)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", nil
-	}
-	if err != nil {
-		return "", err
-	}
-	m := clrModule{keyword: "TRIGGER", name: QuoteName(name), on: "DATABASE"}
-	if err := clrMethod(ctx, d, &m, objectID, "sys.assembly_modules", "sys.assemblies", "USER_NAME"); err != nil {
-		return "", err
-	}
-	if m.events, err = clrEvents(ctx, d, objectID, "sys.trigger_events"); err != nil {
-		return "", err
-	}
-	return renderCLRModule(m), nil
+WHERE  tr.parent_class = 0 AND tr.name = @p1`,
+		"sys.assembly_modules", "sys.assemblies", "USER_NAME", "sys.trigger_events")
 }
 
 // clrServerTrigger reads a CLR server trigger's CREATE, or "" when the
 // trigger is not CLR. Its assembly is master's — the only database a
 // server-scope CLR trigger can bind to.
 func (s *Server) clrServerTrigger(ctx context.Context, name string) (string, error) {
-	var objectID int
-	err := s.queryRow(ctx, func(row *sql.Row) error { return row.Scan(&objectID) }, `
+	return clrDDLTrigger(ctx, s, name, "ALL SERVER", `
 SELECT tr.object_id
 FROM   sys.server_triggers tr
 JOIN   sys.server_assembly_modules am ON am.object_id = tr.object_id
-WHERE  tr.name = @p1`, name)
+WHERE  tr.name = @p1`,
+		"sys.server_assembly_modules", "master.sys.assemblies", "SUSER_NAME", "sys.server_trigger_events")
+}
+
+// clrDDLTrigger is clrDatabaseTrigger and clrServerTrigger: find reads the
+// trigger's object_id, and the rest names the catalog views of its scope on.
+func clrDDLTrigger(ctx context.Context, q catalogQuerier, name, on, find, modules, assemblies, principal, events string) (string, error) {
+	var objectID int
+	err := q.queryRow(ctx, func(row *sql.Row) error { return row.Scan(&objectID) }, find, name)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}
 	if err != nil {
 		return "", err
 	}
-	m := clrModule{keyword: "TRIGGER", name: QuoteName(name), on: "ALL SERVER"}
-	if err := clrMethod(ctx, s, &m, objectID, "sys.server_assembly_modules", "master.sys.assemblies", "SUSER_NAME"); err != nil {
+	m := clrModule{keyword: "TRIGGER", name: QuoteName(name), on: on}
+	if err := clrMethod(ctx, q, &m, objectID, modules, assemblies, principal); err != nil {
 		return "", err
 	}
-	if m.events, err = clrEvents(ctx, s, objectID, "sys.server_trigger_events"); err != nil {
+	if m.events, err = clrEvents(ctx, q, objectID, events); err != nil {
 		return "", err
 	}
 	return renderCLRModule(m), nil

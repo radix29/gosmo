@@ -672,6 +672,17 @@ func (k *SymmetricKey) alterEncryptionStatement(verb string, enc SymmetricKeyEnc
 	return opens.wrap("ALTER SYMMETRIC KEY " + QuoteName(k.Name) + " " + verb + " ENCRYPTION BY " + c), nil
 }
 
+// alterEncryption runs alterEncryptionStatement. Its error is bare; the caller
+// names the operation.
+func (k *SymmetricKey) alterEncryption(ctx context.Context, verb string, enc SymmetricKeyEncryptor, dec SymmetricKeyDecryptor) error {
+	stmt, err := k.alterEncryptionStatement(verb, enc, dec)
+	if err != nil {
+		return err
+	}
+	_, err = k.db.execPasswords(ctx, stmt, append(enc.passwords(), dec.passwords()...)...)
+	return err
+}
+
 // AddEncryption adds enc to what protects the key. The server alters a key
 // only while it is open in the same session (Msg 15315), so dec says how to
 // open it; the OPEN, the ALTER and the CLOSE go as one batch on one
@@ -681,11 +692,7 @@ func (k *SymmetricKey) alterEncryptionStatement(verb string, enc SymmetricKeyEnc
 // The receiver's Encryptions are not updated; SymmetricKeyByName reads them
 // afresh.
 func (k *SymmetricKey) AddEncryption(ctx context.Context, enc SymmetricKeyEncryptor, dec SymmetricKeyDecryptor) error {
-	stmt, err := k.alterEncryptionStatement("ADD", enc, dec)
-	if err != nil {
-		return fmt.Errorf("gosmo: add encryption to symmetric key %q in %q: %w", k.Name, k.db.Name, err)
-	}
-	if _, err := k.db.execPasswords(ctx, stmt, append(enc.passwords(), dec.passwords()...)...); err != nil {
+	if err := k.alterEncryption(ctx, "ADD", enc, dec); err != nil {
 		return fmt.Errorf("gosmo: add encryption to symmetric key %q in %q: %w", k.Name, k.db.Name, err)
 	}
 	return nil
@@ -699,11 +706,7 @@ func (k *SymmetricKey) AddEncryption(ctx context.Context, enc SymmetricKeyEncryp
 // The receiver's Encryptions are not updated; SymmetricKeyByName reads them
 // afresh.
 func (k *SymmetricKey) DropEncryption(ctx context.Context, enc SymmetricKeyEncryptor, dec SymmetricKeyDecryptor) error {
-	stmt, err := k.alterEncryptionStatement("DROP", enc, dec)
-	if err != nil {
-		return fmt.Errorf("gosmo: drop encryption from symmetric key %q in %q: %w", k.Name, k.db.Name, err)
-	}
-	if _, err := k.db.execPasswords(ctx, stmt, append(enc.passwords(), dec.passwords()...)...); err != nil {
+	if err := k.alterEncryption(ctx, "DROP", enc, dec); err != nil {
 		return fmt.Errorf("gosmo: drop encryption from symmetric key %q in %q: %w", k.Name, k.db.Name, err)
 	}
 	return nil

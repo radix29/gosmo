@@ -375,11 +375,7 @@ func (spec CreateDatabaseAuditSpecificationRequest) createStatement() (string, e
 		}
 		stmt += "\n    " + clauses
 	}
-	state := "OFF"
-	if spec.Enabled {
-		state = "ON"
-	}
-	return stmt + "\nWITH ( STATE = " + state + " )", nil
+	return stmt + "\nWITH ( STATE = " + onOff(spec.Enabled) + " )", nil
 }
 
 // CreateDatabaseAuditSpecification creates a database audit specification.
@@ -400,12 +396,8 @@ func (d *Database) CreateDatabaseAuditSpecification(ctx context.Context, spec Cr
 // STATE is the one ALTER form the server accepts on an enabled
 // specification.
 func (spec *DatabaseAuditSpecification) SetEnabled(ctx context.Context, on bool) error {
-	state := "OFF"
-	if on {
-		state = "ON"
-	}
 	stmt := fmt.Sprintf("ALTER DATABASE AUDIT SPECIFICATION %s WITH ( STATE = %s )",
-		QuoteName(spec.Name), state)
+		QuoteName(spec.Name), onOff(on))
 	if _, err := spec.db.exec(ctx, stmt); err != nil {
 		return fmt.Errorf("gosmo: set database audit specification %q state: %w", spec.Name, err)
 	}

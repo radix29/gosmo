@@ -107,11 +107,7 @@ func buildSetChangeTrackingStatement(dbName string, info ChangeTrackingInfo) (st
 	if !changeTrackingRetentionUnits[unit] {
 		return "", invalidf("gosmo: set change tracking: unrecognized retention unit %q", unit)
 	}
-	autoCleanup := "OFF"
-	if info.AutoCleanup {
-		autoCleanup = "ON"
-	}
-	opts := fmt.Sprintf("(CHANGE_RETENTION = %d %s, AUTO_CLEANUP = %s)", info.RetentionPeriod, unit, autoCleanup)
+	opts := fmt.Sprintf("(CHANGE_RETENTION = %d %s, AUTO_CLEANUP = %s)", info.RetentionPeriod, unit, onOff(info.AutoCleanup))
 	return fmt.Sprintf(`IF EXISTS (SELECT 1 FROM sys.change_tracking_databases WHERE database_id = DB_ID(%s))
     ALTER DATABASE %s SET CHANGE_TRACKING %s;
 ELSE

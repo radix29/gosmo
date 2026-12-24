@@ -532,3 +532,11 @@ var perDatabaseSkipErrors = func() string {
 	}
 	return strings.Join(nums, ", ")
 }()
+
+// onOff renders a T-SQL ON/OFF option value.
+func onOff(v bool) string {
+	if v {
+		return "ON"
+	}
+	return "OFF"
+}

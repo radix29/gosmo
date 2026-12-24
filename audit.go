@@ -322,11 +322,7 @@ func (a *ServerAudit) SetEnabled(ctx context.Context, on bool) error {
 // leaving auditing switched off — the exact failure the disable/restore dance
 // exists to prevent.
 func (a *ServerAudit) setStateNamed(ctx context.Context, name string, on bool) error {
-	state := "OFF"
-	if on {
-		state = "ON"
-	}
-	stmt := fmt.Sprintf("ALTER SERVER AUDIT %s WITH ( STATE = %s )", QuoteName(name), state)
+	stmt := fmt.Sprintf("ALTER SERVER AUDIT %s WITH ( STATE = %s )", QuoteName(name), onOff(on))
 	if _, err := a.server.exec(ctx, stmt); err != nil {
 		return fmt.Errorf("gosmo: set server audit %q state: %w", name, err)
 	}

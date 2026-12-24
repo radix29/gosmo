@@ -259,15 +259,8 @@ func (l *Login) SetPasswordPolicy(ctx context.Context, p PasswordPolicy) error {
 	if p.CheckExpiration && !p.CheckPolicy {
 		return invalidf("gosmo: set password policy for login %q: CheckExpiration cannot be on when CheckPolicy is off", l.Name)
 	}
-	policy, expiration := "OFF", "OFF"
-	if p.CheckPolicy {
-		policy = "ON"
-	}
-	if p.CheckExpiration {
-		expiration = "ON"
-	}
 	q := fmt.Sprintf("ALTER LOGIN %s WITH CHECK_POLICY = %s, CHECK_EXPIRATION = %s",
-		QuoteName(l.Name), policy, expiration)
+		QuoteName(l.Name), onOff(p.CheckPolicy), onOff(p.CheckExpiration))
 	if _, err := l.server.exec(ctx, q); err != nil {
 		return fmt.Errorf("gosmo: set password policy for login %q: %w", l.Name, err)
 	}
