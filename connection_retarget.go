@@ -143,12 +143,7 @@ func loginDatabaseRefused(err error) bool {
 	if !ok {
 		return false
 	}
-	for _, e := range append([]mssql.Error{me}, me.All...) {
-		if slices.Contains(loginRefusalNumbers, e.Number) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(append([]mssql.Error{me}, me.All...), func(e mssql.Error) bool { return slices.Contains(loginRefusalNumbers, e.Number) })
 }
 
 func (c *retargetingConnector) Driver() driver.Driver { return c.current().Driver() }

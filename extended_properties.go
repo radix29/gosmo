@@ -165,17 +165,11 @@ EXEC %s
 // -- Helpers -------------------------------------------------------------------
 
 func scanExtProps(rows *dbRows) ([]*ExtendedProperty, error) {
-	var props []*ExtendedProperty
-	for rows.Next() {
-		var (
-			p     = &ExtendedProperty{}
-			value sql.NullString
-		)
-		if err := rows.Scan(&p.Name, &value); err != nil {
-			return nil, err
-		}
+	return collectRows(rows, func(scan func(...any) error) (*ExtendedProperty, error) {
+		p := &ExtendedProperty{}
+		var value sql.NullString
+		err := scan(&p.Name, &value)
 		p.Value, p.IsNull = value.String, !value.Valid
-		props = append(props, p)
-	}
-	return props, rows.Err()
+		return p, err
+	})
 }

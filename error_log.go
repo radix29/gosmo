@@ -116,22 +116,14 @@ func (s *Server) EnumErrorLogs(ctx context.Context, logType ErrorLogType) ([]*Er
 		return s.enumMailLog(ctx)
 	}
 	rows, err := s.query(ctx, fmt.Sprintf("EXEC sp_enumerrorlogs %d", int(logType)))
-	if err != nil {
-		return nil, fmt.Errorf("gosmo: enumerate %s error logs: %w", logType, err)
-	}
-	defer rows.Close()
-
-	var files []*ErrorLogFile
-	for rows.Next() {
+	files, err := scanRows(rows, err, fmt.Sprintf("enumerate %s error logs", logType), func(scan func(...any) error) (*ErrorLogFile, error) {
 		f := &ErrorLogFile{}
-		if err := rows.Scan(&f.Number, &f.Date, &f.SizeBytes); err != nil {
-			return nil, fmt.Errorf("gosmo: enumerate %s error logs: %w", logType, err)
-		}
+		err := scan(&f.Number, &f.Date, &f.SizeBytes)
 		f.LastWritten = parseErrorLogFileDate(f.Date)
-		files = append(files, f)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("gosmo: enumerate %s error logs: %w", logType, err)
+		return f, err
+	})
+	if err != nil {
+		return nil, err
 	}
 	slices.SortFunc(files, func(a, b *ErrorLogFile) int { return a.Number - b.Number })
 	return files, nil

@@ -73,12 +73,9 @@ LEFT   JOIN sys.database_principals p ON p.principal_id = k.principal_id`
 // internal ones SQL Server creates for itself (named ##...##) — the same
 // exclusion Certificates makes.
 func (d *Database) AsymmetricKeys(ctx context.Context) ([]*AsymmetricKey, error) {
-	rows, err := d.query(ctx, asymmetricKeySelect+`
+	return readAll(ctx, d, scanAsymmetricKey, asymmetricKeySelect+`
 WHERE  k.name NOT LIKE '##%'
-ORDER  BY k.name`)
-	return scanRows(rows, err, fmt.Sprintf("list asymmetric keys in %q", d.Name), func(scan func(...any) error) (*AsymmetricKey, error) {
-		return scanAsymmetricKey(d, scan)
-	})
+ORDER  BY k.name`, nil, fmt.Sprintf("list asymmetric keys in %q", d.Name))
 }
 
 // AsymmetricKeyByName returns one asymmetric key, or an error wrapping

@@ -40,11 +40,11 @@ func TestLivePerDatabaseBatchSkipsOnlyUnenterable(t *testing.T) {
 	defer dropSrc()
 	srv := ok.Server()
 
-	db.ExecContext(ctx, "IF SUSER_ID(N'"+login+"') IS NOT NULL DROP LOGIN ["+login+"]")
+	liveDropLogin(t, db, login)
 	if _, err := db.ExecContext(ctx, "CREATE LOGIN ["+login+"] WITH PASSWORD = N'"+password+"', CHECK_POLICY = OFF"); err != nil {
 		t.Fatalf("CREATE LOGIN: %v", err)
 	}
-	defer db.ExecContext(context.Background(), "DROP LOGIN ["+login+"]")
+	defer liveDropLogin(t, db, login)
 	liveExecIn(t, ok, ctx, "CREATE USER [pdb_user] FOR LOGIN ["+login+"]")
 
 	// RESTORING: a copy of gosmo_pdb_src restored WITH NORECOVERY.

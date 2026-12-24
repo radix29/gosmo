@@ -275,14 +275,15 @@ VALUES (@p1, GETDATE(), N'SQLSERVER:\id', N'SQLSERVER:\name', 0)`, p.ID)
 	// PolicyAdministratorRole is not granted.
 	as := func(login, role string) Policies {
 		t.Helper()
-		dropLogin := `IF SUSER_ID(@p1) IS NOT NULL DROP LOGIN [` + login + `];
-EXEC msdb.sys.sp_executesql N'IF USER_ID(N''` + login + `'') IS NOT NULL DROP USER [` + login + `]'`
-		exec(dropLogin, login)
+		dropUser := `EXEC msdb.sys.sp_executesql N'IF USER_ID(N''` + login + `'') IS NOT NULL DROP USER [` + login + `]'`
+		exec(dropUser)
+		liveDropLogin(t, db, login)
 		exec("CREATE LOGIN [" + login + "] WITH PASSWORD = '" + livePolicyPassword + "', CHECK_POLICY = OFF")
 		t.Cleanup(func() {
-			if _, err := db.ExecContext(context.Background(), dropLogin, login); err != nil {
+			if _, err := db.ExecContext(context.Background(), dropUser); err != nil {
 				t.Errorf("cleanup %s: %v", login, err)
 			}
+			liveDropLogin(t, db, login)
 		})
 		if role != "" {
 			exec("EXEC msdb.sys.sp_executesql N'CREATE USER [" + login + "] FOR LOGIN [" + login + "]; " +

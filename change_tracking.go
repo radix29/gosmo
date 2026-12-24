@@ -1,6 +1,7 @@
 package gosmo
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"fmt"
@@ -100,18 +101,11 @@ func buildSetChangeTrackingStatement(dbName string, info ChangeTrackingInfo) (st
 	if !info.Enabled {
 		return fmt.Sprintf("ALTER DATABASE %s SET CHANGE_TRACKING = OFF", db), nil
 	}
-	unit := info.RetentionUnit
-	if unit == "" {
-		unit = ChangeTrackingDays
-	}
+	unit := cmp.Or(info.RetentionUnit, ChangeTrackingDays)
 	if !changeTrackingRetentionUnits[unit] {
 		return "", invalidf("gosmo: set change tracking: unrecognized retention unit %q", unit)
 	}
-	autoCleanup := "OFF"
-	if info.AutoCleanup {
-		autoCleanup = "ON"
-	}
-	opts := fmt.Sprintf("(CHANGE_RETENTION = %d %s, AUTO_CLEANUP = %s)", info.RetentionPeriod, unit, autoCleanup)
+	opts := fmt.Sprintf("(CHANGE_RETENTION = %d %s, AUTO_CLEANUP = %s)", info.RetentionPeriod, unit, onOff(info.AutoCleanup))
 	return fmt.Sprintf(`IF EXISTS (SELECT 1 FROM sys.change_tracking_databases WHERE database_id = DB_ID(%s))
     ALTER DATABASE %s SET CHANGE_TRACKING %s;
 ELSE
@@ -215,9 +209,7 @@ func (t *Table) ChangeTracking(ctx context.Context) (*TableChangeTracking, error
 	}
 	d := t.db
 	ct := &TableChangeTracking{}
-	err := d.queryRow(ctx, func(row *sql.Row) error {
-		return row.Scan(&ct.Schema, &ct.Name, &ct.Enabled, &ct.TrackColumnsUpdated)
-	}, tableChangeTrackingSelect+`
-       AND SCHEMA_NAME(t.schema_id) COLLATE DATABASE_DEFAULT = @p1 AND t.name = @p2`, t.Schema, t.Name)
+	err := d.queryRowScan(ctx, tableChangeTrackingSelect+`
+       AND SCHEMA_NAME(t.schema_id) COLLATE DATABASE_DEFAULT = @p1 AND t.name = @p2`, []any{t.Schema, t.Name}, &ct.Schema, &ct.Name, &ct.Enabled, &ct.TrackColumnsUpdated)
 	return foundRow(ct, err, notFoundf("gosmo: table %s.%s not found in %q", t.Schema, t.Name, d.Name), fmt.Sprintf("change tracking for %s.%s in %q", t.Schema, t.Name, d.Name))
 }

@@ -192,10 +192,7 @@ func buildUpdateScript(schema, name string, cols []*Column) string {
 	if len(writable) == 0 {
 		return fmt.Sprintf("-- %s has no updatable columns.\n", tsql.CommentSafe(full))
 	}
-	sets := make([]string, len(writable))
-	for i, c := range writable {
-		sets[i] = fmt.Sprintf("%s = %s", c.name, c.placeholder)
-	}
+	sets := mapSlice(writable, func(c dmlColumn) string { return fmt.Sprintf("%s = %s", c.name, c.placeholder) })
 	return fmt.Sprintf("UPDATE %s\nSET    %s\nWHERE  <Search Conditions,,>;\nGO\n",
 		full, strings.Join(sets, "\n     , "))
 }
@@ -260,10 +257,9 @@ func returnValueVariable(params []*Parameter) string {
 // scalar function is selected as a value; a table-valued one is selected
 // from, which is the only form that parses.
 func buildFunctionCallScript(schema, name string, funcType FunctionType, params []*Parameter) string {
-	args := make([]string, len(params))
-	for i, p := range params {
-		args[i] = fmt.Sprintf("<%s, %s,>", strings.TrimPrefix(p.Name, "@"), p.TypeString())
-	}
+	args := mapSlice(params, func(p *Parameter) string {
+		return fmt.Sprintf("<%s, %s,>", strings.TrimPrefix(p.Name, "@"), p.TypeString())
+	})
 	call := fmt.Sprintf("%s(%s)", qualifiedName(schema, name), strings.Join(args, ", "))
 	if funcType.IsScalar() {
 		return fmt.Sprintf("SELECT %s AS %s;\nGO\n", call, QuoteLiteral(name))

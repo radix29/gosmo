@@ -1,6 +1,7 @@
 package gosmo
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"fmt"
@@ -421,15 +422,9 @@ func applyDefaults(opts *ConnectionOptions) {
 	if opts.ConnectTimeout == 0 {
 		opts.ConnectTimeout = 30 * time.Second
 	}
-	if opts.ApplicationName == "" {
-		opts.ApplicationName = "gosmo"
-	}
-	if opts.Database == "" {
-		opts.Database = "master"
-	}
-	if opts.MaxIdleConns == 0 {
-		opts.MaxIdleConns = 2
-	}
+	opts.ApplicationName = cmp.Or(opts.ApplicationName, "gosmo")
+	opts.Database = cmp.Or(opts.Database, "master")
+	opts.MaxIdleConns = cmp.Or(opts.MaxIdleConns, 2)
 	if opts.ConnMaxIdleTime == 0 {
 		opts.ConnMaxIdleTime = 5 * time.Minute
 	}
@@ -440,9 +435,7 @@ func applyDefaults(opts *ConnectionOptions) {
 // so a Port-field port and a written one behave alike.
 func (o ConnectionOptions) address() (host, instance string, port int) {
 	host, instance, port = ParseServerAddress(o.Server)
-	if port == 0 {
-		port = o.Port
-	}
+	port = cmp.Or(port, o.Port)
 	return host, instance, port
 }
 

@@ -287,7 +287,7 @@ func (ag *AvailabilityGroup) SetHealthCheckTimeout(ctx context.Context, ms int) 
 // SetDBFailover turns database-level health detection on or off: with it on, a
 // single database going offline triggers failover of the whole group.
 func (ag *AvailabilityGroup) SetDBFailover(ctx context.Context, on bool) error {
-	if err := ag.alterSet(ctx, "DB_FAILOVER = "+onOffKeyword(on)); err != nil {
+	if err := ag.alterSet(ctx, "DB_FAILOVER = "+onOff(on)); err != nil {
 		return fmt.Errorf("gosmo: set database level health detection of availability group %q: %w", ag.Name, err)
 	}
 	setIfApplied(ctx, &ag.DBFailover, on)

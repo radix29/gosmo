@@ -8,7 +8,6 @@ package gosmo
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"time"
 )
@@ -122,10 +121,7 @@ func (d *Database) Assemblies(ctx context.Context) ([]*Assembly, error) {
 	const q = assemblySelect + `
 ORDER  BY a.name`
 
-	rows, err := d.query(ctx, q)
-	return scanRows(rows, err, fmt.Sprintf("list assemblies in %q", d.Name), func(scan func(...any) error) (*Assembly, error) {
-		return scanAssembly(d, scan)
-	})
+	return readAll(ctx, d, scanAssembly, q, nil, fmt.Sprintf("list assemblies in %q", d.Name))
 }
 
 // AssemblyByName returns one assembly, or a not-found error (errors.Is
@@ -204,9 +200,7 @@ FROM   sys.assembly_files f
 WHERE  f.assembly_id = @p1 AND f.file_id = @p2`
 
 	var content []byte
-	err := a.db.queryRow(ctx, func(row *sql.Row) error {
-		return row.Scan(&content)
-	}, q, a.AssemblyID, fileID)
+	err := a.db.queryRowScan(ctx, q, []any{a.AssemblyID, fileID}, &content)
 	return foundRow(content, err, notFoundf("gosmo: assembly %q in %q has no file %d", a.Name, a.db.Name, fileID), fmt.Sprintf("read file %d of assembly %q in %q", fileID, a.Name, a.db.Name))
 }
 

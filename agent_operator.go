@@ -96,10 +96,7 @@ func (s *Server) Operators(ctx context.Context) ([]*Operator, error) {
 	q := operatorRead(`
 ORDER  BY o.name`)
 
-	rows, err := s.query(ctx, q)
-	return scanRows(rows, err, "list operators", func(scan func(...any) error) (*Operator, error) {
-		return scanOperator(s, scan)
-	})
+	return readAll(ctx, s, scanOperator, q, nil, "list operators")
 }
 
 // OperatorRef returns a lightweight handle for an operator by name, without

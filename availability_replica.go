@@ -146,18 +146,13 @@ func (r *AvailabilityReplica) ReadOnlyRoutingList(ctx context.Context) ([][]stri
 	ORDER BY rl.routing_priority, tgt.replica_server_name`
 
 	rows, err := r.server.query(ctx, q, r.ReplicaID)
-	if err != nil {
-		return nil, fmt.Errorf("gosmo: read read-only routing list of replica %q: %w", r.ReplicaServerName, err)
-	}
-	defer rows.Close()
-
 	var list [][]string
 	lastPriority := -1
-	for rows.Next() {
+	if err := readRows(rows, err, fmt.Sprintf("read read-only routing list of replica %q", r.ReplicaServerName), func(scan func(...any) error) error {
 		var priority int
 		var name string
-		if err := rows.Scan(&priority, &name); err != nil {
-			return nil, fmt.Errorf("gosmo: read read-only routing list of replica %q: %w", r.ReplicaServerName, err)
+		if err := scan(&priority, &name); err != nil {
+			return err
 		}
 		// Equal priorities are one load-balanced set, so a new group starts only
 		// when the priority changes — the rows are ordered by it above.
@@ -166,9 +161,9 @@ func (r *AvailabilityReplica) ReadOnlyRoutingList(ctx context.Context) ([][]stri
 			lastPriority = priority
 		}
 		list[len(list)-1] = append(list[len(list)-1], name)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("gosmo: read read-only routing list of replica %q: %w", r.ReplicaServerName, err)
+		return nil
+	}); err != nil {
+		return nil, err
 	}
 	return list, nil
 }
@@ -315,12 +310,12 @@ func (r *AvailabilityReplica) modifyReplica(ctx context.Context, with string) er
 
 // setReplicaKeyword is the shared body of the keyword-valued replica setters:
 // validate against a closed set, run the ALTER, mirror the new value back.
-func setReplicaKeyword[K ~string](ctx context.Context, r *AvailabilityReplica, what, option string, value K, allowed map[K]bool, dst *K) error {
+func setReplicaKeyword[K ~string](ctx context.Context, r *AvailabilityReplica, what, clause string, value K, allowed map[K]bool, dst *K) error {
 	value = upperKeyword(value)
 	if !allowed[value] {
 		return invalidf("gosmo: set %s: unrecognized value %q", what, value)
 	}
-	if err := r.modifyReplica(ctx, option+" = "+string(value)); err != nil {
+	if err := r.modifyReplica(ctx, fmt.Sprintf(clause, value)); err != nil {
 		return fmt.Errorf("gosmo: set %s of replica %q: %w", what, r.ReplicaServerName, err)
 	}
 	setIfApplied(ctx, dst, value)
@@ -333,49 +328,33 @@ func setReplicaKeyword[K ~string](ctx context.Context, r *AvailabilityReplica, w
 // Only a synchronous-commit replica can be an automatic failover target, so
 // dropping one to asynchronous also silently removes it as a candidate.
 func (r *AvailabilityReplica) SetAvailabilityMode(ctx context.Context, mode AvailabilityMode) error {
-	return setReplicaKeyword(ctx, r, "availability mode", "AVAILABILITY_MODE", mode, availabilityModes, &r.AvailabilityMode)
+	return setReplicaKeyword(ctx, r, "availability mode", "AVAILABILITY_MODE = %s", mode, availabilityModes, &r.AvailabilityMode)
 }
 
 // SetFailoverMode switches the replica between AUTOMATIC, MANUAL and EXTERNAL
 // failover. EXTERNAL is the only mode a group with ClusterType EXTERNAL
 // accepts, since the cluster manager owns failover there.
 func (r *AvailabilityReplica) SetFailoverMode(ctx context.Context, mode FailoverMode) error {
-	return setReplicaKeyword(ctx, r, "failover mode", "FAILOVER_MODE", mode, failoverModes, &r.FailoverMode)
+	return setReplicaKeyword(ctx, r, "failover mode", "FAILOVER_MODE = %s", mode, failoverModes, &r.FailoverMode)
 }
 
 // SetSeedingMode switches the replica between AUTOMATIC (direct seeding) and
 // MANUAL (backup and restore) database seeding. SQL Server 2016+.
 func (r *AvailabilityReplica) SetSeedingMode(ctx context.Context, mode SeedingMode) error {
-	return setReplicaKeyword(ctx, r, "seeding mode", "SEEDING_MODE", mode, seedingModes, &r.SeedingMode)
+	return setReplicaKeyword(ctx, r, "seeding mode", "SEEDING_MODE = %s", mode, seedingModes, &r.SeedingMode)
 }
 
 // SetPrimaryRoleAllowConnections sets which connections the replica accepts
 // while it is the primary: ALL, or READ_WRITE (which turns away connections
 // asking for ApplicationIntent=ReadOnly).
 func (r *AvailabilityReplica) SetPrimaryRoleAllowConnections(ctx context.Context, mode AllowConnections) error {
-	mode = upperKeyword(mode)
-	if !primaryRoleConnections[mode] {
-		return invalidf("gosmo: set primary role connections: unrecognized value %q", mode)
-	}
-	if err := r.modifyReplica(ctx, "PRIMARY_ROLE (ALLOW_CONNECTIONS = "+string(mode)+")"); err != nil {
-		return fmt.Errorf("gosmo: set primary role connections of replica %q: %w", r.ReplicaServerName, err)
-	}
-	setIfApplied(ctx, &r.PrimaryRoleAllowConnections, mode)
-	return nil
+	return setReplicaKeyword(ctx, r, "primary role connections", "PRIMARY_ROLE (ALLOW_CONNECTIONS = %s)", mode, primaryRoleConnections, &r.PrimaryRoleAllowConnections)
 }
 
 // SetSecondaryRoleAllowConnections sets whether the replica is readable while
 // it is a secondary: NO, READ_ONLY (read-intent connections only) or ALL.
 func (r *AvailabilityReplica) SetSecondaryRoleAllowConnections(ctx context.Context, mode AllowConnections) error {
-	mode = upperKeyword(mode)
-	if !secondaryRoleConnections[mode] {
-		return invalidf("gosmo: set secondary role connections: unrecognized value %q", mode)
-	}
-	if err := r.modifyReplica(ctx, "SECONDARY_ROLE (ALLOW_CONNECTIONS = "+string(mode)+")"); err != nil {
-		return fmt.Errorf("gosmo: set secondary role connections of replica %q: %w", r.ReplicaServerName, err)
-	}
-	setIfApplied(ctx, &r.SecondaryRoleAllowConnections, mode)
-	return nil
+	return setReplicaKeyword(ctx, r, "secondary role connections", "SECONDARY_ROLE (ALLOW_CONNECTIONS = %s)", mode, secondaryRoleConnections, &r.SecondaryRoleAllowConnections)
 }
 
 // SetSessionTimeout sets how many seconds a replica waits for a message from

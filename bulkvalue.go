@@ -1,6 +1,7 @@
 package gosmo
 
 import (
+	"cmp"
 	"database/sql/driver"
 	"errors"
 	"fmt"
@@ -309,9 +310,7 @@ func fitFraction(frac string, scale int) (string, bool) {
 }
 
 func decimalText(neg bool, intPart, frac string) string {
-	if intPart == "" {
-		intPart = "0"
-	}
+	intPart = cmp.Or(intPart, "0")
 	if neg {
 		intPart = "-" + intPart
 	}
@@ -521,7 +520,7 @@ func timeConv(typ string, scale int) bulkConv {
 		case "datetime":
 			// The driver's encodeDateTime reads the wall fields only; the
 			// same UTC rebuild as smalldatetime keeps one rule for both.
-			w := wallUTC(t)
+			w := wallClock(t)
 			// .9985 and up rounds to the next 1/300 second, past the last day.
 			if w.Year() < 1753 || w.Year() > 9999 || w.Year() == 9999 && w.YearDay() == 365 && w.Hour() == 23 && w.Minute() == 59 && w.Second() == 59 && w.Nanosecond() >= 998500000 {
 				return nil, fmt.Sprintf("%s is out of range for datetime (1753-01-01 to 9999-12-31 23:59:59.997)", text())
@@ -537,7 +536,7 @@ func timeConv(typ string, scale int) bulkConv {
 			// rounding on the wall clock: no DST change can move it an hour,
 			// and an LMT offset with seconds (Europe/Amsterdam before 1937)
 			// cannot leave it mid-minute.
-			w := wallUTC(t)
+			w := wallClock(t)
 			if w.Second()*1000+w.Nanosecond()/1e6 >= 29999 {
 				w = w.Add(time.Minute)
 			}
@@ -567,11 +566,6 @@ func roundToScale(t time.Time, scale int, inRange func(time.Time) bool) time.Tim
 		return r
 	}
 	return t.Truncate(unit)
-}
-
-// wallUTC is t's wall clock read as a UTC time.
-func wallUTC(t time.Time) time.Time {
-	return time.Date(t.Year(), t.Month(), t.Day(), t.Hour(), t.Minute(), t.Second(), t.Nanosecond(), time.UTC)
 }
 
 // convGUID takes a uniqueidentifier's 16 wire-order bytes as they are, and

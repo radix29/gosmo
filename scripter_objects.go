@@ -181,10 +181,7 @@ func scriptFabricKeyConstraint(idx *Index, tableName string, opts ScriptOptions)
 	if idx.IsPrimaryKey {
 		kind = "PRIMARY KEY"
 	}
-	cols := make([]string, len(idx.KeyColumns))
-	for i, kc := range idx.KeyColumns {
-		cols[i] = kc.ref()
-	}
+	cols := mapSlice(idx.KeyColumns, func(kc IndexColumn) string { return kc.ref() })
 	fmt.Fprintf(&sb, "ALTER TABLE %s\n    ADD CONSTRAINT %s %s NONCLUSTERED (%s) NOT ENFORCED;\nGO\n\n",
 		tableName, QuoteName(idx.Name), kind, strings.Join(cols, ", "))
 	return sb.String()
@@ -769,11 +766,7 @@ func buildPartitionSchemeScript(ps *PartitionScheme, opts ScriptOptions) string 
 	guard := fmt.Sprintf("IF NOT EXISTS (SELECT 1 FROM sys.partition_schemes WHERE name = %s)\n",
 		QuoteLiteral(ps.Name))
 	return opts.envelope(drop, guard, func(sb *strings.Builder) {
-		fgs := make([]string, len(ps.FileGroups))
-		for i, fg := range ps.FileGroups {
-			fgs[i] = QuoteName(fg)
-		}
 		fmt.Fprintf(sb, "CREATE PARTITION SCHEME %s\n    AS PARTITION %s TO (%s);\nGO\n",
-			QuoteName(ps.Name), QuoteName(ps.FunctionName), strings.Join(fgs, ", "))
+			QuoteName(ps.Name), QuoteName(ps.FunctionName), quoteNames(ps.FileGroups))
 	})
 }

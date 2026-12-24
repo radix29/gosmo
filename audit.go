@@ -92,11 +92,8 @@ LEFT   JOIN sys.server_file_audits f ON f.audit_id = a.audit_id`
 
 // ServerAudits returns every server audit.
 func (s *Server) ServerAudits(ctx context.Context) ([]*ServerAudit, error) {
-	rows, err := s.query(ctx, serverAuditSelect+`
-ORDER  BY a.name`)
-	return scanRows(rows, err, "list server audits", func(scan func(...any) error) (*ServerAudit, error) {
-		return scanServerAudit(s, scan)
-	})
+	return readAll(ctx, s, scanServerAudit, serverAuditSelect+`
+ORDER  BY a.name`, nil, "list server audits")
 }
 
 // ServerAuditByName returns one server audit with every field populated, or a
@@ -168,12 +165,10 @@ func (a *ServerAudit) Status(ctx context.Context) (*ServerAuditStatus, error) {
 	st := &ServerAuditStatus{}
 	var path sql.NullString
 	var size sql.NullInt64
-	err := a.server.queryRow(ctx, func(row *sql.Row) error {
-		return row.Scan(&st.Status, &st.StatusTime, &path, &size)
-	}, `
+	err := a.server.queryRowScan(ctx, `
 SELECT status_desc, status_time, audit_file_path, audit_file_size
 FROM   sys.dm_server_audit_status
-WHERE  name = @p1`, a.Name)
+WHERE  name = @p1`, []any{a.Name}, &st.Status, &st.StatusTime, &path, &size)
 	if err != nil {
 		return nil, rowErr(err, notFoundf("gosmo: server audit %q has no runtime status", a.Name),
 			fmt.Sprintf("read server audit %q status", a.Name))
@@ -325,11 +320,7 @@ func (a *ServerAudit) SetEnabled(ctx context.Context, on bool) error {
 // leaving auditing switched off — the exact failure the disable/restore dance
 // exists to prevent.
 func (a *ServerAudit) setStateNamed(ctx context.Context, name string, on bool) error {
-	state := "OFF"
-	if on {
-		state = "ON"
-	}
-	stmt := fmt.Sprintf("ALTER SERVER AUDIT %s WITH ( STATE = %s )", QuoteName(name), state)
+	stmt := fmt.Sprintf("ALTER SERVER AUDIT %s WITH ( STATE = %s )", QuoteName(name), onOff(on))
 	if _, err := a.server.exec(ctx, stmt); err != nil {
 		return fmt.Errorf("gosmo: set server audit %q state: %w", name, err)
 	}
@@ -341,9 +332,7 @@ func (a *ServerAudit) setStateNamed(ctx context.Context, name string, on bool) e
 // rather than trusting the receiver, which may be a name-only handle.
 func (a *ServerAudit) isEnabled(ctx context.Context) (bool, error) {
 	var enabled sql.NullBool
-	err := a.server.queryRow(ctx, func(row *sql.Row) error {
-		return row.Scan(&enabled)
-	}, "SELECT is_state_enabled FROM sys.server_audits WHERE name = @p1", a.Name)
+	err := a.server.queryRowScan(ctx, "SELECT is_state_enabled FROM sys.server_audits WHERE name = @p1", []any{a.Name}, &enabled)
 	if err != nil {
 		return false, rowErr(err, notFoundf("gosmo: server audit %q not found", a.Name),
 			fmt.Sprintf("read state of server audit %q", a.Name))

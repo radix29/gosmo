@@ -11,6 +11,7 @@ import (
 	"database/sql"
 	"flag"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 )
@@ -74,10 +75,8 @@ func liveRestrictedDSN(t *testing.T, user, pass string) string {
 }
 
 // liveOpenAs is a pool on the live server as login, for a test that has to
-// see what a lesser principal sees. The caller closes it, and before dropping
-// the login: a pooled session still open makes DROP LOGIN fail, so a test
-// that drops the login with defer closes the pool with defer too, and one
-// that drops it in t.Cleanup may close it either way.
+// see what a lesser principal sees. The caller closes it, and drops the
+// login with liveDropLogin.
 func liveOpenAs(t *testing.T, login, pass string) *sql.DB {
 	t.Helper()
 	pool, err := sql.Open("sqlserver", liveRestrictedDSN(t, login, pass))
@@ -97,4 +96,31 @@ func liveSecondDB(t *testing.T) *sql.DB {
 	}
 	t.Cleanup(func() { db.Close() })
 	return db
+}
+
+// liveDropLogin drops login if it is there, ending the sessions it still
+// holds: DROP LOGIN fails while one is open (Msg 15434), a closed pool's
+// connections and a KILLed session both outlast the call that ended them, and
+// a login left behind fails the test's next run at CREATE LOGIN.
+func liveDropLogin(t *testing.T, db *sql.DB, login string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	for {
+		_, err := db.ExecContext(ctx, `
+DECLARE @k nvarchar(max) = N'';
+SELECT @k += N'KILL ' + CAST(session_id AS nvarchar(10)) + N';'
+FROM   sys.dm_exec_sessions WHERE login_name = @p1 AND session_id <> @@SPID;
+EXEC (@k);
+IF SUSER_ID(@p1) IS NOT NULL EXEC (N'DROP LOGIN `+strings.ReplaceAll(QuoteName(login), "'", "''")+`');`, login)
+		if err == nil {
+			return
+		}
+		// 6106: the session ended between the SELECT and its KILL.
+		if !hasErrorNumber(err, []int32{15434, 6106}) || ctx.Err() != nil {
+			t.Errorf("drop login %s: %v", login, err)
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
 }

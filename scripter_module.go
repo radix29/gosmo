@@ -176,8 +176,7 @@ func (sc *Scripter) writeModuleDefinition(ctx context.Context, sb *strings.Build
 // only on this path.
 func (d *Database) hiddenModuleRefusal(ctx context.Context, k moduleKind, schema, name string, objectID int) error {
 	var encrypted sql.NullInt64
-	err := d.queryRow(ctx, func(row *sql.Row) error { return row.Scan(&encrypted) },
-		`SELECT OBJECTPROPERTY(@p1, 'IsEncrypted')`, objectID)
+	err := d.queryRowScan(ctx, `SELECT OBJECTPROPERTY(@p1, 'IsEncrypted')`, []any{objectID}, &encrypted)
 	if err != nil {
 		return fmt.Errorf("gosmo: script %s %s: %w", k.noun, qualifiedName(schema, name), err)
 	}
@@ -264,12 +263,7 @@ func buildsFloat16Vector(def string) bool {
 	if !executesDynamicSQL.MatchString(codeOnly(def)) {
 		return false
 	}
-	for _, text := range stringLiterals(def) {
-		if usesFloat16Vector(text) || buildsFloat16Vector(text) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(stringLiterals(def), func(text string) bool { return usesFloat16Vector(text) || buildsFloat16Vector(text) })
 }
 
 // concatenatesLiterals matches the code between two string literals that

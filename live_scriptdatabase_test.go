@@ -313,7 +313,7 @@ func TestLiveScriptDatabaseOptionsRoundTrip(t *testing.T) {
 			db.ExecContext(c, "IF DB_ID('"+n+"') IS NOT NULL ALTER DATABASE ["+n+"] SET SINGLE_USER WITH ROLLBACK IMMEDIATE")
 			db.ExecContext(c, "IF DB_ID('"+n+"') IS NOT NULL DROP DATABASE ["+n+"]")
 		}
-		db.ExecContext(c, "IF SUSER_ID('"+owner+"') IS NOT NULL DROP LOGIN ["+owner+"]")
+		liveDropLogin(t, db, owner)
 	}
 	dropAll()
 	t.Cleanup(dropAll)
@@ -992,7 +992,7 @@ func TestLiveScriptDatabaseUnencryptedWithoutViewServerState(t *testing.T) {
 		for _, n := range []string{copyName, name} {
 			db.ExecContext(c, "IF DB_ID('"+n+"') IS NOT NULL DROP DATABASE ["+n+"]")
 		}
-		db.ExecContext(c, "IF SUSER_ID('"+login+"') IS NOT NULL DROP LOGIN ["+login+"]")
+		liveDropLogin(t, db, login)
 	}
 	dropAll()
 	t.Cleanup(dropAll)

@@ -178,7 +178,7 @@ func TestLiveQueryProfiles(t *testing.T) {
 		if _, err := db.ExecContext(ctx, "CREATE LOGIN "+login+" WITH PASSWORD = N'"+pass+"', CHECK_POLICY = OFF"); err != nil {
 			t.Fatalf("create login: %v", err)
 		}
-		t.Cleanup(func() { db.ExecContext(context.Background(), "DROP LOGIN "+login) })
+		t.Cleanup(func() { liveDropLogin(t, db, login) })
 
 		ldb := liveOpenAs(t, login, pass)
 		// Closed before the DROP LOGIN cleanup, which runs after this.

@@ -141,7 +141,8 @@ SELECT CAST(FULLTEXTSERVICEPROPERTY('IsFullTextInstalled') AS int),
 	rows, err := s.query(ctx, `SELECT lcid, name FROM sys.fulltext_languages ORDER BY name`)
 	info.Languages, err = scanRows(rows, err, what, func(scan func(...any) error) (FullTextLanguage, error) {
 		var l FullTextLanguage
-		return l, scan(&l.LCID, &l.Name)
+		err := scan(&l.LCID, &l.Name)
+		return l, err
 	})
 	if err != nil {
 		return nil, err
@@ -153,7 +154,8 @@ FROM   sys.fulltext_document_types
 ORDER  BY document_type`)
 	info.DocumentTypes, err = scanRows(rows, err, what, func(scan func(...any) error) (FullTextDocumentType, error) {
 		var d FullTextDocumentType
-		return d, scan(&d.Extension, &d.ClassID, &d.Path, &d.Version, &d.Manufacturer)
+		err := scan(&d.Extension, &d.ClassID, &d.Path, &d.Version, &d.Manufacturer)
+		return d, err
 	})
 	if err != nil {
 		return nil, err
@@ -267,15 +269,7 @@ ORDER  BY c.name`)
 
 // CatalogByName returns the database's full-text catalog called name.
 func (ft FullText) CatalogByName(ctx context.Context, name string) (*FullTextCatalog, error) {
-	cats, err := ft.Catalogs(ctx)
-	if err != nil {
-		return nil, err
-	}
-	c, err := matchName(cats, name, func(c *FullTextCatalog) string { return c.Name })
-	if err != nil {
-		return nil, fmt.Errorf("gosmo: full-text catalog %q in database %q: %w", name, ft.db.Name, err)
-	}
-	return c, nil
+	return listedByName(ctx, ft.db, "full-text catalog", ft.Catalogs, name, func(c *FullTextCatalog) string { return c.Name })
 }
 
 // Indexes returns the full-text indexes the catalog holds — SSMS's catalog
@@ -329,15 +323,7 @@ ORDER  BY name`)
 
 // StoplistByName returns the database's stoplist called name.
 func (ft FullText) StoplistByName(ctx context.Context, name string) (*FullTextStoplist, error) {
-	lists, err := ft.Stoplists(ctx)
-	if err != nil {
-		return nil, err
-	}
-	l, err := matchName(lists, name, func(l *FullTextStoplist) string { return l.Name })
-	if err != nil {
-		return nil, fmt.Errorf("gosmo: full-text stoplist %q in database %q: %w", name, ft.db.Name, err)
-	}
-	return l, nil
+	return listedByName(ctx, ft.db, "full-text stoplist", ft.Stoplists, name, func(l *FullTextStoplist) string { return l.Name })
 }
 
 // Stopwords returns the stoplist's words, by language then word.
@@ -353,7 +339,8 @@ WHERE  stoplist_id = @p1
 ORDER  BY language, stopword`, l.ID)
 	return scanRows(rows, err, what, func(scan func(...any) error) (FullTextStopword, error) {
 		var w FullTextStopword
-		return w, scan(&w.Word, &w.Language, &w.LanguageID)
+		err := scan(&w.Word, &w.Language, &w.LanguageID)
+		return w, err
 	})
 }
 
@@ -402,15 +389,7 @@ ORDER  BY name`)
 
 // SearchPropertyListByName returns the database's search property list called name.
 func (ft FullText) SearchPropertyListByName(ctx context.Context, name string) (*SearchPropertyList, error) {
-	lists, err := ft.SearchPropertyLists(ctx)
-	if err != nil {
-		return nil, err
-	}
-	p, err := matchName(lists, name, func(p *SearchPropertyList) string { return p.Name })
-	if err != nil {
-		return nil, fmt.Errorf("gosmo: search property list %q in database %q: %w", name, ft.db.Name, err)
-	}
-	return p, nil
+	return listedByName(ctx, ft.db, "search property list", ft.SearchPropertyLists, name, func(p *SearchPropertyList) string { return p.Name })
 }
 
 // Properties returns the list's properties in name order.
@@ -427,7 +406,8 @@ WHERE  property_list_id = @p1
 ORDER  BY property_name`, p.ID)
 	return scanRows(rows, err, what, func(scan func(...any) error) (SearchProperty, error) {
 		var sp SearchProperty
-		return sp, scan(&sp.Name, &sp.SetGUID, &sp.IntID, &sp.Description, &sp.ID)
+		err := scan(&sp.Name, &sp.SetGUID, &sp.IntID, &sp.Description, &sp.ID)
+		return sp, err
 	})
 }
 
@@ -656,7 +636,8 @@ LEFT   JOIN sys.fulltext_languages l ON l.lcid = ic.language_id
 ORDER  BY ic.object_id, ic.column_id`, colArgs...)
 	cols, err := scanRows(rows, err, what, func(scan func(...any) error) (col, error) {
 		var c col
-		return c, scan(&c.objectID, &c.c.Name, &c.c.TypeColumn, &c.c.LanguageID, &c.c.Language, &c.c.StatisticalSemantics)
+		err := scan(&c.objectID, &c.c.Name, &c.c.TypeColumn, &c.c.LanguageID, &c.c.Language, &c.c.StatisticalSemantics)
+		return c, err
 	})
 	if err != nil {
 		return nil, err

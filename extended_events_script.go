@@ -1,6 +1,7 @@
 package gosmo
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"regexp"
@@ -67,10 +68,7 @@ type EventSessionDefinition struct {
 // Definition returns the session's definition — the round trip the
 // scripter and a Properties dialog both start from.
 func (es *EventSession) Definition() EventSessionDefinition {
-	latency := es.MaxDispatchLatency
-	if latency == 0 {
-		latency = XEInfinite
-	}
+	latency := cmp.Or(es.MaxDispatchLatency, XEInfinite)
 	return EventSessionDefinition{
 		Name:                es.Name,
 		Events:              slices.Clone(es.Events),
@@ -143,10 +141,7 @@ func (spec EventSessionDefinition) checkFields() error {
 }
 
 func setClause(fields []SessionField) string {
-	parts := make([]string, len(fields))
-	for i, f := range fields {
-		parts[i] = f.Name + "=" + f.literal()
-	}
+	parts := mapSlice(fields, func(f SessionField) string { return f.Name + "=" + f.literal() })
 	return "SET " + strings.Join(parts, ",")
 }
 
@@ -449,10 +444,7 @@ func eventsEqual(a, b SessionEvent) bool {
 }
 
 func sortedFold(s []string) []string {
-	out := make([]string, len(s))
-	for i, v := range s {
-		out[i] = strings.ToLower(v)
-	}
+	out := mapSlice(s, strings.ToLower)
 	slices.Sort(out)
 	return out
 }

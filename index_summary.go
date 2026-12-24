@@ -56,8 +56,7 @@ func (d *Database) IndexSummaries(ctx context.Context, schema, name string) ([]*
 // invisible object would otherwise read as one without indexes or keys.
 func (d *Database) requireSummaryObject(ctx context.Context, ref, kind string) error {
 	var exists bool
-	err := d.queryRow(ctx, func(row *sql.Row) error { return row.Scan(&exists) },
-		`SELECT CAST(CASE WHEN OBJECT_ID(@p1) IS NULL THEN 0 ELSE 1 END AS bit)`, ref)
+	err := d.queryRowScan(ctx, `SELECT CAST(CASE WHEN OBJECT_ID(@p1) IS NULL THEN 0 ELSE 1 END AS bit)`, []any{ref}, &exists)
 	if err != nil {
 		return fmt.Errorf("gosmo: find %s %s in %q: %w", kind, ref, d.Name, err)
 	}

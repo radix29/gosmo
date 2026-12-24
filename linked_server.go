@@ -63,7 +63,8 @@ func (s *Server) LinkedServerDatabases(ctx context.Context, linked string) ([]st
 	rows, err := s.query(ctx, openQuery(linked, remote))
 	names, err := scanRows(rows, err, fmt.Sprintf("list databases on linked server %q", linked), func(scan func(...any) error) (string, error) {
 		var n string
-		return n, scan(&n)
+		err := scan(&n)
+		return n, err
 	})
 	slices.Sort(names)
 	return names, err
@@ -77,20 +78,15 @@ func (s *Server) LinkedServerDatabases(ctx context.Context, linked string) ([]st
 func (s *Server) LinkedServerCatalog(ctx context.Context, linked, database string) (*Catalog, error) {
 	rows, err := s.query(ctx, openQuery(linked, linkedCatalogQuery(database)))
 	what := fmt.Sprintf("load catalog for %q on linked server %q", database, linked)
-	if err != nil {
-		return nil, fmt.Errorf("gosmo: %s: %w", what, err)
-	}
-	defer rows.Close()
-
 	cat := &Catalog{}
 	var cur *CatalogObject
-	for rows.Next() {
+	if err := readRows(rows, err, what, func(scan func(...any) error) error {
 		var objectID int
 		var schema, name, typeCode string
 		var col CatalogColumn
-		if err := rows.Scan(&objectID, &schema, &name, &typeCode, &col.Name, &col.DataType,
+		if err := scan(&objectID, &schema, &name, &typeCode, &col.Name, &col.DataType,
 			&col.MaxLength, &col.Precision, &col.Scale, &col.IsNullable); err != nil {
-			return nil, fmt.Errorf("gosmo: %s: %w", what, err)
+			return err
 		}
 		if cur == nil || cur.ObjectID != objectID {
 			cat.Objects = append(cat.Objects, CatalogObject{
@@ -103,9 +99,9 @@ func (s *Server) LinkedServerCatalog(ctx context.Context, linked, database strin
 			}
 		}
 		cur.Columns = append(cur.Columns, col)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("gosmo: %s: %w", what, err)
+		return nil
+	}); err != nil {
+		return nil, err
 	}
 	slices.Sort(cat.Schemas)
 	return cat, nil

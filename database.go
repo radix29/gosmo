@@ -1,6 +1,7 @@
 package gosmo
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"fmt"
@@ -69,9 +70,7 @@ func (d *Database) ReadCollation(ctx context.Context) (string, error) {
 		return "", err
 	}
 	d.Collation = c
-	if d.CatalogCollation == "" {
-		d.CatalogCollation = c
-	}
+	d.CatalogCollation = cmp.Or(d.CatalogCollation, c)
 	return c, nil
 }
 
@@ -136,9 +135,7 @@ SELECT
 FROM sys.database_files`
 
 	var si SpaceInfo
-	if err := d.queryRow(ctx, func(row *sql.Row) error {
-		return row.Scan(&si.TotalMB, &si.DataMB, &si.LogMB, &si.UnallocatedMB, &si.AvailLogMB)
-	}, q); err != nil {
+	if err := d.queryRowScan(ctx, q, nil, &si.TotalMB, &si.DataMB, &si.LogMB, &si.UnallocatedMB, &si.AvailLogMB); err != nil {
 		return SpaceInfo{}, fmt.Errorf("gosmo: space used: %w", err)
 	}
 	return si, nil
@@ -233,10 +230,8 @@ CROSS JOIN (
 ) a`
 
 	var du DiskUsage
-	if err := d.queryRow(ctx, func(row *sql.Row) error {
-		return row.Scan(&du.DataFilesMB, &du.LogFilesMB, &du.UnallocatedMB, &du.LogUnusedMB,
-			&du.DataMB, &du.IndexMB, &du.UnusedMB)
-	}, q); err != nil {
+	if err := d.queryRowScan(ctx, q, nil, &du.DataFilesMB, &du.LogFilesMB, &du.UnallocatedMB, &du.LogUnusedMB,
+		&du.DataMB, &du.IndexMB, &du.UnusedMB); err != nil {
 		return DiskUsage{}, fmt.Errorf("gosmo: disk usage: %w", err)
 	}
 	units, err := d.columnstoreUnits(ctx, columnstoreUnitsAll)
@@ -267,11 +262,8 @@ LEFT JOIN sys.database_principals p ON p.principal_id = s.principal_id`
 
 // Schemas returns all schemas in the database.
 func (d *Database) Schemas(ctx context.Context) ([]*Schema, error) {
-	rows, err := d.query(ctx, schemaSelect+`
-ORDER  BY s.name`)
-	return scanRows(rows, err, fmt.Sprintf("list schemas in %q", d.Name), func(scan func(...any) error) (*Schema, error) {
-		return scanSchema(d, scan)
-	})
+	return readAll(ctx, d, scanSchema, schemaSelect+`
+ORDER  BY s.name`, nil, fmt.Sprintf("list schemas in %q", d.Name))
 }
 
 // SchemaByName returns one schema by name.
@@ -403,10 +395,7 @@ func (d *Database) tablesWhere(ctx context.Context, where string, args []any) ([
 WHERE  1 = 1 ` + where + `
 ORDER  BY SCHEMA_NAME(t.schema_id), t.name`
 
-	rows, err := d.query(ctx, q, args...)
-	return scanRows(rows, err, fmt.Sprintf("list tables in %q", d.Name), func(scan func(...any) error) (*Table, error) {
-		return scanTable(d, scan)
-	})
+	return readAll(ctx, d, scanTable, q, args, fmt.Sprintf("list tables in %q", d.Name))
 }
 
 // TableByName returns a single table by schema and name using a direct query.

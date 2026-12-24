@@ -109,10 +109,7 @@ func (d *Database) ExternalDataSources(ctx context.Context) ([]*ExternalDataSour
 	q := d.externalDataSourceSelect() + `
 ORDER  BY s.name`
 
-	rows, err := d.query(ctx, q)
-	return scanRows(rows, err, fmt.Sprintf("list external data sources in %q", d.Name), func(scan func(...any) error) (*ExternalDataSource, error) {
-		return scanExternalDataSource(d, scan)
-	})
+	return readAll(ctx, d, scanExternalDataSource, q, nil, fmt.Sprintf("list external data sources in %q", d.Name))
 }
 
 // ExternalDataSourceByName returns one external data source, or a not-found
@@ -212,10 +209,7 @@ func (d *Database) ExternalFileFormats(ctx context.Context) ([]*ExternalFileForm
 	q := d.externalFileFormatSelect() + `
 ORDER  BY f.name`
 
-	rows, err := d.query(ctx, q)
-	return scanRows(rows, err, fmt.Sprintf("list external file formats in %q", d.Name), func(scan func(...any) error) (*ExternalFileFormat, error) {
-		return scanExternalFileFormat(d, scan)
-	})
+	return readAll(ctx, d, scanExternalFileFormat, q, nil, fmt.Sprintf("list external file formats in %q", d.Name))
 }
 
 // ExternalFileFormatByName returns one external file format, or a not-found
@@ -314,10 +308,7 @@ func (d *Database) ExternalLibraries(ctx context.Context) ([]*ExternalLibrary, e
 	const q = externalLibrarySelect + `
 ORDER  BY l.name`
 
-	rows, err := d.query(ctx, q)
-	return scanRows(rows, err, fmt.Sprintf("list external libraries in %q", d.Name), func(scan func(...any) error) (*ExternalLibrary, error) {
-		return scanExternalLibrary(d, scan)
-	})
+	return readAll(ctx, d, scanExternalLibrary, q, nil, fmt.Sprintf("list external libraries in %q", d.Name))
 }
 
 // ExternalLibraryByName returns one external library, or a not-found error

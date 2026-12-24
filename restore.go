@@ -1,6 +1,7 @@
 package gosmo
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"fmt"
@@ -191,9 +192,7 @@ func buildRestoreStatement(opts RestoreOptions, killSessions bool) (string, erro
 	if err := checkTargets("restore", opts.Devices); err != nil {
 		return "", err
 	}
-	if opts.Action == "" {
-		opts.Action = BackupActionDatabase
-	}
+	opts.Action = cmp.Or(opts.Action, BackupActionDatabase)
 	if !validBackupAction(opts.Action) {
 		return "", invalidf("gosmo: restore: unrecognized action %q", opts.Action)
 	}

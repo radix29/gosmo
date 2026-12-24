@@ -20,8 +20,8 @@ package gosmo
 // different object (the same reasoning as buildCredentialScript's).
 
 import (
+	"cmp"
 	"context"
-	"database/sql"
 	"fmt"
 	"slices"
 	"strings"
@@ -172,8 +172,7 @@ func readTableTypeScriptParts(ctx context.Context, t *UserDefinedTableType) (tab
 	if err := hiddenDefinitionRefusal("table type "+qualifiedName(t.Schema, t.Name), ScriptCreate, p.cols, p.indexes, p.checks); err != nil {
 		return p, err
 	}
-	err = t.db.queryRow(ctx, func(row *sql.Row) error { return row.Scan(&p.dbCollation) },
-		`SELECT ISNULL(CONVERT(sysname, DATABASEPROPERTYEX(DB_NAME(), 'Collation')), '')`)
+	err = t.db.queryRowScan(ctx, `SELECT ISNULL(CONVERT(sysname, DATABASEPROPERTYEX(DB_NAME(), 'Collation')), '')`, nil, &p.dbCollation)
 	if err != nil {
 		return p, fmt.Errorf("gosmo: read the collation of %q: %w", t.db.Name, err)
 	}
@@ -274,10 +273,7 @@ func tableTypeIndex(idx *Index, memoryOptimized bool) string {
 	}
 	s := fmt.Sprintf("%s%s (%s)", head, clust, indexColumnList(idx.KeyColumns))
 	if len(idx.IncludedColumns) > 0 {
-		names := make([]string, len(idx.IncludedColumns))
-		for i, c := range idx.IncludedColumns {
-			names[i] = c.ref()
-		}
+		names := mapSlice(idx.IncludedColumns, func(c IndexColumn) string { return c.ref() })
 		s += " INCLUDE (" + strings.Join(names, ", ") + ")"
 	}
 	if idx.FilterDefinition != "" {
@@ -501,10 +497,7 @@ func buildAssemblyScript(a *Assembly, opts ScriptOptions) string {
 		if a.Owner != "" {
 			fmt.Fprintf(sb, " AUTHORIZATION %s", QuoteName(a.Owner))
 		}
-		permSet := a.PermissionSet
-		if permSet == "" {
-			permSet = AssemblySafe
-		}
+		permSet := cmp.Or(a.PermissionSet, AssemblySafe)
 		fmt.Fprintf(sb, "\nFROM %s\nWITH PERMISSION_SET = %s;\nGO\n",
 			assemblyBinaryPlaceholder, permSet)
 		if !a.IsVisible {
@@ -553,8 +546,8 @@ func buildPlanGuideScript(g *PlanGuide, opts ScriptOptions) string {
 		fmt.Fprintf(sb, "EXEC sp_create_plan_guide\n     @name = %s,\n     @stmt = %s,\n     @type = %s,\n",
 			QuoteLiteral(g.Name), QuoteLiteral(g.QueryText), QuoteLiteral(string(g.Scope)))
 		fmt.Fprintf(sb, "     @module_or_batch = %s,\n", planGuideModuleOrBatch(g))
-		fmt.Fprintf(sb, "     @params = %s,\n", nullableLiteral(g.Parameters))
-		fmt.Fprintf(sb, "     @hints = %s;\nGO\n", nullableLiteral(g.Hints))
+		fmt.Fprintf(sb, "     @params = %s,\n", nullableStr(g.Parameters))
+		fmt.Fprintf(sb, "     @hints = %s;\nGO\n", nullableStr(g.Hints))
 		if g.IsDisabled {
 			// A guide created by sp_create_plan_guide is enabled; recreating a
 			// disabled one without this would quietly start applying hints the
@@ -571,21 +564,10 @@ func buildPlanGuideScript(g *PlanGuide, opts ScriptOptions) string {
 // statement in any batch, and the only value TEMPLATE accepts.
 func planGuideModuleOrBatch(g *PlanGuide) string {
 	if g.Scope == PlanGuideScopeObject {
-		return nullableLiteral(g.ScopeObject)
+		return nullableStr(g.ScopeObject)
 	}
 	if g.Scope == PlanGuideScopeSQL {
-		return nullableLiteral(g.ScopeBatch)
+		return nullableStr(g.ScopeBatch)
 	}
 	return "NULL"
-}
-
-// nullableLiteral renders an optional argument: an N'…' literal, or the
-// keyword NULL for the empty string. Every field gosmo reads here is
-// ISNULL'd to ” at the catalog, and passing ” where the procedure expects
-// NULL is not the same argument.
-func nullableLiteral(s string) string {
-	if s == "" {
-		return "NULL"
-	}
-	return QuoteLiteral(s)
 }

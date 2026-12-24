@@ -60,11 +60,8 @@ LEFT   JOIN sys.server_audits a ON a.audit_guid = s.audit_guid`
 
 // ServerAuditSpecifications returns every server audit specification.
 func (s *Server) ServerAuditSpecifications(ctx context.Context) ([]*ServerAuditSpecification, error) {
-	rows, err := s.query(ctx, serverAuditSpecificationSelect+`
-ORDER  BY s.name`)
-	return scanRows(rows, err, "list server audit specifications", func(scan func(...any) error) (*ServerAuditSpecification, error) {
-		return scanServerAuditSpecification(s, scan)
-	})
+	return readAll(ctx, s, scanServerAuditSpecification, serverAuditSpecificationSelect+`
+ORDER  BY s.name`, nil, "list server audit specifications")
 }
 
 // ServerAuditSpecificationByName returns one specification with every field
@@ -191,11 +188,7 @@ func (spec CreateServerAuditSpecificationRequest) createStatement() (string, err
 		}
 		stmt += "\n    " + clauses
 	}
-	state := "OFF"
-	if spec.Enabled {
-		state = "ON"
-	}
-	return stmt + "\nWITH ( STATE = " + state + " )", nil
+	return stmt + "\nWITH ( STATE = " + onOff(spec.Enabled) + " )", nil
 }
 
 // CreateServerAuditSpecification creates a server audit specification.
@@ -216,12 +209,8 @@ func (s *Server) CreateServerAuditSpecification(ctx context.Context, spec Create
 // STATE is the one ALTER form the server accepts on an enabled
 // specification.
 func (spec *ServerAuditSpecification) SetEnabled(ctx context.Context, on bool) error {
-	state := "OFF"
-	if on {
-		state = "ON"
-	}
 	stmt := fmt.Sprintf("ALTER SERVER AUDIT SPECIFICATION %s WITH ( STATE = %s )",
-		QuoteName(spec.Name), state)
+		QuoteName(spec.Name), onOff(on))
 	if _, err := spec.server.exec(ctx, stmt); err != nil {
 		return fmt.Errorf("gosmo: set server audit specification %q state: %w", spec.Name, err)
 	}
@@ -233,9 +222,7 @@ func (spec *ServerAuditSpecification) SetEnabled(ctx context.Context, on bool) e
 // rather than trusting the receiver, which may be a name-only handle.
 func (spec *ServerAuditSpecification) isEnabled(ctx context.Context) (bool, error) {
 	var enabled sql.NullBool
-	err := spec.server.queryRow(ctx, func(row *sql.Row) error {
-		return row.Scan(&enabled)
-	}, "SELECT is_state_enabled FROM sys.server_audit_specifications WHERE name = @p1", spec.Name)
+	err := spec.server.queryRowScan(ctx, "SELECT is_state_enabled FROM sys.server_audit_specifications WHERE name = @p1", []any{spec.Name}, &enabled)
 	if err != nil {
 		return false, rowErr(err, notFoundf("gosmo: server audit specification %q not found", spec.Name),
 			fmt.Sprintf("read state of server audit specification %q", spec.Name))

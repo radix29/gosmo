@@ -2,7 +2,6 @@ package gosmo
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"strings"
@@ -232,11 +231,9 @@ func (m *MasterKey) Drop(ctx context.Context) error {
 // encryption was dropped; that one still reads false.
 func (d *Database) HasMasterKey(ctx context.Context) (bool, error) {
 	var n int
-	err := d.queryRow(ctx, func(row *sql.Row) error {
-		return row.Scan(&n)
-	}, `SELECT CASE WHEN EXISTS (SELECT 1 FROM sys.symmetric_keys WHERE name = '##MS_DatabaseMasterKey##')
+	err := d.queryRowScan(ctx, `SELECT CASE WHEN EXISTS (SELECT 1 FROM sys.symmetric_keys WHERE name = '##MS_DatabaseMasterKey##')
 	                  OR EXISTS (SELECT 1 FROM sys.databases WHERE database_id = DB_ID() AND is_master_key_encrypted_by_server = 1)
-	             THEN 1 ELSE 0 END`)
+	             THEN 1 ELSE 0 END`, nil, &n)
 	if err != nil {
 		return false, fmt.Errorf("gosmo: check for a master key in %q: %w", d.Name, err)
 	}

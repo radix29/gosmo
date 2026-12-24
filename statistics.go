@@ -360,12 +360,8 @@ func buildCreateStatisticStatement(tableName string, req CreateStatisticRequest)
 		return "", invalidf("gosmo: create statistic %q: PERSIST_SAMPLE_PERCENT needs a full scan or a sample percentage to persist", req.Name)
 	}
 
-	quotedCols := make([]string, len(req.Columns))
-	for i, c := range req.Columns {
-		quotedCols[i] = QuoteName(c)
-	}
 	q := fmt.Sprintf("CREATE STATISTICS %s ON %s (%s)",
-		QuoteName(req.Name), tableName, strings.Join(quotedCols, ", "))
+		QuoteName(req.Name), tableName, quoteNames(req.Columns))
 	if req.FilterDefinition != "" {
 		q += " WHERE " + sqlText(req.FilterDefinition)
 	}

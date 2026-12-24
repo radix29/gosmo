@@ -44,7 +44,8 @@ WHERE  ji.object_id = @p1`, t.ObjectID)
 	options, err := scanRows(rows, err, fmt.Sprintf("json index options on %s", t.FullName()),
 		func(scan func(...any) error) (optionRow, error) {
 			var r optionRow
-			return r, scan(&r.indexID, &r.arraySearch, &r.compression)
+			err := scan(&r.indexID, &r.arraySearch, &r.compression)
+			return r, err
 		})
 	if err != nil {
 		return err
@@ -70,7 +71,8 @@ ORDER  BY jp.index_id, jp.path`, t.ObjectID)
 	paths, err := scanRows(rows, err, fmt.Sprintf("json index paths on %s", t.FullName()),
 		func(scan func(...any) error) (pathRow, error) {
 			var r pathRow
-			return r, scan(&r.indexID, &r.path)
+			err := scan(&r.indexID, &r.path)
+			return r, err
 		})
 	if err != nil {
 		return err
@@ -95,10 +97,7 @@ func jsonIndexCreate(idx *Index, tableName string) string {
 	}
 	fmt.Fprintf(&sb, "CREATE JSON INDEX %s\n    ON %s (%s)", QuoteName(idx.Name), tableName, col)
 	if len(idx.JSONPaths) != 1 || idx.JSONPaths[0] != "$" {
-		paths := make([]string, len(idx.JSONPaths))
-		for i, p := range idx.JSONPaths {
-			paths[i] = QuoteLiteral(p)
-		}
+		paths := mapSlice(idx.JSONPaths, QuoteLiteral)
 		fmt.Fprintf(&sb, "\n    FOR (%s)", strings.Join(paths, ", "))
 	}
 	var o []string

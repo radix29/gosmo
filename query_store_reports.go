@@ -142,13 +142,12 @@ type QSPlan struct {
 
 // scanQueryStats reads the column list every per-query report selects.
 func scanQueryStats(rows *dbRows) ([]*QSQueryStat, error) {
-	var out []*QSQueryStat
-	for rows.Next() {
+	return collectRows(rows, func(scan func(...any) error) (*QSQueryStat, error) {
 		st := &QSQueryStat{}
 		var value, baseline, regression, variation sql.NullFloat64
 		var last sql.NullTime
 		var forced sql.NullInt64
-		if err := rows.Scan(&st.QueryID, &st.QueryText, &st.ObjectName, &st.ExecCount,
+		if err := scan(&st.QueryID, &st.QueryText, &st.ObjectName, &st.ExecCount,
 			&st.PlanCount, &forced, &last, &value, &baseline, &st.BaselineExecCount,
 			&regression, &variation); err != nil {
 			return nil, err
@@ -159,9 +158,8 @@ func scanQueryStats(rows *dbRows) ([]*QSQueryStat, error) {
 		st.BaselineValue = baseline.Float64
 		st.Regression = regression.Float64
 		st.Variation = variation.Float64
-		out = append(out, st)
-	}
-	return out, rows.Err()
+		return st, nil
+	})
 }
 
 // qsQueryColumns is the per-query report column list, in scanQueryStats's
@@ -556,9 +554,7 @@ FROM   sys.query_store_query      AS q
 JOIN   sys.query_store_query_text AS qt ON qt.query_text_id = q.query_text_id
 WHERE  q.query_id = @p1`, qsObjectName)
 
-	err = d.queryRow(ctx, func(row *sql.Row) error {
-		return row.Scan(&text, &objectName)
-	}, q, queryID)
+	err = d.queryRowScan(ctx, q, []any{queryID}, &text, &objectName)
 	if err != nil {
 		return "", "", rowErr(err, notFoundf("gosmo: query store query %d in %q: not found", queryID, d.Name),
 			fmt.Sprintf("query store query %d in %q", queryID, d.Name))

@@ -190,13 +190,8 @@ func (d *Database) symmetricKeys(ctx context.Context, where string, args ...any)
 // stays one round trip. An empty extraColumn adds nothing and extra is unused.
 func (d *Database) readSymmetricKeys(ctx context.Context, extraColumn string, extra any, where string, args ...any) ([]*SymmetricKey, error) {
 	rows, err := d.query(ctx, symmetricKeyColumns+extraColumn+symmetricKeyFrom+where+symmetricKeyOrder, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
 	var out []*SymmetricKey
-	for rows.Next() {
+	if err := readRows(rows, err, "", func(scan func(...any) error) error {
 		var (
 			k          = &SymmetricKey{db: d}
 			desc, name sql.NullString
@@ -209,8 +204,8 @@ func (d *Database) readSymmetricKeys(ctx context.Context, extraColumn string, ex
 		if extraColumn != "" {
 			dest = append(dest, extra)
 		}
-		if err := rows.Scan(dest...); err != nil {
-			return nil, err
+		if err := scan(dest...); err != nil {
+			return err
 		}
 		// Rows arrive ordered by key, so a key's later rows follow its first.
 		if n := len(out); n > 0 && out[n-1].KeyID == k.KeyID {
@@ -226,8 +221,8 @@ func (d *Database) readSymmetricKeys(ctx context.Context, extraColumn string, ex
 				Thumbprint:    thumbprint,
 			})
 		}
-	}
-	if err := rows.Err(); err != nil {
+		return nil
+	}); err != nil {
 		return nil, err
 	}
 	for _, k := range out {
@@ -677,6 +672,17 @@ func (k *SymmetricKey) alterEncryptionStatement(verb string, enc SymmetricKeyEnc
 	return opens.wrap("ALTER SYMMETRIC KEY " + QuoteName(k.Name) + " " + verb + " ENCRYPTION BY " + c), nil
 }
 
+// alterEncryption runs alterEncryptionStatement. Its error is bare; the caller
+// names the operation.
+func (k *SymmetricKey) alterEncryption(ctx context.Context, verb string, enc SymmetricKeyEncryptor, dec SymmetricKeyDecryptor) error {
+	stmt, err := k.alterEncryptionStatement(verb, enc, dec)
+	if err != nil {
+		return err
+	}
+	_, err = k.db.execPasswords(ctx, stmt, append(enc.passwords(), dec.passwords()...)...)
+	return err
+}
+
 // AddEncryption adds enc to what protects the key. The server alters a key
 // only while it is open in the same session (Msg 15315), so dec says how to
 // open it; the OPEN, the ALTER and the CLOSE go as one batch on one
@@ -686,11 +692,7 @@ func (k *SymmetricKey) alterEncryptionStatement(verb string, enc SymmetricKeyEnc
 // The receiver's Encryptions are not updated; SymmetricKeyByName reads them
 // afresh.
 func (k *SymmetricKey) AddEncryption(ctx context.Context, enc SymmetricKeyEncryptor, dec SymmetricKeyDecryptor) error {
-	stmt, err := k.alterEncryptionStatement("ADD", enc, dec)
-	if err != nil {
-		return fmt.Errorf("gosmo: add encryption to symmetric key %q in %q: %w", k.Name, k.db.Name, err)
-	}
-	if _, err := k.db.execPasswords(ctx, stmt, append(enc.passwords(), dec.passwords()...)...); err != nil {
+	if err := k.alterEncryption(ctx, "ADD", enc, dec); err != nil {
 		return fmt.Errorf("gosmo: add encryption to symmetric key %q in %q: %w", k.Name, k.db.Name, err)
 	}
 	return nil
@@ -704,11 +706,7 @@ func (k *SymmetricKey) AddEncryption(ctx context.Context, enc SymmetricKeyEncryp
 // The receiver's Encryptions are not updated; SymmetricKeyByName reads them
 // afresh.
 func (k *SymmetricKey) DropEncryption(ctx context.Context, enc SymmetricKeyEncryptor, dec SymmetricKeyDecryptor) error {
-	stmt, err := k.alterEncryptionStatement("DROP", enc, dec)
-	if err != nil {
-		return fmt.Errorf("gosmo: drop encryption from symmetric key %q in %q: %w", k.Name, k.db.Name, err)
-	}
-	if _, err := k.db.execPasswords(ctx, stmt, append(enc.passwords(), dec.passwords()...)...); err != nil {
+	if err := k.alterEncryption(ctx, "DROP", enc, dec); err != nil {
 		return fmt.Errorf("gosmo: drop encryption from symmetric key %q in %q: %w", k.Name, k.db.Name, err)
 	}
 	return nil

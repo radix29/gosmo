@@ -1,6 +1,7 @@
 package gosmo
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"fmt"
@@ -117,10 +118,7 @@ func (s *Server) TopQueries(ctx context.Context, opts TopQueriesOptions) ([]*Cac
 	case opts.Top < 0:
 		return nil, invalidf("gosmo: top queries: top %d is negative", opts.Top)
 	}
-	top := opts.Top
-	if top == 0 {
-		top = 20
-	}
+	top := cmp.Or(opts.Top, 20)
 	rank := func(alias string) string {
 		if opts.Average {
 			return "CAST(" + alias + "." + col + " AS float) / NULLIF(" + alias + ".execution_count, 0)"

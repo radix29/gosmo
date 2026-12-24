@@ -47,26 +47,10 @@ FROM   sys.security_policies sp`
 
 // SecurityPolicies returns all security policies in the database.
 func (d *Database) SecurityPolicies(ctx context.Context) ([]*SecurityPolicy, error) {
-	rows, err := d.query(ctx, securityPolicySelect+`
-ORDER  BY sp.name`)
-	if err != nil {
-		return nil, fmt.Errorf("gosmo: list security policies: %w", err)
-	}
-	defer rows.Close()
-
-	var policies []*SecurityPolicy
-	for rows.Next() {
-		p, err := scanSecurityPolicy(d, rows.Scan)
-		if err != nil {
-			return nil, fmt.Errorf("gosmo: list security policies: %w", err)
-		}
-		policies = append(policies, p)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("gosmo: list security policies: %w", err)
-	}
-	if len(policies) == 0 {
-		return policies, nil
+	policies, err := readAll(ctx, d, scanSecurityPolicy, securityPolicySelect+`
+ORDER  BY sp.name`, nil, "list security policies")
+	if err != nil || len(policies) == 0 {
+		return nil, err
 	}
 	// Every policy's predicates in one query, grouped here, after the row
 	// scan — not one query per policy, and never one while the outer rows
@@ -130,24 +114,22 @@ WHERE  1 = 1 ` + where + `
 ORDER  BY spr.object_id, spr.predicate_type_desc`
 
 	rows, err := d.query(ctx, q, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
 	byPolicy := map[int][]*SecurityPredicate{}
-	for rows.Next() {
+	if err := readRows(rows, err, "", func(scan func(...any) error) error {
 		var policyID int
 		p := &SecurityPredicate{}
 		var op sql.NullString
-		if err := rows.Scan(&policyID, &p.PredicateType, &p.PredicateDefinition,
+		if err := scan(&policyID, &p.PredicateType, &p.PredicateDefinition,
 			&p.TargetSchema, &p.TargetTable, &op); err != nil {
-			return nil, err
+			return err
 		}
 		p.Operation = op.String
 		byPolicy[policyID] = append(byPolicy[policyID], p)
+		return nil
+	}); err != nil {
+		return nil, err
 	}
-	return byPolicy, rows.Err()
+	return byPolicy, nil
 }
 
 // SetEnabled enables the security policy when on is true and disables it

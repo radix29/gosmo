@@ -149,11 +149,11 @@ func TestLiveUseBatch(t *testing.T) {
 		}
 	})
 	t.Run("no access", func(t *testing.T) {
-		pool.ExecContext(ctx, "IF SUSER_ID('gosmo_usebatch_noaccess') IS NOT NULL DROP LOGIN gosmo_usebatch_noaccess")
+		liveDropLogin(t, pool, "gosmo_usebatch_noaccess")
 		if _, err := pool.ExecContext(ctx, "CREATE LOGIN gosmo_usebatch_noaccess WITH PASSWORD = 'Xy9!gosmo-usebatch', CHECK_POLICY = OFF"); err != nil {
 			t.Fatalf("create login: %v", err)
 		}
-		defer pool.ExecContext(context.Background(), "DROP LOGIN gosmo_usebatch_noaccess")
+		defer liveDropLogin(t, pool, "gosmo_usebatch_noaccess")
 		lp, err := openAs(t, "gosmo_usebatch_noaccess", "Xy9!gosmo-usebatch")
 		if err != nil {
 			t.Fatalf("openAs: %v", err)

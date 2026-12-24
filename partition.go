@@ -92,11 +92,8 @@ LEFT   JOIN sys.types tp ON tp.user_type_id = pp.user_type_id`
 
 // PartitionFunctions returns all partition functions in the database.
 func (d *Database) PartitionFunctions(ctx context.Context) ([]*PartitionFunction, error) {
-	rows, err := d.query(ctx, partitionFunctionSelect+`
-ORDER  BY pf.name`)
-	return scanRows(rows, err, "list partition functions", func(scan func(...any) error) (*PartitionFunction, error) {
-		return scanPartitionFunction(d, scan)
-	})
+	return readAll(ctx, d, scanPartitionFunction, partitionFunctionSelect+`
+ORDER  BY pf.name`, nil, "list partition functions")
 }
 
 // PartitionFunctionByName returns one partition function by name.
@@ -260,11 +257,8 @@ JOIN   sys.partition_functions pf ON pf.function_id = ps.function_id`
 
 // PartitionSchemes returns all partition schemes in the database.
 func (d *Database) PartitionSchemes(ctx context.Context) ([]*PartitionScheme, error) {
-	rows, err := d.query(ctx, partitionSchemeSelect+`
-ORDER  BY ps.name`)
-	return scanRows(rows, err, "list partition schemes", func(scan func(...any) error) (*PartitionScheme, error) {
-		return scanPartitionScheme(d, scan)
-	})
+	return readAll(ctx, d, scanPartitionScheme, partitionSchemeSelect+`
+ORDER  BY ps.name`, nil, "list partition schemes")
 }
 
 // PartitionSchemeByName returns one partition scheme by name.
@@ -315,10 +309,7 @@ func (d *Database) CreatePartitionScheme(ctx context.Context, req CreatePartitio
 	if len(req.FileGroups) == 0 {
 		return nil, invalidf("gosmo: create partition scheme: at least one filegroup required")
 	}
-	fgs := make([]string, len(req.FileGroups))
-	for i, fg := range req.FileGroups {
-		fgs[i] = QuoteName(fg)
-	}
+	fgs := mapSlice(req.FileGroups, QuoteName)
 	all := ""
 	if len(fgs) == 1 {
 		// One filegroup for every partition; plain TO (...) with one entry
@@ -436,9 +427,7 @@ WHERE  p.object_id = @p1`
 
 	info := &TableSpaceInfo{}
 	var fg sql.NullString
-	if err := t.db.queryRow(ctx, func(row *sql.Row) error {
-		return row.Scan(&info.ReservedKB, &info.DataKB, &info.IndexKB, &info.LOBKB, &info.UnusedKB, &fg)
-	}, q, t.ObjectID); err != nil {
+	if err := t.db.queryRowScan(ctx, q, []any{t.ObjectID}, &info.ReservedKB, &info.DataKB, &info.IndexKB, &info.LOBKB, &info.UnusedKB, &fg); err != nil {
 		return nil, fmt.Errorf("gosmo: space used for %s: %w", t.FullName(), err)
 	}
 	info.FileGroup = fg.String
@@ -494,25 +483,20 @@ LEFT   JOIN sys.filegroups fg ON fg.data_space_id = base.data_space_id
 GROUP  BY p.object_id`
 
 	rows, err := d.query(ctx, q)
-	if err != nil {
-		return nil, fmt.Errorf("gosmo: table space used on %q: %w", d.Name, err)
-	}
-	defer rows.Close()
-
 	out := make(map[int]*TableSpaceInfo)
-	for rows.Next() {
+	if err := readRows(rows, err, fmt.Sprintf("table space used on %q", d.Name), func(scan func(...any) error) error {
 		var objectID int
 		var fg sql.NullString
 		info := &TableSpaceInfo{}
-		if err := rows.Scan(&objectID, &info.ReservedKB, &info.DataKB,
+		if err := scan(&objectID, &info.ReservedKB, &info.DataKB,
 			&info.IndexKB, &info.LOBKB, &info.UnusedKB, &fg); err != nil {
-			return nil, fmt.Errorf("gosmo: table space used on %q: %w", d.Name, err)
+			return err
 		}
 		info.FileGroup = fg.String
 		out[objectID] = info
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("gosmo: table space used on %q: %w", d.Name, err)
+		return nil
+	}); err != nil {
+		return nil, err
 	}
 	units, err := d.columnstoreUnits(ctx, columnstoreUnitsAll)
 	if err != nil {

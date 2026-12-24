@@ -3,6 +3,7 @@ package gosmo
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -261,10 +262,7 @@ func memoryOptimizedIndexSpec(idx *Index) string {
 		}
 		return "CLUSTERED COLUMNSTORE"
 	case IndexTypeNonClusteredHash:
-		names := make([]string, len(idx.KeyColumns))
-		for i, c := range idx.KeyColumns {
-			names[i] = c.ref()
-		}
+		names := mapSlice(idx.KeyColumns, func(c IndexColumn) string { return c.ref() })
 		return fmt.Sprintf("NONCLUSTERED HASH (%s) WITH (BUCKET_COUNT = %d)",
 			strings.Join(names, ", "), idx.BucketCount)
 	}
@@ -315,12 +313,7 @@ func hasLOBColumn(cols []*Column) bool {
 }
 
 func hasFileStreamColumn(cols []*Column) bool {
-	for _, c := range cols {
-		if c.IsFileStream {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(cols, func(c *Column) bool { return c.IsFileStream })
 }
 
 // scriptEdgeConstraint renders the ALTER TABLE … ADD CONSTRAINT … CONNECTION
@@ -331,10 +324,9 @@ func scriptEdgeConstraint(ec *EdgeConstraint, tableName string, opts ScriptOptio
 	if opts.IncludeIfNotExists {
 		sb.WriteString(constraintExistenceGuard(ec.Name, tableName))
 	}
-	clauses := make([]string, len(ec.Clauses))
-	for i, c := range ec.Clauses {
-		clauses[i] = qualifiedName(c.FromSchema, c.FromTable) + " TO " + qualifiedName(c.ToSchema, c.ToTable)
-	}
+	clauses := mapSlice(ec.Clauses, func(c EdgeConnection) string {
+		return qualifiedName(c.FromSchema, c.FromTable) + " TO " + qualifiedName(c.ToSchema, c.ToTable)
+	})
 	with := "WITH CHECK"
 	if ec.IsDisabled || ec.IsNotTrusted {
 		with = "WITH NOCHECK"

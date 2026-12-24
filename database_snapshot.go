@@ -82,10 +82,7 @@ func (s *Server) DatabaseSnapshots(ctx context.Context) ([]*DatabaseSnapshot, er
 	const q = databaseSnapshotSelect + `
 ORDER  BY d.name`
 
-	rows, err := s.query(ctx, q)
-	return scanRows(rows, err, "list database snapshots", func(scan func(...any) error) (*DatabaseSnapshot, error) {
-		return scanDatabaseSnapshot(s, scan)
-	})
+	return readAll(ctx, s, scanDatabaseSnapshot, q, nil, "list database snapshots")
 }
 
 // DatabaseSnapshotByName returns one snapshot, or a not-found error
@@ -104,10 +101,7 @@ func (s *Server) SnapshotsOf(ctx context.Context, database string) ([]*DatabaseS
    AND d.source_database_id = DB_ID(@p1)
 ORDER  BY d.name`
 
-	rows, err := s.query(ctx, q, database)
-	return scanRows(rows, err, fmt.Sprintf("list snapshots of %q", database), func(scan func(...any) error) (*DatabaseSnapshot, error) {
-		return scanDatabaseSnapshot(s, scan)
-	})
+	return readAll(ctx, s, scanDatabaseSnapshot, q, []any{database}, fmt.Sprintf("list snapshots of %q", database))
 }
 
 // ============================================================

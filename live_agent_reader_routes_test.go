@@ -47,7 +47,7 @@ func TestLiveAgentReaderOperatorsAndJobAlerts(t *testing.T) {
 		db.ExecContext(c, "IF EXISTS (SELECT 1 FROM msdb.dbo.sysoperators WHERE name = N'"+operator+"') "+
 			"EXEC msdb.dbo.sp_delete_operator @name = N'"+operator+"'")
 		db.ExecContext(c, "USE msdb; IF USER_ID(N'"+login+"') IS NOT NULL DROP USER ["+login+"]")
-		db.ExecContext(c, "IF SUSER_ID(N'"+login+"') IS NOT NULL DROP LOGIN ["+login+"]")
+		liveDropLogin(t, db, login)
 	}
 	cleanup()
 	t.Cleanup(cleanup)

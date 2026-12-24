@@ -39,7 +39,7 @@ func TestNoWriteGoesThroughARetryingRead(t *testing.T) {
 	noise := regexp.MustCompile(`(?i)\b(INSERT|DELETE)\s+(?:INTO|FROM)\s+`)
 
 	// The SQL argument's index for each read helper.
-	sqlArg := map[string]int{"query": 1, "queryRow": 2, "queryRowScan": 1}
+	sqlArg := map[string]int{"query": 1, "queryRow": 2, "queryRowScan": 1, "readByName": 3, "readAll": 3}
 
 	files, err := filepath.Glob("*.go")
 	if err != nil {
@@ -127,11 +127,14 @@ func TestNoWriteGoesThroughARetryingRead(t *testing.T) {
 			if !ok {
 				return true
 			}
-			sel, ok := call.Fun.(*ast.SelectorExpr)
-			if !ok {
-				return true
+			var name string
+			switch fun := call.Fun.(type) {
+			case *ast.SelectorExpr:
+				name = fun.Sel.Name
+			case *ast.Ident:
+				name = fun.Name
 			}
-			i, ok := sqlArg[sel.Sel.Name]
+			i, ok := sqlArg[name]
 			if !ok || i >= len(call.Args) {
 				return true
 			}
@@ -139,7 +142,7 @@ func TestNoWriteGoesThroughARetryingRead(t *testing.T) {
 			for _, lit := range literals(call.Args[i], map[types.Object]bool{}) {
 				if m := write.FindString(noise.ReplaceAllString(lit, "$1 ")); m != "" {
 					t.Errorf("%s: %s is handed SQL containing %q — a retried read runs a write twice; use exec, or execScan for a write that reads a value back",
-						fset.Position(call.Pos()), sel.Sel.Name, m)
+						fset.Position(call.Pos()), name, m)
 				}
 			}
 			return true

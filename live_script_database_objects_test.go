@@ -335,11 +335,11 @@ func TestLiveScriptDatabaseObjectsCascadeAsRestrictedLogin(t *testing.T) {
 	dst, dropDst := liveScratchDB(t, db, ctx, "gosmo_objs_rdst_live")
 	t.Cleanup(dropDst)
 
-	db.ExecContext(ctx, "IF SUSER_ID('"+login+"') IS NOT NULL DROP LOGIN ["+login+"]")
+	liveDropLogin(t, db, login)
 	if _, err := db.ExecContext(ctx, "CREATE LOGIN ["+login+"] WITH PASSWORD = '"+pass+"', CHECK_POLICY = OFF"); err != nil {
 		t.Fatalf("create login: %v", err)
 	}
-	t.Cleanup(func() { db.ExecContext(context.Background(), "DROP LOGIN ["+login+"]") })
+	t.Cleanup(func() { liveDropLogin(t, db, login) })
 	// NewServer's loadInfo reads server-scope DMVs.
 	if _, err := db.ExecContext(ctx, "GRANT VIEW SERVER STATE TO ["+login+"]"); err != nil {
 		t.Fatalf("grant VIEW SERVER STATE: %v", err)
@@ -438,11 +438,11 @@ func TestLiveScriptDatabaseObjectsOrderWithoutDatabaseViewDefinition(t *testing.
 			`GRANT VIEW DEFINITION TO [gosmo_objs_vd_db]`}},
 	} {
 		t.Run(c.login, func(t *testing.T) {
-			db.ExecContext(ctx, "IF SUSER_ID('"+c.login+"') IS NOT NULL DROP LOGIN ["+c.login+"]")
+			liveDropLogin(t, db, c.login)
 			if _, err := db.ExecContext(ctx, "CREATE LOGIN ["+c.login+"] WITH PASSWORD = '"+pass+"', CHECK_POLICY = OFF"); err != nil {
 				t.Fatalf("create login: %v", err)
 			}
-			t.Cleanup(func() { db.ExecContext(context.Background(), "DROP LOGIN ["+c.login+"]") })
+			t.Cleanup(func() { liveDropLogin(t, db, c.login) })
 			// NewServer's loadInfo reads server-scope DMVs.
 			if _, err := db.ExecContext(ctx, "GRANT VIEW SERVER STATE TO ["+c.login+"]"); err != nil {
 				t.Fatalf("grant VIEW SERVER STATE: %v", err)

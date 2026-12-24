@@ -178,14 +178,10 @@ WHERE  sp.name = @p1`
 	var isLocked, isExpired, isMustChange int
 	var pwdLastSet, lastLogin, badPasswordTime sql.NullTime
 
-	err := l.server.queryRow(ctx, func(row *sql.Row) error {
-		return row.Scan(
-			&isLocked, &isExpired, &isMustChange,
-			&det.IsPolicyChecked, &det.IsExpirationChecked,
-			&pwdLastSet, &lastLogin, &det.BadPasswordCount, &badPasswordTime,
-			&det.DefaultLanguage, &det.CredentialName, &det.ConnectSQLState,
-		)
-	}, q, l.Name)
+	err := l.server.queryRowScan(ctx, q, []any{l.Name}, &isLocked, &isExpired, &isMustChange,
+		&det.IsPolicyChecked, &det.IsExpirationChecked,
+		&pwdLastSet, &lastLogin, &det.BadPasswordCount, &badPasswordTime,
+		&det.DefaultLanguage, &det.CredentialName, &det.ConnectSQLState)
 	if err != nil {
 		return nil, rowErr(err, notFoundf("gosmo: login %q not found", l.Name),
 			fmt.Sprintf("login details for %q", l.Name))
@@ -259,15 +255,8 @@ func (l *Login) SetPasswordPolicy(ctx context.Context, p PasswordPolicy) error {
 	if p.CheckExpiration && !p.CheckPolicy {
 		return invalidf("gosmo: set password policy for login %q: CheckExpiration cannot be on when CheckPolicy is off", l.Name)
 	}
-	policy, expiration := "OFF", "OFF"
-	if p.CheckPolicy {
-		policy = "ON"
-	}
-	if p.CheckExpiration {
-		expiration = "ON"
-	}
 	q := fmt.Sprintf("ALTER LOGIN %s WITH CHECK_POLICY = %s, CHECK_EXPIRATION = %s",
-		QuoteName(l.Name), policy, expiration)
+		QuoteName(l.Name), onOff(p.CheckPolicy), onOff(p.CheckExpiration))
 	if _, err := l.server.exec(ctx, q); err != nil {
 		return fmt.Errorf("gosmo: set password policy for login %q: %w", l.Name, err)
 	}
@@ -457,10 +446,7 @@ func scanLogin(s *Server, scan func(...any) error) (*Login, error) {
 // asymmetric-key-mapped logins ('C','K') that hold permissions for signed
 // code, which is what SSMS's Logins folder shows.
 func (s *Server) Logins(ctx context.Context) ([]*Login, error) {
-	rows, err := s.query(ctx, loginSelect+"\n\tORDER BY sp.name")
-	return scanRows(rows, err, "list logins", func(scan func(...any) error) (*Login, error) {
-		return scanLogin(s, scan)
-	})
+	return readAll(ctx, s, scanLogin, loginSelect+"\n\tORDER BY sp.name", nil, "list logins")
 }
 
 // LoginByName returns a single server-level login by name.

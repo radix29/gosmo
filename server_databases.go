@@ -11,11 +11,8 @@ import (
 
 // Databases returns all user-accessible databases on the server.
 func (s *Server) Databases(ctx context.Context) ([]*Database, error) {
-	rows, err := s.query(ctx, s.databaseSelect()+`
-	ORDER BY name`)
-	return scanRows(rows, err, "list databases", func(scan func(...any) error) (*Database, error) {
-		return scanDatabase(s, scan)
-	})
+	return readAll(ctx, s, scanDatabase, s.databaseSelect()+`
+	ORDER BY name`, nil, "list databases")
 }
 
 // databaseSelect is the sys.databases read a populated *Database is built

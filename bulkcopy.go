@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"iter"
 	"slices"
-	"strings"
 
 	mssql "github.com/microsoft/go-mssqldb"
 )
@@ -157,14 +156,10 @@ func (d *Database) BulkInsert(ctx context.Context, bc BulkCopy, rows iter.Seq2[[
 		// is left to its caller.
 		return n, prefixEntry(err, "bulk insert into "+target)
 	}
-	cols := make([]string, len(bc.Columns))
-	for i, c := range bc.Columns {
-		cols[i] = QuoteName(c)
-	}
 	observe(ctx, d.server, ScriptEntry{
 		Server:   scriptServerName(ctx, d.server),
 		Database: d.Name,
-		SQL:      fmt.Sprintf("INSERT BULK %s (%s) -- %d rows", target, strings.Join(cols, ", "), n),
+		SQL:      fmt.Sprintf("INSERT BULK %s (%s) -- %d rows", target, quoteNames(bc.Columns), n),
 	})
 	return n, nil
 }

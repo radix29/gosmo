@@ -134,16 +134,12 @@ func (qs QueryStore) Options(ctx context.Context) (*QueryStoreInfo, error) {
 	var compileCPU, execCPU sql.NullInt64
 
 	info := &QueryStoreInfo{}
-	if err := d.queryRow(ctx, func(row *sql.Row) error {
-		return row.Scan(
-			&info.DesiredState, &info.ActualState, &info.ReadOnlyReason,
-			&info.CurrentStorageMB, &info.MaxStorageMB,
-			&info.FlushIntervalSec, &info.IntervalMinutes, &info.MaxPlansPerQuery,
-			&info.CaptureMode, &info.SizeCleanupMode,
-			&info.StaleThresholdDays, &info.WaitStatsCaptureMode,
-			&execCount, &compileCPU, &execCPU, &staleHours,
-		)
-	}, q); err != nil {
+	if err := d.queryRowScan(ctx, q, nil, &info.DesiredState, &info.ActualState, &info.ReadOnlyReason,
+		&info.CurrentStorageMB, &info.MaxStorageMB,
+		&info.FlushIntervalSec, &info.IntervalMinutes, &info.MaxPlansPerQuery,
+		&info.CaptureMode, &info.SizeCleanupMode,
+		&info.StaleThresholdDays, &info.WaitStatsCaptureMode,
+		&execCount, &compileCPU, &execCPU, &staleHours); err != nil {
 		// No row is a database Query Store cannot be enabled in: master and
 		// tempdb have none.
 		return nil, rowErr(err, notFoundf("gosmo: query store options for %q: the database has no Query Store", d.Name),

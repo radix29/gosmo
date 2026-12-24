@@ -54,6 +54,9 @@ tests (gossms's `object` commands): a change to how gosmo sends a database read
 instance (details not in the repo; ask): create throwaway objects, exercise the
 write, drop them; never mutate pre-existing objects.
 
+- **A live test drops its login with `liveDropLogin`**: a bare `DROP LOGIN` fails
+  while a closed pool's session lingers, and the login left behind fails the
+  next run.
 - **`go vet ./...` does not compile the `livedb` tests** — the 2026-09-17 `Ref`
   rename silently broke 17 of them. Hence the `-tags livedb` line.
 - **Every write has an offline test of its exact statement.** Add the case to
@@ -127,8 +130,9 @@ write, drop them; never mutate pre-existing objects.
 - **Row iteration.** Every `query` gets `defer rows.Close()` and a checked
   `rows.Err()`; it and every `rows.Scan` wrap with the *same* message as the
   query error (else a mid-iteration failure surfaces as a bare `context deadline
-  exceeded`). List reads use `scanRows` (`helpers.go`); a by-name read whose row
-  a family `scanX(owner, scan)` builds is `readByName`; any other single-row read
+  exceeded`). List reads use `scanRows` (`helpers.go`); where a family `scanX(owner, scan)`
+  builds the row, a list is `readAll` and a by-name read `readByName`; rows folded into
+  a map or groups go through `readRows`, one of several result sets through `eachRow`; any other single-row read
   ends in `foundRow`, or `rowErr` when it fills in more after the row
   (`sql.ErrNoRows` → `notFoundf`). Hand-roll only where no row is not an error.
   Shared scan helpers (`scanColumns`, `scanExtProps`, `scanEffectivePermissions`,

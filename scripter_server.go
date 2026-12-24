@@ -137,10 +137,10 @@ func buildLoginScript(l *Login, opts ScriptOptions) string {
 			takesWithOptions = false
 			alterDefaultDB = true
 		case PrincipalCertificateMappedLogin:
-			stmt += " FROM CERTIFICATE " + mappedObjectName(l, "certificate")
+			stmt += " FROM CERTIFICATE " + mappedObjectName(l.MappedObject, "certificate")
 			takesWithOptions = false
 		case PrincipalAsymmetricKeyMappedLogin:
-			stmt += " FROM ASYMMETRIC KEY " + mappedObjectName(l, "asymmetric key")
+			stmt += " FROM ASYMMETRIC KEY " + mappedObjectName(l.MappedObject, "asymmetric key")
 			takesWithOptions = false
 		default:
 			stmt += " WITH PASSWORD = N'<password, sysname, >'"
@@ -191,15 +191,15 @@ func buildLoginScript(l *Login, opts ScriptOptions) string {
 }
 
 // mappedObjectName renders the certificate or asymmetric key a mapped login
-// points at. ResolveMapping leaves MappedObject empty when the object has
+// or user points at. ResolveMapping leaves MappedObject empty when the object has
 // been dropped or the caller never resolved it, and a script that silently
 // named nothing would not parse — an SSMS-style placeholder says what the
 // operator has to fill in.
-func mappedObjectName(l *Login, kind string) string {
-	if l.MappedObject == "" {
+func mappedObjectName(name, kind string) string {
+	if name == "" {
 		return fmt.Sprintf("[<%s name, sysname, >]", kind)
 	}
-	return QuoteName(l.MappedObject)
+	return QuoteName(name)
 }
 
 // ScriptServerRole generates the CREATE (or DROP) script for one server role,
@@ -277,21 +277,13 @@ func buildServerRoleScript(r *ServerRole, opts ScriptOptions) string {
 // ScriptCredential generates the CREATE (or DROP) script for one server-level
 // credential.
 func (sc *ServerScripter) ScriptCredential(ctx context.Context, name string) (string, error) {
-	c, err := sc.server.CredentialByName(ctx, name)
-	if err != nil {
-		return "", err
-	}
-	return buildCredentialScript(c, sc.opts), nil
+	return scriptNamed(ctx, name, sc.server.CredentialByName, buildCredentialScript, sc.opts)
 }
 
 // ScriptBackupDevice generates the CREATE (or DROP) script for one logical
 // backup device.
 func (sc *ServerScripter) ScriptBackupDevice(ctx context.Context, name string) (string, error) {
-	d, err := sc.server.BackupDeviceByName(ctx, name)
-	if err != nil {
-		return "", err
-	}
-	return buildBackupDeviceScript(d, sc.opts), nil
+	return scriptNamed(ctx, name, sc.server.BackupDeviceByName, buildBackupDeviceScript, sc.opts)
 }
 
 // buildBackupDeviceScript assembles one backup device's script.
@@ -505,11 +497,7 @@ func buildCredentialScript(c *Credential, opts ScriptOptions) string {
 
 // ScriptServerAudit generates the CREATE (or DROP) script for one server audit.
 func (sc *ServerScripter) ScriptServerAudit(ctx context.Context, name string) (string, error) {
-	a, err := sc.server.ServerAuditByName(ctx, name)
-	if err != nil {
-		return "", err
-	}
-	return buildServerAuditScript(a, sc.opts), nil
+	return scriptNamed(ctx, name, sc.server.ServerAuditByName, buildServerAuditScript, sc.opts)
 }
 
 // buildServerAuditScript assembles one server audit's script.

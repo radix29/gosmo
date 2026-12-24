@@ -53,21 +53,14 @@ LEFT   JOIN sys.database_principals pr ON pr.principal_id = dp.grantee_principal
 // it was reading. DatabasePermissions does its own scan because its
 // DatabasePermissionEntry keeps permission and state as plain strings.
 func scanPermissionEntries(rows rowSource) ([]*PermissionEntry, error) {
-	var grants []*PermissionEntry
-	for rows.Next() {
+	return collectRows(rows, func(scan func(...any) error) (*PermissionEntry, error) {
 		g := &PermissionEntry{}
 		var perm, state string
-		if err := rows.Scan(&g.Principal, &g.PrincipalType, &g.Grantor, &perm, &state); err != nil {
-			return nil, err
-		}
+		err := scan(&g.Principal, &g.PrincipalType, &g.Grantor, &perm, &state)
 		g.Permission = ObjectPermission(perm)
 		g.State = PermissionState(state)
-		grants = append(grants, g)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return grants, nil
+		return g, err
+	})
 }
 
 // Permissions returns the GRANT/DENY entries recorded for schema.name —
@@ -217,12 +210,7 @@ var objectPermissionNames = map[ObjectPermission]bool{
 // is a view's) — see
 // ServerPermissionNames for what it's used for.
 func ObjectPermissionNames() []string {
-	names := make([]string, 0, len(objectPermissionNames))
-	for name := range objectPermissionNames {
-		names = append(names, string(name))
-	}
-	slices.Sort(names)
-	return names
+	return sortedNames(objectPermissionNames)
 }
 
 // ============================================================
@@ -248,12 +236,7 @@ var schemaPermissionNames = map[ObjectPermission]bool{
 // GRANT/DENY/REVOKE accepts ON SCHEMA::x, sorted — see ObjectPermissionNames
 // for what it's used for.
 func SchemaPermissionNames() []string {
-	names := make([]string, 0, len(schemaPermissionNames))
-	for name := range schemaPermissionNames {
-		names = append(names, string(name))
-	}
-	slices.Sort(names)
-	return names
+	return sortedNames(schemaPermissionNames)
 }
 
 // SchemaPermissions returns the GRANT/DENY entries recorded on
@@ -439,10 +422,5 @@ func validDatabasePermission(name DatabasePermission) bool { return databasePerm
 // GRANT/DENY/REVOKE accepts, sorted — see ServerPermissionNames for what
 // it's used for.
 func DatabasePermissionNames() []string {
-	names := make([]string, 0, len(databasePermissionNames))
-	for name := range databasePermissionNames {
-		names = append(names, string(name))
-	}
-	slices.Sort(names)
-	return names
+	return sortedNames(databasePermissionNames)
 }

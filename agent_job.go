@@ -6,6 +6,7 @@ package gosmo
 // are in agent_job_step.go and its run history in agent_job_history.go.
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"fmt"
@@ -103,22 +104,17 @@ INSERT INTO @states EXECUTE master.dbo.xp_sqlagent_enum_jobs @all, @owner;
 SELECT LOWER(CONVERT(varchar(36), job_id)), job_state FROM @states`
 
 	rows, err := s.query(ctx, q)
-	if err != nil {
-		return nil, fmt.Errorf("gosmo: agent job states: %w", err)
-	}
-	defer rows.Close()
-
 	states := make(map[string]JobState)
-	for rows.Next() {
+	if err := readRows(rows, err, "agent job states", func(scan func(...any) error) error {
 		var id string
 		var state int
-		if err := rows.Scan(&id, &state); err != nil {
-			return nil, fmt.Errorf("gosmo: agent job states: %w", err)
+		if err := scan(&id, &state); err != nil {
+			return err
 		}
 		states[id] = JobState(state)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("gosmo: agent job states: %w", err)
+		return nil
+	}); err != nil {
+		return nil, err
 	}
 	return states, nil
 }
@@ -362,23 +358,10 @@ func scanJob(s *Server, scan func(dest ...any) error) (*Job, error) {
 // job for sysadmin, SQLAgentReaderRole and SQLAgentOperatorRole, its own for
 // SQLAgentUserRole (see agentRead).
 func (s *Server) Jobs(ctx context.Context) ([]*Job, error) {
-	rows, err := s.query(ctx, jobRead(`
-ORDER  BY j.name`))
+	jobs, err := readAll(ctx, s, scanJob, jobRead(`
+ORDER  BY j.name`), nil, "list agent jobs")
 	if err != nil {
-		return nil, fmt.Errorf("gosmo: list agent jobs: %w", err)
-	}
-	defer rows.Close()
-
-	var jobs []*Job
-	for rows.Next() {
-		j, err := scanJob(s, rows.Scan)
-		if err != nil {
-			return nil, fmt.Errorf("gosmo: list agent jobs: %w", err)
-		}
-		jobs = append(jobs, j)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("gosmo: list agent jobs: %w", err)
+		return nil, err
 	}
 	s.applyJobStates(ctx, jobs...)
 	return jobs, nil
@@ -486,10 +469,7 @@ func (s *Server) CreateJob(ctx context.Context, req CreateJobRequest) (*Job, err
 	if req.Name == "" {
 		return nil, invalidf("gosmo: create job: name is required")
 	}
-	category := req.Category
-	if category == "" {
-		category = "[Uncategorized (Local)]"
-	}
+	category := cmp.Or(req.Category, "[Uncategorized (Local)]")
 	// @p1, the job name, serves both procedures.
 	args := []any{req.Name, req.Description, category}
 	q := fmt.Sprintf(

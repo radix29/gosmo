@@ -202,10 +202,7 @@ func (f *PolicyFunction) String() string {
 func (u *PolicyUnknownExpr) String() string { return "<" + u.Name + " …>" }
 
 func joinPolicyExprs(exprs []PolicyExpr, text func(PolicyExpr) string) string {
-	parts := make([]string, len(exprs))
-	for i, e := range exprs {
-		parts[i] = text(e)
-	}
+	parts := mapSlice(exprs, text)
 	return strings.Join(parts, ", ")
 }
 

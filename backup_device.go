@@ -1,6 +1,7 @@
 package gosmo
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"fmt"
@@ -56,11 +57,8 @@ FROM   sys.backup_devices`
 
 // BackupDevices returns every logical backup device on the server.
 func (s *Server) BackupDevices(ctx context.Context) ([]*BackupDevice, error) {
-	rows, err := s.query(ctx, backupDeviceSelect+`
-ORDER  BY name`)
-	return scanRows(rows, err, "list backup devices", func(scan func(...any) error) (*BackupDevice, error) {
-		return scanBackupDevice(s, scan)
-	})
+	return readAll(ctx, s, scanBackupDevice, backupDeviceSelect+`
+ORDER  BY name`, nil, "list backup devices")
 }
 
 // BackupDeviceByName returns one backup device with every field populated, or
@@ -126,9 +124,7 @@ func (s *Server) CreateBackupDevice(ctx context.Context, req CreateBackupDeviceR
 	if physicalName == "" {
 		return nil, invalidf("gosmo: create backup device %q: physical name is required", name)
 	}
-	if devType == "" {
-		devType = BackupDeviceDisk
-	}
+	devType = cmp.Or(devType, BackupDeviceDisk)
 
 	const stmt = "EXEC sp_addumpdevice @devtype = @p1, @logicalname = @p2, @physicalname = @p3"
 	if _, err := s.exec(ctx, stmt, string(devType), name, physicalName); err != nil {

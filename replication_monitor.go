@@ -132,25 +132,18 @@ func monitorPublicationType(code int) PublicationType {
 
 // scanNamed reads a procedure's result set by column name — see namedRow.
 func scanNamed[T any](rows *dbRows, err error, what string, scan func(*namedRow) T) ([]T, error) {
-	if err != nil {
-		return nil, fmt.Errorf("gosmo: %s: %w", what, err)
+	var nr *namedRow
+	if err == nil {
+		defer rows.Close()
+		nr, err = newNamedRow(rows.Rows)
 	}
-	defer rows.Close()
-	nr, err := newNamedRow(rows.Rows)
-	if err != nil {
-		return nil, fmt.Errorf("gosmo: %s: %w", what, err)
-	}
-	var out []T
-	for rows.Next() {
+	return scanRows(rows, err, what, func(func(...any) error) (T, error) {
 		if err := nr.scan(); err != nil {
-			return nil, fmt.Errorf("gosmo: %s: %w", what, err)
+			var zero T
+			return zero, err
 		}
-		out = append(out, scan(nr))
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("gosmo: %s: %w", what, err)
-	}
-	return out, nil
+		return scan(nr), nil
+	})
 }
 
 // -- Access --------------------------------------------------------------------
@@ -174,8 +167,8 @@ SELECT CAST(ISNULL(HAS_DBACCESS(@p1), 0) AS bit), CAST(ISNULL(IS_SRVROLEMEMBER(N
 		return false, nil
 	}
 	var member bool
-	err = dd.database().queryRow(ctx, func(row *sql.Row) error { return row.Scan(&member) }, `
-SELECT CAST(CASE WHEN IS_MEMBER(N'db_owner') = 1 OR IS_MEMBER(N'replmonitor') = 1 THEN 1 ELSE 0 END AS bit)`)
+	err = dd.database().queryRowScan(ctx, `
+SELECT CAST(CASE WHEN IS_MEMBER(N'db_owner') = 1 OR IS_MEMBER(N'replmonitor') = 1 THEN 1 ELSE 0 END AS bit)`, nil, &member)
 	if err != nil {
 		return false, fmt.Errorf("gosmo: %s: %w", what, err)
 	}

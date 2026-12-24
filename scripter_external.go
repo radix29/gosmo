@@ -30,11 +30,7 @@ import (
 // ScriptExternalDataSource generates the CREATE (or DROP) script for one
 // external data source.
 func (sc *Scripter) ScriptExternalDataSource(ctx context.Context, name string) (string, error) {
-	s, err := sc.db.ExternalDataSourceByName(ctx, name)
-	if err != nil {
-		return "", err
-	}
-	return buildExternalDataSourceScript(s, sc.opts), nil
+	return scriptNamed(ctx, name, sc.db.ExternalDataSourceByName, buildExternalDataSourceScript, sc.opts)
 }
 
 // externalDataSourceTypes are the TYPE keywords CREATE EXTERNAL DATA SOURCE
@@ -110,11 +106,7 @@ func buildExternalDataSourceScript(s *ExternalDataSource, opts ScriptOptions) st
 // ScriptExternalFileFormat generates the CREATE (or DROP) script for one
 // external file format.
 func (sc *Scripter) ScriptExternalFileFormat(ctx context.Context, name string) (string, error) {
-	f, err := sc.db.ExternalFileFormatByName(ctx, name)
-	if err != nil {
-		return "", err
-	}
-	return buildExternalFileFormatScript(f, sc.opts), nil
+	return scriptNamed(ctx, name, sc.db.ExternalFileFormatByName, buildExternalFileFormatScript, sc.opts)
 }
 
 // buildExternalFileFormatScript assembles one external file format's script.
@@ -180,11 +172,7 @@ const externalLibraryContentPlaceholder = "0x00 /* <replace with the package byt
 // ScriptExternalLibrary generates the CREATE (or DROP) script for one
 // external library.
 func (sc *Scripter) ScriptExternalLibrary(ctx context.Context, name string) (string, error) {
-	l, err := sc.db.ExternalLibraryByName(ctx, name)
-	if err != nil {
-		return "", err
-	}
-	return buildExternalLibraryScript(l, sc.opts), nil
+	return scriptNamed(ctx, name, sc.db.ExternalLibraryByName, buildExternalLibraryScript, sc.opts)
 }
 
 // buildExternalLibraryScript assembles one external library's script.

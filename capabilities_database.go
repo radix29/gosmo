@@ -525,8 +525,7 @@ func (c *DatabaseCapabilities) Permits(name string) bool {
 // list means nothing until this answers true.
 func (d *Database) HasPermission(ctx context.Context, permission string) (bool, error) {
 	var held bool
-	err := d.queryRow(ctx, func(row *sql.Row) error { return row.Scan(&held) },
-		`SELECT CAST(ISNULL(HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', @p1), 0) AS bit)`, permission)
+	err := d.queryRowScan(ctx, `SELECT CAST(ISNULL(HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', @p1), 0) AS bit)`, []any{permission}, &held)
 	if err != nil {
 		return false, fmt.Errorf("gosmo: probe %s on database %q: %w", permission, d.Name, err)
 	}

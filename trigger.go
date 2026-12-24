@@ -172,9 +172,7 @@ FROM   sys.triggers tr
 JOIN   sys.objects p ON p.object_id = tr.parent_id
 WHERE  tr.parent_class = 1 AND SCHEMA_NAME(p.schema_id) COLLATE DATABASE_DEFAULT = @p1 AND tr.name = @p2`
 	var parent string
-	err := t.db.queryRow(ctx, func(row *sql.Row) error {
-		return row.Scan(&parent)
-	}, q, t.Schema, t.Name)
+	err := t.db.queryRowScan(ctx, q, []any{t.Schema, t.Name}, &parent)
 	return foundRow(parent, err,
 		notFoundf("gosmo: trigger %s not found in %q", qualifiedName(t.Schema, t.Name), t.db.Name), what)
 }

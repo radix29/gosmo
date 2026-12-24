@@ -2,7 +2,6 @@ package gosmo
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"strings"
 
@@ -111,10 +110,10 @@ func buildUserScript(u *User, opts ScriptOptions) string {
 		takesSchema := true
 		switch {
 		case u.UserType == PrincipalCertificateMappedUser:
-			stmt += " FROM CERTIFICATE " + mappedUserObject(u, "certificate")
+			stmt += " FROM CERTIFICATE " + mappedObjectName(u.MappedObject, "certificate")
 			takesSchema = false
 		case u.UserType == PrincipalAsymmetricKeyMappedUser:
-			stmt += " FROM ASYMMETRIC KEY " + mappedUserObject(u, "asymmetric key")
+			stmt += " FROM ASYMMETRIC KEY " + mappedObjectName(u.MappedObject, "asymmetric key")
 			takesSchema = false
 		case strings.EqualFold(u.AuthType, "DATABASE"):
 			stmt += " WITH PASSWORD = N'<password, sysname, >'"
@@ -169,15 +168,6 @@ func orphanedUserNote(u *User) string {
 		tsql.CommentSafe(QuoteName(u.Name)), sid)
 }
 
-// mappedUserObject is mappedObjectName for a user: the certificate or key it
-// maps to, or an SSMS-style placeholder when that object is gone.
-func mappedUserObject(u *User, kind string) string {
-	if u.MappedObject == "" {
-		return fmt.Sprintf("[<%s name, sysname, >]", kind)
-	}
-	return QuoteName(u.MappedObject)
-}
-
 // ScriptDatabaseRole generates the CREATE (or DROP) script for one database
 // role, including the ALTER ROLE statements that restore its membership, and
 // its extended properties (ScriptOptions.ExtendedProperties). A member the
@@ -215,7 +205,7 @@ FROM   sys.database_role_members rm
 LEFT   JOIN sys.database_principals m ON m.principal_id = rm.member_principal_id
 WHERE  rm.role_principal_id = @p1 AND m.principal_id IS NULL`
 	var n int
-	if err := r.db.queryRow(ctx, func(row *sql.Row) error { return row.Scan(&n) }, q, r.ID); err != nil {
+	if err := r.db.queryRowScan(ctx, q, []any{r.ID}, &n); err != nil {
 		return 0, fmt.Errorf("gosmo: hidden members of database role %q: %w", r.Name, err)
 	}
 	return n, nil
@@ -322,11 +312,7 @@ func buildDatabaseAuditSpecificationScript(s *DatabaseAuditSpecification, opts S
 // ScriptDatabaseScopedCredential generates the CREATE (or DROP) script for
 // one database-scoped credential.
 func (sc *Scripter) ScriptDatabaseScopedCredential(ctx context.Context, name string) (string, error) {
-	c, err := sc.db.DatabaseScopedCredentialByName(ctx, name)
-	if err != nil {
-		return "", err
-	}
-	return buildDatabaseScopedCredentialScript(c, sc.opts), nil
+	return scriptNamed(ctx, name, sc.db.DatabaseScopedCredentialByName, buildDatabaseScopedCredentialScript, sc.opts)
 }
 
 // buildDatabaseScopedCredentialScript assembles one database-scoped
@@ -422,11 +408,7 @@ func buildCertificateScript(c *Certificate, encoded []byte, opts ScriptOptions) 
 // server's filesystem or an EKM provider. So CREATE is the generated form with
 // the key's algorithm and owner, and says the result is a new key pair.
 func (sc *Scripter) ScriptAsymmetricKey(ctx context.Context, name string) (string, error) {
-	k, err := sc.db.AsymmetricKeyByName(ctx, name)
-	if err != nil {
-		return "", err
-	}
-	return buildAsymmetricKeyScript(k, sc.opts), nil
+	return scriptNamed(ctx, name, sc.db.AsymmetricKeyByName, buildAsymmetricKeyScript, sc.opts)
 }
 
 // buildAsymmetricKeyScript assembles one asymmetric key's script. DROP
@@ -480,11 +462,7 @@ func buildAsymmetricKeyScript(k *AsymmetricKey, opts ScriptOptions) string {
 // the algorithm, owner and every ENCRYPTION BY the key has now — passwords
 // as placeholders — and says the result is a new key.
 func (sc *Scripter) ScriptSymmetricKey(ctx context.Context, name string) (string, error) {
-	k, err := sc.db.SymmetricKeyByName(ctx, name)
-	if err != nil {
-		return "", err
-	}
-	return buildSymmetricKeyScript(k, sc.opts), nil
+	return scriptNamed(ctx, name, sc.db.SymmetricKeyByName, buildSymmetricKeyScript, sc.opts)
 }
 
 // buildSymmetricKeyScript assembles one symmetric key's script. DROP
@@ -602,11 +580,7 @@ func buildSecurityPolicyScript(p *SecurityPolicy, opts ScriptOptions) string {
 				fmt.Fprintf(sb, " %s", pred.Operation)
 			}
 		}
-		state := "OFF"
-		if p.IsEnabled {
-			state = "ON"
-		}
-		fmt.Fprintf(sb, "\n    WITH (STATE = %s, SCHEMABINDING = %s)", state, onOff(p.IsSchemaBound))
+		fmt.Fprintf(sb, "\n    WITH (STATE = %s, SCHEMABINDING = %s)", onOff(p.IsEnabled), onOff(p.IsSchemaBound))
 		if p.IsNotForReplication {
 			sb.WriteString("\n    NOT FOR REPLICATION")
 		}
@@ -617,11 +591,7 @@ func buildSecurityPolicyScript(p *SecurityPolicy, opts ScriptOptions) string {
 // ScriptColumnMasterKey generates the CREATE (or DROP) script for one
 // Always Encrypted column master key.
 func (sc *Scripter) ScriptColumnMasterKey(ctx context.Context, name string) (string, error) {
-	k, err := sc.db.ColumnMasterKeyByName(ctx, name)
-	if err != nil {
-		return "", err
-	}
-	return buildColumnMasterKeyScript(k, sc.opts), nil
+	return scriptNamed(ctx, name, sc.db.ColumnMasterKeyByName, buildColumnMasterKeyScript, sc.opts)
 }
 
 // buildColumnMasterKeyScript assembles one column master key's script. A key
@@ -647,11 +617,7 @@ func buildColumnMasterKeyScript(k *ColumnMasterKey, opts ScriptOptions) string {
 // ScriptColumnEncryptionKey generates the CREATE (or DROP) script for one
 // Always Encrypted column encryption key.
 func (sc *Scripter) ScriptColumnEncryptionKey(ctx context.Context, name string) (string, error) {
-	k, err := sc.db.ColumnEncryptionKeyByName(ctx, name)
-	if err != nil {
-		return "", err
-	}
-	return buildColumnEncryptionKeyScript(k, sc.opts), nil
+	return scriptNamed(ctx, name, sc.db.ColumnEncryptionKeyByName, buildColumnEncryptionKeyScript, sc.opts)
 }
 
 // buildColumnEncryptionKeyScript assembles one column encryption key's
@@ -709,12 +675,4 @@ func unwrapPredicate(def string) string {
 		}
 	}
 	return strings.TrimSpace(def[1 : len(def)-1])
-}
-
-// onOff renders a T-SQL ON/OFF option value.
-func onOff(v bool) string {
-	if v {
-		return "ON"
-	}
-	return "OFF"
 }

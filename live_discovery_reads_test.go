@@ -230,7 +230,7 @@ func TestLiveDiscoveryReads(t *testing.T) {
 		if _, err := db.ExecContext(ctx, "CREATE LOGIN "+login+" WITH PASSWORD = N'"+pass+"', CHECK_POLICY = OFF"); err != nil {
 			t.Fatalf("create login: %v", err)
 		}
-		defer db.ExecContext(ctx, "DROP LOGIN "+login)
+		defer liveDropLogin(t, db, login)
 		liveExecIn(t, d, ctx, "CREATE USER "+login+" FOR LOGIN "+login, "GRANT VIEW DEFINITION TO "+login)
 		defer liveExecIn(t, d, ctx, "DROP USER "+login)
 
@@ -293,7 +293,7 @@ func TestLiveDiscoveryReads(t *testing.T) {
 		if _, err := db.ExecContext(ctx, "CREATE LOGIN "+login+" WITH PASSWORD = N'"+pass+"', CHECK_POLICY = OFF"); err != nil {
 			t.Fatalf("create login: %v", err)
 		}
-		defer db.ExecContext(ctx, "DROP LOGIN "+login)
+		defer liveDropLogin(t, db, login)
 		ldb := liveOpenAs(t, login, pass)
 		defer ldb.Close()
 		lsrv := liveServer(t, ldb, ctx)

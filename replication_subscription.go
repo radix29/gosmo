@@ -283,20 +283,14 @@ func (d *Database) LocalSubscriptions(ctx context.Context) ([]*LocalSubscription
 	var out []*LocalSubscription
 	if have[0] {
 		q := "SELECT " + localTranSubscriptionColumns(have[1]) + localTranSubscriptionFrom(have[1])
-		rows, err := d.query(ctx, q)
-		subs, err := scanRows(rows, err, what, func(scan func(...any) error) (*LocalSubscription, error) {
-			return scanLocalTranSubscription(d, scan)
-		})
+		subs, err := readAll(ctx, d, scanLocalTranSubscription, q, nil, what)
 		if err != nil {
 			return nil, err
 		}
 		out = append(out, subs...)
 	}
 	if have[2] && have[3] {
-		rows, err := d.query(ctx, "SELECT "+localMergeSubscriptionColumns+localMergeSubscriptionFrom)
-		subs, err := scanRows(rows, err, what, func(scan func(...any) error) (*LocalSubscription, error) {
-			return scanLocalMergeSubscription(d, scan)
-		})
+		subs, err := readAll(ctx, d, scanLocalMergeSubscription, "SELECT "+localMergeSubscriptionColumns+localMergeSubscriptionFrom, nil, what)
 		if err != nil {
 			return nil, err
 		}
@@ -321,14 +315,11 @@ func (s *Server) LocalSubscriptions(ctx context.Context) ([]*LocalSubscription, 
 	if err := s.refuseAzureReplication(what); err != nil {
 		return nil, err
 	}
-	rows, err := s.query(ctx, s.databaseSelect()+`
+	dbs, err := readAll(ctx, s, scanDatabase, s.databaseSelect()+`
 	WHERE state = 0 AND HAS_DBACCESS(name) = 1
 	  AND (OBJECT_ID(QUOTENAME(name) + N'.dbo.MSreplication_subscriptions', N'U') IS NOT NULL
 	    OR OBJECT_ID(QUOTENAME(name) + N'.dbo.sysmergesubscriptions', N'U') IS NOT NULL)
-	ORDER BY name`)
-	dbs, err := scanRows(rows, err, what, func(scan func(...any) error) (*Database, error) {
-		return scanDatabase(s, scan)
-	})
+	ORDER BY name`, nil, what)
 	if err != nil {
 		return nil, err
 	}

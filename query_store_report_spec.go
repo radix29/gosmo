@@ -1,6 +1,7 @@
 package gosmo
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 	"time"
@@ -200,11 +201,7 @@ func qsStatistic(s QSStatistic) (qsStatisticDef, bool) {
 // QSStatistics returns every statistic a Query Store report can aggregate
 // with, in SSMS's display order.
 func QSStatistics() []QSStatistic {
-	out := make([]QSStatistic, 0, len(qsStatisticDefs))
-	for _, d := range qsStatisticDefs {
-		out = append(out, d.Statistic)
-	}
-	return out
+	return mapSlice(qsStatisticDefs, func(d qsStatisticDef) QSStatistic { return d.Statistic })
 }
 
 // qsPooledStdev renders the standard deviation of a metric pooled across
@@ -314,12 +311,8 @@ type qsReportSpec struct {
 // cannot disagree with the query. It validates nothing: an unknown metric or
 // statistic is returned as given and refused by the read.
 func (o QueryStoreReportOptions) Effective() QueryStoreReportOptions {
-	if o.Metric == "" {
-		o.Metric = QSMetricDuration
-	}
-	if o.Statistic == "" {
-		o.Statistic = QSStatAvg
-	}
+	o.Metric = cmp.Or(o.Metric, QSMetricDuration)
+	o.Statistic = cmp.Or(o.Statistic, QSStatAvg)
 	if o.To.IsZero() {
 		o.To = time.Now()
 	}

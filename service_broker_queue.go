@@ -13,6 +13,7 @@ package gosmo
 // which is what ALTER QUEUE below exists for.
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -236,24 +237,19 @@ GROUP  BY it.parent_object_id`
 // not been materialised has no row here.
 func (sb ServiceBroker) QueueMessageCounts(ctx context.Context) (map[int]int64, error) {
 	rows, err := sb.db.query(ctx, queueMessageCountSelect)
-	if err != nil {
-		return nil, fmt.Errorf("gosmo: read queue message counts in %q: %w", sb.db.Name, err)
-	}
-	defer rows.Close()
-
 	out := make(map[int]int64)
-	for rows.Next() {
+	if err := readRows(rows, err, fmt.Sprintf("read queue message counts in %q", sb.db.Name), func(scan func(...any) error) error {
 		var id int
 		var count sql.NullInt64
-		if err := rows.Scan(&id, &count); err != nil {
-			return nil, fmt.Errorf("gosmo: read queue message counts in %q: %w", sb.db.Name, err)
+		if err := scan(&id, &count); err != nil {
+			return err
 		}
 		if count.Valid {
 			out[id] = count.Int64
 		}
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("gosmo: read queue message counts in %q: %w", sb.db.Name, err)
+		return nil
+	}); err != nil {
+		return nil, err
 	}
 	return out, nil
 }
@@ -267,14 +263,12 @@ func (q *BrokerQueue) MessageCount(ctx context.Context) (int64, error) {
 		return 0, err
 	}
 	var count sql.NullInt64
-	err := q.db.queryRow(ctx, func(row *sql.Row) error {
-		return row.Scan(&count)
-	}, `
+	err := q.db.queryRowScan(ctx, `
 SELECT SUM(ps.row_count)
 FROM   sys.internal_tables it
 JOIN   sys.dm_db_partition_stats ps
          ON ps.object_id = it.object_id AND ps.index_id < 2
-WHERE  it.parent_object_id = @p1`, q.ObjectID)
+WHERE  it.parent_object_id = @p1`, []any{q.ObjectID}, &count)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, nil
 	}
@@ -525,10 +519,7 @@ func mirrorQueueChanges(ctx context.Context, q *BrokerQueue, s QueueChanges) {
 		// statement, and only a re-read can say which principal that was, so
 		// the receiver keeps the one it had.
 		if !strings.EqualFold(a.ExecuteAs, QueueExecuteAsSelf) {
-			executeAs := a.ExecuteAs
-			if executeAs == "" {
-				executeAs = QueueExecuteAsOwner
-			}
+			executeAs := cmp.Or(a.ExecuteAs, QueueExecuteAsOwner)
 			setIfApplied(ctx, &q.ActivationExecuteAs, executeAs)
 		}
 	}

@@ -1,6 +1,7 @@
 package gosmo
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"database/sql/driver"
@@ -126,10 +127,7 @@ func (c *ScriptCollector) String() string {
 			b.WriteString("\n")
 		}
 		if multi && (i == 0 || e.Server != entries[i-1].Server) {
-			name := e.Server
-			if name == "" {
-				name = "(unknown instance)"
-			}
+			name := cmp.Or(e.Server, "(unknown instance)")
 			fmt.Fprintf(&b, "-- on %s\n", tsql.CommentSafe(name))
 			cur = ""
 		}

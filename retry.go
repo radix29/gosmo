@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"slices"
 	"time"
 
 	mssql "github.com/microsoft/go-mssqldb"
@@ -93,13 +92,7 @@ var transientServerErrorNumbers = []int32{1205, 4221, 10928, 10929, 40197, 40501
 // batch, a SQL Server error that transientServerErrorNumbers lists. It matches
 // numbers only, as IsAlreadyExists does, so it holds in any session language.
 func isTransientServerError(err error) bool {
-	se, ok := AsSQLError(err)
-	if !ok {
-		return false
-	}
-	return slices.ContainsFunc(se.messages(), func(m SQLError) bool {
-		return slices.Contains(transientServerErrorNumbers, m.Number)
-	})
+	return hasErrorNumber(err, transientServerErrorNumbers)
 }
 
 // IsTransient reports whether an idempotent operation that failed with err is

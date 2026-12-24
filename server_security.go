@@ -3,7 +3,6 @@ package gosmo
 import (
 	"context"
 	"fmt"
-	"slices"
 )
 
 // ============================================================
@@ -139,10 +138,5 @@ func validServerPermission(name ServerPermission) bool { return serverPermission
 // > Permissions page enumerates for a principal regardless of whether it
 // already has an explicit GRANT/DENY entry.
 func ServerPermissionNames() []string {
-	names := make([]string, 0, len(serverPermissionNames))
-	for name := range serverPermissionNames {
-		names = append(names, string(name))
-	}
-	slices.Sort(names)
-	return names
+	return sortedNames(serverPermissionNames)
 }

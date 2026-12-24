@@ -14,7 +14,6 @@
 package gosmo
 
 import (
-	"context"
 	"strings"
 	"testing"
 )
@@ -30,7 +29,7 @@ func TestLiveBackupProgressLocalised(t *testing.T) {
 	const login = "gosmo_progress_de"
 	const password = "Pa55-gosmo_progress_de!"
 	dropLogin := func() {
-		db.ExecContext(context.Background(), "IF SUSER_ID('"+login+"') IS NOT NULL DROP LOGIN ["+login+"]")
+		liveDropLogin(t, db, login)
 	}
 	dropLogin()
 	t.Cleanup(dropLogin)

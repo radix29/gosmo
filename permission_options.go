@@ -3,7 +3,6 @@ package gosmo
 import (
 	"context"
 	"fmt"
-	"slices"
 	"strings"
 )
 
@@ -225,13 +224,7 @@ func (c SecurableClass) PermissionNames() []string {
 	case SecurableDatabase:
 		return DatabasePermissionNames()
 	}
-	m := c.objectNames()
-	names := make([]string, 0, len(m))
-	for name := range m {
-		names = append(names, string(name))
-	}
-	slices.Sort(names)
-	return names
+	return sortedNames(c.objectNames())
 }
 
 // Permission is name as the PermissionName type of the class's scope:
@@ -448,11 +441,7 @@ func onText(sec Securable) string {
 		return ""
 	}
 	if len(sec.Columns) > 0 {
-		cols := make([]string, len(sec.Columns))
-		for i, c := range sec.Columns {
-			cols[i] = QuoteName(c)
-		}
-		on += " (" + strings.Join(cols, ", ") + ")"
+		on += " (" + quoteNames(sec.Columns) + ")"
 	}
 	return "on" + on[2:] + " "
 }

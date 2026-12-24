@@ -71,9 +71,7 @@ WHERE  r.type = 'R' AND r.name = @p1`
 
 	r := &DatabaseRole{db: d}
 	var owner, members sql.NullString
-	err := d.queryRow(ctx, func(row *sql.Row) error {
-		return row.Scan(&r.Name, &r.ID, &r.IsFixedRole, &owner, &r.SID, &r.CreateDate, &r.ModifyDate, &members)
-	}, q, name)
+	err := d.queryRowScan(ctx, q, []any{name}, &r.Name, &r.ID, &r.IsFixedRole, &owner, &r.SID, &r.CreateDate, &r.ModifyDate, &members)
 	if err != nil {
 		return nil, rowErr(err, notFoundf("gosmo: database role %q not found in %q", name, d.Name),
 			fmt.Sprintf("find database role %q in %q", name, d.Name))

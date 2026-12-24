@@ -13,7 +13,6 @@
 package gosmo
 
 import (
-	"context"
 	"testing"
 )
 
@@ -40,25 +39,13 @@ func TestLiveFullTextCapabilitiesMatchWhatTheServerEnforces(t *testing.T) {
 	const login = "gosmo_live_ftcaps"
 	const pass = "P@ssw0rd_gosmo_live"
 
-	// Deferred ahead of the scratch database's drop so it runs after it; see
-	// live_keycaps_test.go.
-	dropLogin := "DECLARE @k nvarchar(max) = N'';" +
-		" SELECT @k += N'KILL ' + CAST(session_id AS nvarchar(10)) + N';'" +
-		" FROM sys.dm_exec_sessions WHERE login_name = N'" + login + "' AND session_id <> @@SPID;" +
-		" EXEC (@k);" +
-		" IF SUSER_ID(N'" + login + "') IS NOT NULL DROP LOGIN [" + login + "]"
-	defer func() {
-		if _, err := db.ExecContext(context.Background(), dropLogin); err != nil {
-			t.Errorf("drop login %s: %v", login, err)
-		}
-	}()
+	// Deferred ahead of the scratch database's drop so it runs after it.
+	defer liveDropLogin(t, db, login)
 
 	d, drop := liveScratchDB(t, db, ctx, "gossms_p5_fts_caps")
 	defer drop()
 
-	if _, err := db.ExecContext(ctx, dropLogin); err != nil {
-		t.Fatalf("pre-drop login: %v", err)
-	}
+	liveDropLogin(t, db, login)
 	if _, err := db.ExecContext(ctx, "CREATE LOGIN ["+login+"] WITH PASSWORD = '"+pass+"', CHECK_POLICY = OFF"); err != nil {
 		t.Fatalf("create login: %v", err)
 	}
@@ -210,23 +197,12 @@ func TestLiveFullTextCreateAlterAndReferencesMatchWhatTheServerEnforces(t *testi
 
 	const login = "gosmo_live_ftcaps2"
 	const pass = "P@ssw0rd_gosmo_live"
-	dropLogin := "DECLARE @k nvarchar(max) = N'';" +
-		" SELECT @k += N'KILL ' + CAST(session_id AS nvarchar(10)) + N';'" +
-		" FROM sys.dm_exec_sessions WHERE login_name = N'" + login + "' AND session_id <> @@SPID;" +
-		" EXEC (@k);" +
-		" IF SUSER_ID(N'" + login + "') IS NOT NULL DROP LOGIN [" + login + "]"
-	defer func() {
-		if _, err := db.ExecContext(context.Background(), dropLogin); err != nil {
-			t.Errorf("drop login %s: %v", login, err)
-		}
-	}()
+	defer liveDropLogin(t, db, login)
 
 	d, drop := liveScratchDB(t, db, ctx, "gossms_p5_fts_caps2")
 	defer drop()
 
-	if _, err := db.ExecContext(ctx, dropLogin); err != nil {
-		t.Fatalf("pre-drop login: %v", err)
-	}
+	liveDropLogin(t, db, login)
 	if _, err := db.ExecContext(ctx, "CREATE LOGIN ["+login+"] WITH PASSWORD = '"+pass+"', CHECK_POLICY = OFF"); err != nil {
 		t.Fatalf("create login: %v", err)
 	}

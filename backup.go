@@ -1,6 +1,7 @@
 package gosmo
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -132,9 +133,7 @@ func buildBackupStatement(opts BackupOptions) (string, error) {
 	if err := checkTargets("backup", opts.Devices); err != nil {
 		return "", err
 	}
-	if opts.Action == "" {
-		opts.Action = BackupActionDatabase
-	}
+	opts.Action = cmp.Or(opts.Action, BackupActionDatabase)
 	if !validBackupAction(opts.Action) {
 		return "", invalidf("gosmo: backup: unrecognized action %q", opts.Action)
 	}
@@ -495,9 +494,7 @@ const (
 // differential or log backup needs the same base and chain as any other.
 // BackupActionFiles is checked against tempdb and snapshots only.
 func (d *Database) BackupRefusal(action BackupAction, status *DatabaseRecoveryStatus) BackupRefusal {
-	if action == "" {
-		action = BackupActionDatabase
-	}
+	action = cmp.Or(action, BackupActionDatabase)
 	isSystemDB := func(id int, name string) bool {
 		if d.ID > 0 {
 			return d.ID == id

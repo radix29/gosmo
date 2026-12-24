@@ -39,7 +39,7 @@ func TestLiveHiddenDefinition(t *testing.T) {
 	if _, err := db.ExecContext(ctx, "CREATE LOGIN "+login+" WITH PASSWORD = N'"+pass+"', CHECK_POLICY = OFF"); err != nil {
 		t.Fatalf("create login: %v", err)
 	}
-	defer db.ExecContext(ctx, "DROP LOGIN "+login)
+	defer liveDropLogin(t, db, login)
 	// SELECT and EXECUTE make each object visible, its definitions not.
 	liveExecIn(t, d, ctx, "CREATE USER "+login+" FOR LOGIN "+login,
 		"GRANT SELECT ON dbo.D TO "+login, "GRANT SELECT ON dbo.C TO "+login, "GRANT SELECT ON dbo.K TO "+login, "GRANT SELECT ON dbo.F TO "+login,

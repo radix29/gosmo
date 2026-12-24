@@ -161,10 +161,7 @@ func checkTargets(verb string, targets []BackupTarget) error {
 
 // targetList renders targets as the comma-separated TO/FROM operand list.
 func targetList(targets []BackupTarget) string {
-	parts := make([]string, len(targets))
-	for i, t := range targets {
-		parts[i] = t.clause()
-	}
+	parts := mapSlice(targets, func(t BackupTarget) string { return t.clause() })
 	return strings.Join(parts, ", ")
 }
 
@@ -219,10 +216,7 @@ func buildVerifyBackupStatement(opts VerifyOptions, targets []BackupTarget) stri
 
 // targetNames joins targets' names for an error message.
 func targetNames(targets []BackupTarget) string {
-	names := make([]string, len(targets))
-	for i, t := range targets {
-		names[i] = t.name
-	}
+	names := mapSlice(targets, func(t BackupTarget) string { return t.name })
 	return strings.Join(names, ", ")
 }
 
@@ -233,24 +227,10 @@ func (s *Server) BackupHeaders(ctx context.Context, targets ...BackupTarget) ([]
 	if err := checkTargets("read backup header", targets); err != nil {
 		return nil, err
 	}
-	device := targetNames(targets)
 	q := "RESTORE HEADERONLY FROM " + targetList(targets)
 	rows, err := s.query(ctx, q)
-	if err != nil {
-		return nil, fmt.Errorf("gosmo: read backup header %q: %w", device, err)
-	}
-	defer rows.Close()
-
-	nr, err := newNamedRow(rows.Rows)
-	if err != nil {
-		return nil, fmt.Errorf("gosmo: read backup header %q: %w", device, err)
-	}
-	var headers []*BackupHeader
-	for rows.Next() {
-		if err := nr.scan(); err != nil {
-			return nil, fmt.Errorf("gosmo: read backup header %q: %w", device, err)
-		}
-		headers = append(headers, &BackupHeader{
+	return scanNamed(rows, err, fmt.Sprintf("read backup header %q", targetNames(targets)), func(nr *namedRow) *BackupHeader {
+		return &BackupHeader{
 			BackupName:           nr.str("BackupName"),
 			Description:          nr.str("BackupDescription"),
 			SetType:              backupSetTypeFromHeader(nr.intv("BackupType")),
@@ -268,12 +248,8 @@ func (s *Server) BackupHeaders(ctx context.Context, targets ...BackupTarget) ([]
 			CompatibilityLevel:   CompatibilityLevel(nr.intv("CompatibilityLevel")),
 			SoftwareVersionMajor: nr.intv("SoftwareVersionMajor"),
 			RecoveryModel:        nr.str("RecoveryModel"),
-		})
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("gosmo: read backup header %q: %w", device, err)
-	}
-	return headers, nil
+		}
+	})
 }
 
 // backupFileListQuery builds the RESTORE FILELISTONLY statement reading the
@@ -305,35 +281,17 @@ func (s *Server) BackupFileList(ctx context.Context, fileNumber int, targets ...
 	if err := checkTargets("read backup file list", targets); err != nil {
 		return nil, err
 	}
-	device := targetNames(targets)
 	rows, err := s.query(ctx, backupFileListQuery(fileNumber, targets))
-	if err != nil {
-		return nil, fmt.Errorf("gosmo: read backup file list %q: %w", device, err)
-	}
-	defer rows.Close()
-
-	nr, err := newNamedRow(rows.Rows)
-	if err != nil {
-		return nil, fmt.Errorf("gosmo: read backup file list %q: %w", device, err)
-	}
-	var files []*BackupFile
-	for rows.Next() {
-		if err := nr.scan(); err != nil {
-			return nil, fmt.Errorf("gosmo: read backup file list %q: %w", device, err)
-		}
-		files = append(files, &BackupFile{
+	return scanNamed(rows, err, fmt.Sprintf("read backup file list %q", targetNames(targets)), func(nr *namedRow) *BackupFile {
+		return &BackupFile{
 			LogicalName:   nr.str("LogicalName"),
 			PhysicalName:  nr.str("PhysicalName"),
 			Type:          BackupFileType(nr.str("Type")),
 			FileGroupName: nr.str("FileGroupName"),
 			Size:          nr.int64v("Size"),
 			MaxSize:       nr.int64v("MaxSize"),
-		})
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("gosmo: read backup file list %q: %w", device, err)
-	}
-	return files, nil
+		}
+	})
 }
 
 // namedRow scans result sets whose column layout varies between SQL Server

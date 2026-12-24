@@ -33,7 +33,7 @@ func TestLiveHiddenUserType(t *testing.T) {
 	if _, err := db.ExecContext(ctx, "CREATE LOGIN "+login+" WITH PASSWORD = N'"+pass+"', CHECK_POLICY = OFF"); err != nil {
 		t.Fatalf("create login: %v", err)
 	}
-	defer db.ExecContext(ctx, "DROP LOGIN "+login)
+	defer liveDropLogin(t, db, login)
 	// SELECT and EXECUTE show the table, the procedure and their columns and
 	// parameters, but not the type, nor the check's definition.
 	liveExecIn(t, d, ctx, "CREATE USER "+login+" FOR LOGIN "+login,

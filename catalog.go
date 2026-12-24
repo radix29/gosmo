@@ -151,9 +151,7 @@ func (d *Database) Catalog(ctx context.Context) (*Catalog, error) {
 // default schema (one mapped through a Windows group) answers "".
 func (d *Database) CallerDefaultSchema(ctx context.Context) (string, error) {
 	var schema sql.NullString
-	err := d.queryRow(ctx, func(row *sql.Row) error {
-		return row.Scan(&schema)
-	}, `SELECT SCHEMA_NAME()`)
+	err := d.queryRowScan(ctx, `SELECT SCHEMA_NAME()`, nil, &schema)
 	if err != nil {
 		return "", fmt.Errorf("gosmo: read the caller's default schema in %q: %w", d.Name, err)
 	}
@@ -422,19 +420,15 @@ ORDER  BY SCHEMA_NAME(o.schema_id), o.name`, objectsView, parametersView, where)
 // rows. It leaves rows open for the next result set, and returns bare errors:
 // catalog wraps them.
 func scanCatalogObjects(rows *dbRows) ([]CatalogObject, error) {
-	var out []CatalogObject
-	for rows.Next() {
+	return collectRows(rows, func(scan func(...any) error) (CatalogObject, error) {
 		var o CatalogObject
 		var typeCode string
-		if err := rows.Scan(&o.ObjectID, &o.Schema, &o.Name, &typeCode); err != nil {
-			return nil, err
-		}
+		err := scan(&o.ObjectID, &o.Schema, &o.Name, &typeCode)
 		// sys.objects.type is CHAR(2): 'U'/'V' come back space-padded
 		// ("U ", "V "), so this must trim before comparing.
 		o.Type = catalogObjectType(strings.TrimSpace(typeCode))
-		out = append(out, o)
-	}
-	return out, rows.Err()
+		return o, err
+	})
 }
 
 // scanCatalogColumns drains the current result set of catalogColumnsSelect
@@ -445,10 +439,10 @@ func scanCatalogColumns(rows *dbRows, objects []CatalogObject) error {
 	for i := range objects {
 		byID[objects[i].ObjectID] = &objects[i]
 	}
-	for rows.Next() {
+	return eachRow(rows, func(scan func(...any) error) error {
 		var objectID int
 		var col CatalogColumn
-		if err := rows.Scan(&objectID, &col.Name, &col.DataType,
+		if err := scan(&objectID, &col.Name, &col.DataType,
 			&col.MaxLength, &col.Precision, &col.Scale, &col.IsNullable, &col.IsTypeHidden,
 			&col.IsIdentity, &col.IsComputed, &col.IsSparse, &col.IsColumnSet,
 			&col.GeneratedAlwaysType, &col.IsHidden, &col.GraphType); err != nil {
@@ -457,23 +451,19 @@ func scanCatalogColumns(rows *dbRows, objects []CatalogObject) error {
 		if o, ok := byID[objectID]; ok {
 			o.Columns = append(o.Columns, col)
 		}
-	}
-	return rows.Err()
+		return nil
+	})
 }
 
 // scanCatalogAggregates drains the current result set of
 // catalogAggregatesSelect rows. Bare errors, as scanCatalogObjects.
 func scanCatalogAggregates(rows *dbRows) ([]CatalogAggregate, error) {
-	var out []CatalogAggregate
-	for rows.Next() {
+	return collectRows(rows, func(scan func(...any) error) (CatalogAggregate, error) {
 		var a CatalogAggregate
-		if err := rows.Scan(&a.ObjectID, &a.Schema, &a.Name, &a.Returns.DataType,
-			&a.Returns.MaxLength, &a.Returns.Precision, &a.Returns.Scale, &a.Returns.IsTypeHidden); err != nil {
-			return nil, err
-		}
-		out = append(out, a)
-	}
-	return out, rows.Err()
+		err := scan(&a.ObjectID, &a.Schema, &a.Name, &a.Returns.DataType,
+			&a.Returns.MaxLength, &a.Returns.Precision, &a.Returns.Scale, &a.Returns.IsTypeHidden)
+		return a, err
+	})
 }
 
 // catalogTypesSelect selects every type in sys.types matching where with its
@@ -490,13 +480,9 @@ ORDER  BY SCHEMA_NAME(t.schema_id), t.name`, CatalogTableType, CatalogClrType, C
 // scanCatalogTypes drains the current result set of catalogTypesSelect rows.
 // Bare errors, as scanCatalogObjects.
 func scanCatalogTypes(rows *dbRows) ([]CatalogType, error) {
-	var out []CatalogType
-	for rows.Next() {
+	return collectRows(rows, func(scan func(...any) error) (CatalogType, error) {
 		var t CatalogType
-		if err := rows.Scan(&t.UserTypeID, &t.Schema, &t.Name, &t.Kind); err != nil {
-			return nil, err
-		}
-		out = append(out, t)
-	}
-	return out, rows.Err()
+		err := scan(&t.UserTypeID, &t.Schema, &t.Name, &t.Kind)
+		return t, err
+	})
 }

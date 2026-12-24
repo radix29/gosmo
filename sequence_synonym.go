@@ -1,6 +1,7 @@
 package gosmo
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"fmt"
@@ -79,11 +80,8 @@ func (seq *Sequence) TracksLastUsedValue() bool { return !seq.noLastUsed }
 
 // Sequences returns all sequences in the database.
 func (d *Database) Sequences(ctx context.Context) ([]*Sequence, error) {
-	rows, err := d.query(ctx, d.sequenceSelect()+`
-ORDER  BY SCHEMA_NAME(s.schema_id), s.name`)
-	return scanRows(rows, err, "list sequences", func(scan func(...any) error) (*Sequence, error) {
-		return scanSequence(d, scan)
-	})
+	return readAll(ctx, d, scanSequence, d.sequenceSelect()+`
+ORDER  BY SCHEMA_NAME(s.schema_id), s.name`, nil, "list sequences")
 }
 
 // SequenceByName returns one sequence by schema and name. The names compare
@@ -225,9 +223,7 @@ func sequenceBounds(increment, minValue, maxValue string) (inc, lo, hi *big.Int,
 
 // CreateSequence creates a new sequence in the database.
 func (d *Database) CreateSequence(ctx context.Context, req CreateSequenceRequest) (*Sequence, error) {
-	if req.DataType == "" {
-		req.DataType = DataTypeBigInt
-	}
+	req.DataType = cmp.Or(req.DataType, DataTypeBigInt)
 	if !validDataType(req.DataType) {
 		return nil, invalidf("gosmo: create sequence %q: unrecognized data type %q", req.Name, req.DataType)
 	}
@@ -506,11 +502,8 @@ func (syn *Synonym) Database() *Database { return syn.db }
 
 // Synonyms returns all synonyms in the database.
 func (d *Database) Synonyms(ctx context.Context) ([]*Synonym, error) {
-	rows, err := d.query(ctx, synonymSelect+`
-ORDER  BY SCHEMA_NAME(schema_id), name`)
-	return scanRows(rows, err, "list synonyms", func(scan func(...any) error) (*Synonym, error) {
-		return scanSynonym(d, scan)
-	})
+	return readAll(ctx, d, scanSynonym, synonymSelect+`
+ORDER  BY SCHEMA_NAME(schema_id), name`, nil, "list synonyms")
 }
 
 // SynonymByName returns one synonym by schema and name, compared under the

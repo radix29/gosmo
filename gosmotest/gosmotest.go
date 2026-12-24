@@ -60,6 +60,7 @@
 package gosmotest
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"database/sql/driver"
@@ -282,10 +283,7 @@ func New(t testing.TB) *Fake {
 		// the session's database, master for one never moved. A test's own
 		// rule for it answers first.
 		{func(q Query) bool { return strings.TrimSpace(q.Text) == "SELECT DB_NAME()" }, func(q Query) Result {
-			db := q.Database
-			if db == "" {
-				db = "master"
-			}
+			db := cmp.Or(q.Database, "master")
 			return Result{Sets: []Set{{Rows: [][]any{{db}}}}}
 		}},
 		// The columnstore storage gosmo's space reads (Table.SpaceUsed,
@@ -581,10 +579,7 @@ func (c *conn) switchSession(rest string) (driver.Rows, error) {
 	if !found || !strings.HasPrefix(use, "USE ") {
 		return nil, fmt.Errorf("gosmotest: unrecognised session switch %q", rest)
 	}
-	home := c.db
-	if home == "" {
-		home = "master"
-	}
+	home := cmp.Or(c.db, "master")
 	c.db = unbracket(strings.TrimPrefix(use, "USE "))
 	return newRows([]Set{{Rows: [][]any{{home}}}})
 }

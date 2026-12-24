@@ -120,7 +120,7 @@ func TestLiveDMVReads(t *testing.T) {
 		if _, err := db.ExecContext(ctx, "CREATE LOGIN "+login+" WITH PASSWORD = N'"+pass+"', CHECK_POLICY = OFF"); err != nil {
 			t.Fatalf("create login: %v", err)
 		}
-		defer db.ExecContext(ctx, "DROP LOGIN "+login)
+		defer liveDropLogin(t, db, login)
 		liveExecIn(t, d, ctx,
 			"CREATE USER "+login+" FOR LOGIN "+login,
 			"GRANT VIEW DEFINITION ON dbo.W TO "+login,

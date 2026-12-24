@@ -512,10 +512,7 @@ func createFullTextIndexStatement(table string, req CreateFullTextIndexRequest) 
 	sb.WriteString("CREATE FULLTEXT INDEX ON ")
 	sb.WriteString(table)
 	if len(req.Columns) > 0 {
-		cols := make([]string, len(req.Columns))
-		for i, c := range req.Columns {
-			cols[i] = c.clause()
-		}
+		cols := mapSlice(req.Columns, func(c FullTextIndexColumnSpec) string { return c.clause() })
 		sb.WriteString(" (")
 		sb.WriteString(strings.Join(cols, ", "))
 		sb.WriteString(")")

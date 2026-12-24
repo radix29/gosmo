@@ -104,10 +104,7 @@ func (d *Database) UserDefinedDataTypes(ctx context.Context) ([]*UserDefinedData
 	const q = userDefinedDataTypeSelect + `
 ORDER  BY SCHEMA_NAME(t.schema_id), t.name`
 
-	rows, err := d.query(ctx, q)
-	return scanRows(rows, err, fmt.Sprintf("list user-defined data types in %q", d.Name), func(scan func(...any) error) (*UserDefinedDataType, error) {
-		return scanUserDefinedDataType(d, scan)
-	})
+	return readAll(ctx, d, scanUserDefinedDataType, q, nil, fmt.Sprintf("list user-defined data types in %q", d.Name))
 }
 
 // UserDefinedDataTypeByName returns one alias type, or a not-found error
@@ -190,10 +187,7 @@ func (d *Database) UserDefinedTableTypes(ctx context.Context) ([]*UserDefinedTab
 	const q = userDefinedTableTypeSelect + `
 ORDER  BY SCHEMA_NAME(tt.schema_id), tt.name`
 
-	rows, err := d.query(ctx, q)
-	return scanRows(rows, err, fmt.Sprintf("list user-defined table types in %q", d.Name), func(scan func(...any) error) (*UserDefinedTableType, error) {
-		return scanUserDefinedTableType(d, scan)
-	})
+	return readAll(ctx, d, scanUserDefinedTableType, q, nil, fmt.Sprintf("list user-defined table types in %q", d.Name))
 }
 
 // UserDefinedTableTypeByName returns one table type, or a not-found error
@@ -333,10 +327,7 @@ func (d *Database) ClrTypes(ctx context.Context) ([]*ClrType, error) {
 	const q = clrTypeSelect + `
 ORDER  BY SCHEMA_NAME(t.schema_id), t.name`
 
-	rows, err := d.query(ctx, q)
-	return scanRows(rows, err, fmt.Sprintf("list CLR types in %q", d.Name), func(scan func(...any) error) (*ClrType, error) {
-		return scanClrType(d, scan)
-	})
+	return readAll(ctx, d, scanClrType, q, nil, fmt.Sprintf("list CLR types in %q", d.Name))
 }
 
 // ClrTypeByName returns one CLR type, or a not-found error (errors.Is
@@ -457,10 +448,7 @@ func (d *Database) XMLSchemaCollections(ctx context.Context) ([]*XMLSchemaCollec
 	const q = xmlSchemaCollectionSelect + `
 ORDER  BY SCHEMA_NAME(x.schema_id), x.name`
 
-	rows, err := d.query(ctx, q)
-	return scanRows(rows, err, fmt.Sprintf("list XML schema collections in %q", d.Name), func(scan func(...any) error) (*XMLSchemaCollection, error) {
-		return scanXMLSchemaCollection(d, scan)
-	})
+	return readAll(ctx, d, scanXMLSchemaCollection, q, nil, fmt.Sprintf("list XML schema collections in %q", d.Name))
 }
 
 // XMLSchemaCollectionByName returns one XML schema collection, or a
@@ -500,9 +488,7 @@ func (c *XMLSchemaCollection) Definition(ctx context.Context) (string, error) {
 	const q = `SELECT CAST(XML_SCHEMA_NAMESPACE(@p1, @p2) AS NVARCHAR(MAX))`
 
 	var def sql.NullString
-	err := c.db.queryRow(ctx, func(row *sql.Row) error {
-		return row.Scan(&def)
-	}, q, c.Schema, c.Name)
+	err := c.db.queryRowScan(ctx, q, []any{c.Schema, c.Name}, &def)
 	return foundRow(def.String, err, notFoundf("gosmo: XML schema collection %s not found in %q", c.FullName(), c.db.Name), fmt.Sprintf("read XML schema collection %s in %q", c.FullName(), c.db.Name))
 }
 

@@ -169,11 +169,11 @@ func (d *Database) PersistentVersionStoreFileGroup(ctx context.Context) (string,
 		return "", nil
 	}
 	var name sql.NullString
-	err := d.queryRow(ctx, func(row *sql.Row) error { return row.Scan(&name) }, `
+	err := d.queryRowScan(ctx, `
 SELECT fg.name
 FROM   sys.dm_tran_persistent_version_store_stats s
 JOIN   sys.filegroups fg ON fg.data_space_id = s.pvs_filegroup_id
-WHERE  s.database_id = DB_ID()`)
+WHERE  s.database_id = DB_ID()`, nil, &name)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return "", fmt.Errorf("gosmo: persistent version store filegroup of %q: %w", d.Name, err)
 	}

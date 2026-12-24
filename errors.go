@@ -562,13 +562,7 @@ var alreadyExistsNumbers = []int32{1801, 1913, 2714, 15023, 15025}
 // numbers only, so it holds on a server of any language, and an error that is
 // not a SQL Server error is never one.
 func IsAlreadyExists(err error) bool {
-	se, ok := AsSQLError(err)
-	if !ok {
-		return false
-	}
-	return slices.ContainsFunc(se.messages(), func(m SQLError) bool {
-		return slices.Contains(alreadyExistsNumbers, m.Number)
-	})
+	return hasErrorNumber(err, alreadyExistsNumbers)
 }
 
 // messages is every message the batch produced: All, or the error itself when
@@ -578,4 +572,16 @@ func (e *SQLError) messages() []SQLError {
 		return e.All
 	}
 	return []SQLError{*e}
+}
+
+// hasErrorNumber reports whether err carries, in any message of the batch, a
+// SQL Server error with one of numbers.
+func hasErrorNumber(err error, numbers []int32) bool {
+	se, ok := AsSQLError(err)
+	if !ok {
+		return false
+	}
+	return slices.ContainsFunc(se.messages(), func(m SQLError) bool {
+		return slices.Contains(numbers, m.Number)
+	})
 }

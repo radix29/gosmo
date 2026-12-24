@@ -215,41 +215,28 @@ ORDER  BY i.index_id`
 // for ALTER INDEX ALL.
 func (t *Table) allIndexTargets(ctx context.Context) ([]allIndexTarget, error) {
 	rows, err := t.db.query(ctx, allIndexTargetsQuery, t.ObjectID, t.FullName())
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
 	var out []allIndexTarget
 	found := false
-	for rows.Next() {
+	if err := readRows(rows, err, "", func(scan func(...any) error) error {
 		var oid sql.NullInt64
 		var name sql.NullString
 		var x allIndexTarget
-		if err := rows.Scan(&oid, &name, &x.disabled, &x.hypothetical); err != nil {
-			return nil, err
+		if err := scan(&oid, &name, &x.disabled, &x.hypothetical); err != nil {
+			return err
 		}
 		found = found || oid.Valid
 		if name.Valid {
 			x.name = name.String
 			out = append(out, x)
 		}
-	}
-	if err := rows.Err(); err != nil {
+		return nil
+	}); err != nil {
 		return nil, err
 	}
 	if !found {
 		return nil, notFoundf("table %s not found", t.FullName())
 	}
 	return out, nil
-}
-
-// onOffKeyword renders a bool as the ON/OFF keyword ALTER INDEX SET/REBUILD
-// WITH options expect.
-func onOffKeyword(b bool) string {
-	if b {
-		return "ON"
-	}
-	return "OFF"
 }
 
 // IndexSetOptions are the index options ALTER INDEX ... SET changes in
@@ -285,7 +272,7 @@ func (idx *Index) SetOptions(ctx context.Context, opts IndexSetOptions) error {
 		{"ALLOW_PAGE_LOCKS", opts.AllowPageLocks},
 	} {
 		if o.v != nil {
-			set = append(set, o.name+" = "+onOffKeyword(*o.v))
+			set = append(set, o.name+" = "+onOff(*o.v))
 		}
 	}
 	if len(set) == 0 {
@@ -455,7 +442,7 @@ func (opts IndexRebuildOptions) withClause() (string, error) {
 	}
 	var withParts []string
 	if opts.PadIndex != nil {
-		withParts = append(withParts, "PAD_INDEX = "+onOffKeyword(*opts.PadIndex))
+		withParts = append(withParts, "PAD_INDEX = "+onOff(*opts.PadIndex))
 	}
 	if opts.FillFactor > 0 {
 		withParts = append(withParts, fmt.Sprintf("FILLFACTOR = %d", opts.FillFactor))

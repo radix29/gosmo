@@ -139,10 +139,10 @@ func buildCreateIndexStatement(tableName string, major int, req CreateIndexReque
 	name := QuoteName(req.Name)
 	switch req.Type {
 	case IndexTypeClusteredColumnStore:
-		fmt.Fprintf(&sb, "CREATE CLUSTERED COLUMNSTORE INDEX %s ON %s%s", name, tableName, req.orderClause())
+		fmt.Fprintf(&sb, "CREATE CLUSTERED COLUMNSTORE INDEX %s ON %s%s", name, tableName, columnstoreOrderClause(req.ColumnstoreOrder))
 	case IndexTypeColumnStore:
 		fmt.Fprintf(&sb, "CREATE NONCLUSTERED COLUMNSTORE INDEX %s ON %s (%s)%s",
-			name, tableName, createIndexColumnList(req.KeyColumns, false), req.orderClause())
+			name, tableName, createIndexColumnList(req.KeyColumns, false), columnstoreOrderClause(req.ColumnstoreOrder))
 	case IndexTypeXML:
 		if req.IsPrimaryXML {
 			fmt.Fprintf(&sb, "CREATE PRIMARY XML INDEX %s ON %s (%s)",
@@ -167,11 +167,7 @@ func buildCreateIndexStatement(tableName string, major int, req CreateIndexReque
 		}
 		fmt.Fprintf(&sb, "INDEX %s ON %s (%s)", name, tableName, createIndexColumnList(req.KeyColumns, true))
 		if len(req.IncludedColumns) > 0 {
-			inc := make([]string, len(req.IncludedColumns))
-			for i, c := range req.IncludedColumns {
-				inc[i] = QuoteName(c)
-			}
-			fmt.Fprintf(&sb, " INCLUDE (%s)", strings.Join(inc, ", "))
+			fmt.Fprintf(&sb, " INCLUDE (%s)", quoteNames(req.IncludedColumns))
 		}
 	}
 
@@ -183,28 +179,11 @@ func buildCreateIndexStatement(tableName string, major int, req CreateIndexReque
 	}
 	switch {
 	case req.PartitionScheme != "":
-		cols := make([]string, len(req.PartitionColumns))
-		for i, c := range req.PartitionColumns {
-			cols[i] = QuoteName(c)
-		}
-		fmt.Fprintf(&sb, " ON %s (%s)", QuoteName(req.PartitionScheme), strings.Join(cols, ", "))
+		fmt.Fprintf(&sb, " ON %s (%s)", QuoteName(req.PartitionScheme), quoteNames(req.PartitionColumns))
 	case req.FileGroup != "":
 		fmt.Fprintf(&sb, " ON %s", QuoteName(req.FileGroup))
 	}
 	return sb.String(), nil
-}
-
-// orderClause renders ColumnstoreOrder as " ORDER (…)", or "" when unset.
-// It comes before WHERE, as the scripter writes it.
-func (req CreateIndexRequest) orderClause() string {
-	if len(req.ColumnstoreOrder) == 0 {
-		return ""
-	}
-	cols := make([]string, len(req.ColumnstoreOrder))
-	for i, c := range req.ColumnstoreOrder {
-		cols[i] = QuoteName(c)
-	}
-	return " ORDER (" + strings.Join(cols, ", ") + ")"
 }
 
 // checkVersion refuses what the instance is too old to parse: ORDER (…) on a

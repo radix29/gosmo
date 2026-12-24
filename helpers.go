@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -30,28 +31,57 @@ type rowSource interface {
 // scan runs inside the rows.Next() loop, so it must not query: the
 // connection the read pinned is still held.
 func scanRows[T any, R rowSource](rows R, err error, what string, scan func(scan func(...any) error) (T, error)) ([]T, error) {
-	wrap := func(err error) error {
-		if what == "" {
-			return err
-		}
-		return fmt.Errorf("gosmo: %s: %w", what, err)
-	}
-	if err != nil {
-		return nil, wrap(err)
-	}
-	defer rows.Close()
 	var out []T
-	for rows.Next() {
-		v, err := scan(rows.Scan)
-		if err != nil {
-			return nil, wrap(err)
-		}
-		out = append(out, v)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, wrap(err)
+	if err := readRows(rows, err, what, appendRow(&out, scan)); err != nil {
+		return nil, err
 	}
 	return out, nil
+}
+
+// readRows is scanRows for a read whose rows do not map one to one onto a
+// slice: row is called once per row and keeps what it needs. Closing, error
+// wrapping and the no-query rule are scanRows'.
+func readRows[R rowSource](rows R, err error, what string, row func(scan func(...any) error) error) error {
+	if err == nil {
+		defer rows.Close()
+		err = eachRow(rows, row)
+	}
+	if err != nil && what != "" {
+		return fmt.Errorf("gosmo: %s: %w", what, err)
+	}
+	return err
+}
+
+// eachRow drains the current result set, calling row once per row. It leaves
+// rows open for a next result set and returns bare errors: its callers wrap.
+func eachRow(rows rowSource, row func(scan func(...any) error) error) error {
+	scan := rows.Scan
+	for rows.Next() {
+		if err := row(scan); err != nil {
+			return err
+		}
+	}
+	return rows.Err()
+}
+
+// collectRows is eachRow into a slice, one value per row.
+func collectRows[T any](rows rowSource, scan func(scan func(...any) error) (T, error)) ([]T, error) {
+	var out []T
+	if err := eachRow(rows, appendRow(&out, scan)); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// appendRow is the row function that appends what scan builds to out.
+func appendRow[T any](out *[]T, scan func(scan func(...any) error) (T, error)) func(func(...any) error) error {
+	return func(row func(...any) error) error {
+		v, err := scan(row)
+		if err == nil {
+			*out = append(*out, v)
+		}
+		return err
+	}
 }
 
 // foundRow is the tail of a single-row read by name: sql.ErrNoRows becomes
@@ -84,6 +114,7 @@ func rowErr(err error, notFound error, what string) error {
 // queryRow each retry, bind and transaction rule already lives in.
 type rowQuerier interface {
 	queryRow(ctx context.Context, scan func(*sql.Row) error, q string, args ...any) error
+	queryRowScan(ctx context.Context, q string, args []any, dest ...any) error
 }
 
 // readByName is a whole single-row read by name: q runs on o, the family's
@@ -97,6 +128,13 @@ func readByName[O rowQuerier, T any](ctx context.Context, o O, scan func(O, func
 		return err
 	}, q, args...)
 	return foundRow(v, err, notFound, what)
+}
+
+// readAll is readByName's list counterpart: q runs on o and the family's
+// scanX(o, scan) builds each row, as scanRows wraps it.
+func readAll[O catalogQuerier, T any](ctx context.Context, o O, scan func(O, func(...any) error) (T, error), q string, args []any, what string) ([]T, error) {
+	rows, err := o.query(ctx, q, args...)
+	return scanRows(rows, err, what, func(row func(...any) error) (T, error) { return scan(o, row) })
 }
 
 // createdObject is the tail of every Create*: it returns what was created.
@@ -216,7 +254,9 @@ func (b *boundArgs) str(v string) string {
 	return "@p" + strconv.Itoa(len(b.vals))
 }
 
-// nullableStr returns a T-SQL NULL literal or a quoted N'...' string.
+// nullableStr renders an optional argument: an N'…' literal, or the keyword
+// NULL for the empty string. gosmo ISNULLs its text columns to an empty string,
+// which is not the same argument as NULL to a procedure.
 func nullableStr(s string) string {
 	if s == "" {
 		return "NULL"
@@ -319,9 +359,7 @@ FROM   sys.all_objects o
 WHERE  o.object_id = OBJECT_ID(@p1) AND ` + kind
 
 	var def sql.NullString
-	err := d.queryRow(ctx, func(row *sql.Row) error {
-		return row.Scan(&def)
-	}, q, qualifiedName(schema, name))
+	err := d.queryRowScan(ctx, q, []any{qualifiedName(schema, name)}, &def)
 	return foundRow(def.String, err,
 		notFoundf("gosmo: %s %s not found in %q", what, qualifiedName(schema, name), d.Name),
 		fmt.Sprintf("read %s %s definition in %q", what, qualifiedName(schema, name), d.Name))
@@ -488,9 +526,59 @@ var cannotEnterErrors = []int32{911, 916, 922, 924, 926, 927, 942, 945, 952, 976
 // perDatabaseSkipErrors is cannotEnterErrors as the list a per-database
 // batch's CATCH skips.
 var perDatabaseSkipErrors = func() string {
-	nums := make([]string, len(cannotEnterErrors))
-	for i, n := range cannotEnterErrors {
-		nums[i] = strconv.Itoa(int(n))
-	}
+	nums := mapSlice(cannotEnterErrors, func(n int32) string { return strconv.Itoa(int(n)) })
 	return strings.Join(nums, ", ")
 }()
+
+// onOff renders a T-SQL ON/OFF option value.
+func onOff(v bool) string {
+	if v {
+		return "ON"
+	}
+	return "OFF"
+}
+
+// mapSlice returns f of each element of xs, in order; never nil.
+func mapSlice[T, U any](xs []T, f func(T) U) []U {
+	out := make([]U, len(xs))
+	for i, x := range xs {
+		out[i] = f(x)
+	}
+	return out
+}
+
+// anySlice is xs as a query's argument list.
+func anySlice[T any](xs []T) []any {
+	return mapSlice(xs, func(x T) any { return x })
+}
+
+// quoteNames is each name bracketed, joined by ", ": a column or filegroup
+// list.
+func quoteNames(names []string) string {
+	return strings.Join(mapSlice(names, QuoteName), ", ")
+}
+
+// sortedNames is a permission allowlist's names, sorted; never nil.
+func sortedNames[K ~string, V any](m map[K]V) []string {
+	names := make([]string, 0, len(m))
+	for name := range m {
+		names = append(names, string(name))
+	}
+	slices.Sort(names)
+	return names
+}
+
+// listedByName picks name out of a list read of d, for a kind with no
+// by-name query; kind names it in an error.
+func listedByName[T any](ctx context.Context, d *Database, kind string, list func(context.Context) ([]*T, error),
+	name string, key func(*T) string) (*T, error) {
+	items, err := list(ctx)
+	if err != nil {
+		return nil, err
+	}
+	v, err := matchName(items, name, key)
+	if err != nil {
+		return nil, fmt.Errorf("gosmo: %s %q in database %q: %w", kind, name, d.Name, err)
+	}
+	return v, nil
+}

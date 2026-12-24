@@ -46,11 +46,8 @@ func scanApplicationRole(d *Database, scan func(...any) error) (*ApplicationRole
 
 // ApplicationRoles returns the database's application roles, by name.
 func (d *Database) ApplicationRoles(ctx context.Context) ([]*ApplicationRole, error) {
-	rows, err := d.query(ctx, applicationRoleSelect+`
-ORDER  BY name`)
-	return scanRows(rows, err, fmt.Sprintf("list application roles in %q", d.Name), func(scan func(...any) error) (*ApplicationRole, error) {
-		return scanApplicationRole(d, scan)
-	})
+	return readAll(ctx, d, scanApplicationRole, applicationRoleSelect+`
+ORDER  BY name`, nil, fmt.Sprintf("list application roles in %q", d.Name))
 }
 
 // ApplicationRoleByName returns one application role, or a not-found error
