@@ -47,9 +47,10 @@ import (
 // Rights: the server reads need none beyond VIEW ANY DATABASE; the msdb
 // distributor tables are readable by sysadmin only (not replmonitor, seen on
 // 2025), so ReplicationInfo skips them for anyone else
-// (DistributorDetailsHidden); a database's replication tables are readable by
-// any user of that database. A read refused for a permission returns the
-// server's error.
+// (DistributorDetailsHidden); a database's replication tables need SELECT on
+// them (db_datareader or db_owner), which a mere user of the database has not.
+// To such a login OBJECT_ID is NULL, so one database's reads return none, not
+// an error; ReplicationDatabase.Readable tells the two apart.
 
 // refuseAzureReplication refuses what on a single-database engine (Azure SQL
 // Database, SQL database in Fabric), which has no replication catalog: it can only be a push subscriber, and keeps no
@@ -151,10 +152,13 @@ type ReplicationDatabase struct {
 	Published      bool // snapshot or transactional publishing enabled
 	MergePublished bool
 	Distribution   bool // a distribution database
-	// Readable is whether this login can read the database's replication
-	// tables: it is online and HAS_DBACCESS says yes. LocalPublications skips
-	// a published database that is not, so this is how a caller tells "no
-	// publications" from "publications it cannot see".
+	// Readable is whether this login can read the database's publications: it
+	// is online, HAS_DBACCESS says yes, and the login has SELECT on
+	// syspublications if Published and on sysmergepublications if
+	// MergePublished. For a distribution database that publishes nothing it
+	// is the first two only. LocalPublications leaves out what the login
+	// cannot read, so this is how a caller tells "no publications" from
+	// "publications it cannot see".
 	Readable bool
 }
 
@@ -234,7 +238,12 @@ ORDER  BY name`)
 
 	rows, err := s.query(ctx, `
 SELECT name, is_published, is_merge_published, is_distributor,
-       CAST(CASE WHEN state = 0 AND HAS_DBACCESS(name) = 1 THEN 1 ELSE 0 END AS bit)
+       CAST(CASE WHEN state <> 0 OR ISNULL(HAS_DBACCESS(name), 0) = 0 THEN 0
+                 WHEN is_published = 1
+                  AND ISNULL(HAS_PERMS_BY_NAME(QUOTENAME(name) + N'.dbo.syspublications', N'OBJECT', N'SELECT'), 0) = 0 THEN 0
+                 WHEN is_merge_published = 1
+                  AND ISNULL(HAS_PERMS_BY_NAME(QUOTENAME(name) + N'.dbo.sysmergepublications', N'OBJECT', N'SELECT'), 0) = 0 THEN 0
+                 ELSE 1 END AS bit)
 FROM   sys.databases
 WHERE  is_published = 1 OR is_merge_published = 1 OR is_distributor = 1
 ORDER  BY name`)
@@ -523,7 +532,8 @@ func (d *Database) PublicationByName(ctx context.Context, name string) (*Publica
 // LocalPublications returns the publications of every published database
 // on the instance — SSMS's Replication › Local Publications — in database
 // order, then as Database.Publications orders them. A published database
-// that cannot be entered (offline, or the login has no access) is skipped.
+// the login cannot read (offline, no access, or no SELECT on its replication
+// tables) is skipped; ReplicationDatabase.Readable says which those are.
 //
 // It is two round trips whatever the database count: the published
 // databases, then one batch reading each of them inside its own TRY/CATCH
@@ -542,11 +552,13 @@ func (s *Server) LocalPublications(ctx context.Context) ([]*Publication, error) 
 		return nil, err
 	}
 	// The IFs stand in for replTables: a database has neither table until it
-	// publishes, and each SELECT compiles only when its IF lets it run.
+	// publishes, and each SELECT compiles only when its IF lets it run. They
+	// ask for SELECT, not OBJECT_ID: VIEW DEFINITION alone makes the table
+	// visible, and the refused SELECT would fail every database's listing.
 	return perDatabaseBatch(ctx, s, what, dbs, `
-IF OBJECT_ID(N'dbo.syspublications', N'U') IS NOT NULL
+IF HAS_PERMS_BY_NAME(N'dbo.syspublications', N'OBJECT', N'SELECT') = 1
     SELECT DB_NAME() AS tran_publication, `+tranPublicationColumns+tranPublicationFrom+`;
-IF OBJECT_ID(N'dbo.sysmergepublications', N'U') IS NOT NULL
+IF HAS_PERMS_BY_NAME(N'dbo.sysmergepublications', N'OBJECT', N'SELECT') = 1
     SELECT DB_NAME() AS merge_publication, `+mergePublicationColumns+mergePublicationFrom+`;`,
 		func(kind string, scan func(...any) error) (*Publication, error) {
 			if kind == "merge_publication" {
