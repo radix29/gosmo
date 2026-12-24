@@ -324,9 +324,71 @@ func TestLiveReplicationLocalSubscriptions(t *testing.T) {
 	}
 	if merge.PublisherDB != replFixtureMergeDB || merge.PublicationType != PublicationMerge ||
 		merge.Type != SubscriptionPull || merge.SubscriberType != "client" || merge.Distributor == "" ||
+		!strings.Contains(merge.AgentJob, replFixtureMergePub) ||
 		merge.LastSyncTime.IsZero() || merge.LastSyncStatus != 2 {
 		t.Errorf("merge local subscription = %+v", merge)
 	}
+}
+
+// A merge pull subscription's agent job is named from msdb. A login that may not
+// read the job tables, or cannot enter msdb at all, still gets the subscription,
+// with no job.
+func TestLiveReplicationMergeAgentJobNeedsMsdb(t *testing.T) {
+	db, ctx, done := liveDB(t)
+	t.Cleanup(done) // registered first, so it runs after the drops below
+	liveReplicationFixture(t, db, ctx)
+
+	const login, pass = "gosmo_repl_mergejob_probe", "Pr0be!pass-9173"
+	exec := func(q string) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	exec("CREATE LOGIN " + QuoteName(login) + " WITH PASSWORD = N'" + pass + "', CHECK_POLICY = OFF")
+	t.Cleanup(func() {
+		for _, name := range []string{replFixtureSubDB, "msdb"} {
+			if _, err := db.ExecContext(ctx, "USE "+QuoteName(name)+"; DROP USER IF EXISTS "+QuoteName(login)); err != nil {
+				t.Errorf("drop user in %s: %v", name, err)
+			}
+		}
+		liveDropLogin(t, db, login)
+	})
+	exec("USE " + QuoteName(replFixtureSubDB) + "; CREATE USER " + QuoteName(login) +
+		"; ALTER ROLE db_owner ADD MEMBER " + QuoteName(login))
+
+	other := liveOpenAs(t, login, pass)
+	t.Cleanup(func() { other.Close() })
+	srv, err := NewServer(ctx, other)
+	if err != nil {
+		t.Fatalf("connect as %s: %v", login, err)
+	}
+	check := func(step string, wantJob bool) {
+		t.Helper()
+		all, err := srv.LocalSubscriptions(ctx)
+		if err != nil {
+			t.Fatalf("%s: Server.LocalSubscriptions: %v", step, err)
+		}
+		one, err := srv.DatabaseRef(replFixtureSubDB).LocalSubscriptions(ctx)
+		if err != nil {
+			t.Fatalf("%s: Database.LocalSubscriptions: %v", step, err)
+		}
+		for read, subs := range map[string][]*LocalSubscription{"server": all, "database": one} {
+			i := slices.IndexFunc(subs, func(l *LocalSubscription) bool { return l.Publication == replFixtureMergePub })
+			if i < 0 {
+				t.Errorf("%s: %s read does not list the merge subscription", step, read)
+			} else if got := subs[i].AgentJob; (got != "") != wantJob {
+				t.Errorf("%s: %s read AgentJob = %q, want one: %v", step, read, got, wantJob)
+			}
+		}
+	}
+	check("msdb guest", false)
+	exec("USE msdb; CREATE USER " + QuoteName(login) + "; GRANT SELECT ON dbo.sysjobs TO " + QuoteName(login))
+	check("sysjobs only", false)
+	exec("USE msdb; GRANT SELECT ON dbo.sysjobsteps TO " + QuoteName(login))
+	check("both job tables", true)
+	exec("USE msdb; DENY CONNECT TO " + QuoteName(login))
+	check("msdb not enterable", false)
 }
 
 // TestLiveReplicationNotConfigured runs where the fixture is not: every read
