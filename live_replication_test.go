@@ -74,6 +74,74 @@ func TestLiveReplicationInfo(t *testing.T) {
 	}
 }
 
+// A user of a published database without SELECT on its replication tables sees
+// no publications there; Readable must say so, or the empty list reads as
+// "nothing published". VIEW DEFINITION makes the tables visible but not
+// readable, which must not fail the listing of the other databases.
+func TestLiveReplicationReadableNeedsSelect(t *testing.T) {
+	db, ctx, done := liveDB(t)
+	t.Cleanup(done) // registered first, so it runs after the drops below
+	liveReplicationFixture(t, db, ctx)
+
+	const login, pass = "gosmo_repl_readable_probe", "Pr0be!pass-9172"
+	exec := func(q string) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	if _, err := db.ExecContext(ctx, "CREATE LOGIN "+QuoteName(login)+" WITH PASSWORD = N'"+pass+"', CHECK_POLICY = OFF"); err != nil {
+		t.Fatalf("create login: %v", err)
+	}
+	t.Cleanup(func() {
+		for _, name := range []string{replFixtureTranDB, replFixtureMergeDB} {
+			if _, err := db.ExecContext(ctx, "USE "+QuoteName(name)+"; DROP USER IF EXISTS "+QuoteName(login)); err != nil {
+				t.Errorf("drop user in %s: %v", name, err)
+			}
+		}
+		liveDropLogin(t, db, login)
+	})
+	for _, name := range []string{replFixtureTranDB, replFixtureMergeDB} {
+		exec("USE " + QuoteName(name) + "; CREATE USER " + QuoteName(login))
+	}
+
+	other := liveOpenAs(t, login, pass)
+	t.Cleanup(func() { other.Close() })
+	srv, err := NewServer(ctx, other)
+	if err != nil {
+		t.Fatalf("connect as %s: %v", login, err)
+	}
+	check := func(step string, wantTran, wantMerge bool) {
+		t.Helper()
+		info, err := srv.ReplicationInfo(ctx)
+		if err != nil {
+			t.Fatalf("%s: ReplicationInfo: %v", step, err)
+		}
+		pubs, err := srv.LocalPublications(ctx)
+		if err != nil {
+			t.Fatalf("%s: LocalPublications: %v", step, err)
+		}
+		for name, want := range map[string]bool{replFixtureTranDB: wantTran, replFixtureMergeDB: wantMerge} {
+			i := slices.IndexFunc(info.Databases, func(d ReplicationDatabase) bool { return d.Name == name })
+			if i < 0 {
+				t.Errorf("%s: %s not in Databases", step, name)
+			} else if got := info.Databases[i].Readable; got != want {
+				t.Errorf("%s: %s Readable = %v, want %v", step, name, got, want)
+			}
+			if got := slices.ContainsFunc(pubs, func(p *Publication) bool { return p.Database().Name == name }); got != want {
+				t.Errorf("%s: %s listed = %v, want %v", step, name, got, want)
+			}
+		}
+	}
+	check("user only", false, false)
+	exec("USE " + QuoteName(replFixtureMergeDB) + "; ALTER ROLE db_datareader ADD MEMBER " + QuoteName(login))
+	check("merge db_datareader", false, true)
+	exec("USE " + QuoteName(replFixtureTranDB) + "; GRANT VIEW DEFINITION TO " + QuoteName(login))
+	check("tran VIEW DEFINITION", false, true)
+	exec("USE " + QuoteName(replFixtureTranDB) + "; ALTER ROLE db_datareader ADD MEMBER " + QuoteName(login))
+	check("both db_datareader", true, true)
+}
+
 func TestLiveReplicationPublications(t *testing.T) {
 	db, ctx, done := liveDB(t)
 	defer done()
@@ -256,9 +324,71 @@ func TestLiveReplicationLocalSubscriptions(t *testing.T) {
 	}
 	if merge.PublisherDB != replFixtureMergeDB || merge.PublicationType != PublicationMerge ||
 		merge.Type != SubscriptionPull || merge.SubscriberType != "client" || merge.Distributor == "" ||
+		!strings.Contains(merge.AgentJob, replFixtureMergePub) ||
 		merge.LastSyncTime.IsZero() || merge.LastSyncStatus != 2 {
 		t.Errorf("merge local subscription = %+v", merge)
 	}
+}
+
+// A merge pull subscription's agent job is named from msdb. A login that may not
+// read the job tables, or cannot enter msdb at all, still gets the subscription,
+// with no job.
+func TestLiveReplicationMergeAgentJobNeedsMsdb(t *testing.T) {
+	db, ctx, done := liveDB(t)
+	t.Cleanup(done) // registered first, so it runs after the drops below
+	liveReplicationFixture(t, db, ctx)
+
+	const login, pass = "gosmo_repl_mergejob_probe", "Pr0be!pass-9173"
+	exec := func(q string) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	exec("CREATE LOGIN " + QuoteName(login) + " WITH PASSWORD = N'" + pass + "', CHECK_POLICY = OFF")
+	t.Cleanup(func() {
+		for _, name := range []string{replFixtureSubDB, "msdb"} {
+			if _, err := db.ExecContext(ctx, "USE "+QuoteName(name)+"; DROP USER IF EXISTS "+QuoteName(login)); err != nil {
+				t.Errorf("drop user in %s: %v", name, err)
+			}
+		}
+		liveDropLogin(t, db, login)
+	})
+	exec("USE " + QuoteName(replFixtureSubDB) + "; CREATE USER " + QuoteName(login) +
+		"; ALTER ROLE db_owner ADD MEMBER " + QuoteName(login))
+
+	other := liveOpenAs(t, login, pass)
+	t.Cleanup(func() { other.Close() })
+	srv, err := NewServer(ctx, other)
+	if err != nil {
+		t.Fatalf("connect as %s: %v", login, err)
+	}
+	check := func(step string, wantJob bool) {
+		t.Helper()
+		all, err := srv.LocalSubscriptions(ctx)
+		if err != nil {
+			t.Fatalf("%s: Server.LocalSubscriptions: %v", step, err)
+		}
+		one, err := srv.DatabaseRef(replFixtureSubDB).LocalSubscriptions(ctx)
+		if err != nil {
+			t.Fatalf("%s: Database.LocalSubscriptions: %v", step, err)
+		}
+		for read, subs := range map[string][]*LocalSubscription{"server": all, "database": one} {
+			i := slices.IndexFunc(subs, func(l *LocalSubscription) bool { return l.Publication == replFixtureMergePub })
+			if i < 0 {
+				t.Errorf("%s: %s read does not list the merge subscription", step, read)
+			} else if got := subs[i].AgentJob; (got != "") != wantJob {
+				t.Errorf("%s: %s read AgentJob = %q, want one: %v", step, read, got, wantJob)
+			}
+		}
+	}
+	check("msdb guest", false)
+	exec("USE msdb; CREATE USER " + QuoteName(login) + "; GRANT SELECT ON dbo.sysjobs TO " + QuoteName(login))
+	check("sysjobs only", false)
+	exec("USE msdb; GRANT SELECT ON dbo.sysjobsteps TO " + QuoteName(login))
+	check("both job tables", true)
+	exec("USE msdb; DENY CONNECT TO " + QuoteName(login))
+	check("msdb not enterable", false)
 }
 
 // TestLiveReplicationNotConfigured runs where the fixture is not: every read

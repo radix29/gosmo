@@ -170,10 +170,22 @@ classDiagram
         +DestinationOwner string
         +DestinationObject string
         +Filter string
+        +FilterProcedure string
+        +FilterObjectID int
+        +JoinFilters []ArticleJoinFilter
         +PreCreationCommand string
         +SchemaOption SchemaOption
         +Description string
         +Publication() *Publication
+    }
+
+    class ArticleJoinFilter {
+        +Name string
+        +JoinArticle string
+        +Clause string
+        +UniqueKey bool
+        +FiltersRows bool
+        +LogicalRecord bool
     }
 
     class SchemaOption {
@@ -228,6 +240,7 @@ classDiagram
     Database "1" --> "*" Publication : Publications / PublicationByName
     Publication "1" --> "*" Article : Articles
     Article --> SchemaOption
+    Article "1" --> "*" ArticleJoinFilter : JoinFilters
     Publication "1" --> "*" Subscription : Subscriptions
     Server ..> LocalSubscription : LocalSubscriptions
     Database "1" --> "*" LocalSubscription : LocalSubscriptions

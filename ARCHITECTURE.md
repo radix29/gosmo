@@ -1949,7 +1949,7 @@ configures replication (`replication.go`, `replication_subscription.go`,
 | ----------------------------------- | ------------------------------------------------------------ |
 | Distributor / publisher configuration | `srv.ReplicationInfo(ctx)` — distributor, distribution databases (`msdb..MSdistributiondbs`), registered publishers (`MSdistpublishers`), published and distribution databases |
 | Local Publications                  | `srv.LocalPublications(ctx)` / `db.Publications(ctx)` / `db.PublicationByName(ctx, name)` → `[]*Publication` (snapshot, transactional, peer-to-peer, merge) |
-| Publication › Articles              | `pub.Articles(ctx)` → `[]*Article` (source, destination, row filter, `SchemaOption.Options()`) |
+| Publication › Articles              | `pub.Articles(ctx)` → `[]*Article` (source, destination, row filter or filter procedure, merge `JoinFilters`, `SchemaOption.Options()`) |
 | Publication › Subscriptions         | `pub.Subscriptions(ctx)` → `[]*Subscription`, as the publisher records them |
 | Local Subscriptions                 | `srv.LocalSubscriptions(ctx)` / `db.LocalSubscriptions(ctx)` → `[]*LocalSubscription`, from the subscriber's own tables |
 | Replication Monitor › publishers    | `srv.MonitorPublishers(ctx)` → `[]MonitorPublisher` (`sp_replmonitorhelppublisher`; none on a non-distributor) |

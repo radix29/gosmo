@@ -165,11 +165,16 @@ type LocalSubscription struct {
 	// transaction applied (transactional) or the last merge.
 	LastSyncTime time.Time
 
+	// AgentJob is the job name of the Distribution or Merge Agent — at the
+	// subscriber for a pull subscription, at the distributor for push. A
+	// merge subscription's is empty for push (the subscriber does not record
+	// it), and for pull where the login may not SELECT from
+	// dbo.MSsubscription_properties and msdb's sysjobs and sysjobsteps, or no
+	// job was made.
+	AgentJob string
+
 	// Transactional and snapshot only (zero for merge).
 
-	// AgentJob is the Distribution Agent's job name — at the subscriber
-	// for a pull subscription, at the distributor for push.
-	AgentJob         string
 	IndependentAgent bool
 	// UpdateMode is 0 read-only, 1 immediate updating, 2 queued updating,
 	// 3 immediate with queued failover, 4 queued with immediate failover.
@@ -216,18 +221,52 @@ ORDER  BY s.publisher, s.publisher_db, s.publication`
 // The merge read: the subscribing database's own row is the one naming it;
 // the publisher's row beside it has subid = pubid. A publication the
 // database itself publishes (republishing) is its own, not a subscription.
-const (
-	localMergeSubscriptionColumns = `p.publisher, p.publisher_db, p.name, s.subscription_type, ISNULL(s.description, N''),
+//
+// The subscriber records a pull subscription's agent only by its job step's
+// step_uid, so the name is looked up in msdb (withJob); without it the column
+// reads empty.
+func localMergeSubscriptionColumns(withJob bool) string {
+	job := `N''`
+	if withJob {
+		job = `ISNULL((SELECT TOP (1) j.name
+               FROM   dbo.MSsubscription_properties AS sp
+               JOIN   msdb.dbo.sysjobsteps AS st ON st.step_uid = sp.job_step_uid
+               JOIN   msdb.dbo.sysjobs AS j ON j.job_id = st.job_id
+               WHERE  sp.publisher = p.publisher AND sp.publisher_db = p.publisher_db
+                 AND  sp.publication = p.name AND sp.publication_type = 2
+                 AND  s.subscription_type <> 0), N'')`
+	}
+	return `p.publisher, p.publisher_db, p.name, s.subscription_type, ISNULL(s.description, N''),
        s.last_sync_date, ISNULL(p.distributor, N''), s.subscriber_type,
-       ISNULL(s.last_sync_status, 0), ISNULL(s.last_sync_summary, N'')`
-	localMergeSubscriptionFrom = `
+       ISNULL(s.last_sync_status, 0), ISNULL(s.last_sync_summary, N''), ` + job
+}
+
+const localMergeSubscriptionFrom = `
 FROM   dbo.sysmergesubscriptions AS s
 JOIN   dbo.sysmergepublications AS p ON p.pubid = s.pubid
 WHERE  s.subid <> s.pubid
   AND  s.db_name = DB_NAME() AND UPPER(s.subscriber_server) = UPPER(@@SERVERNAME)
   AND  NOT (p.publisher_db = DB_NAME() AND UPPER(p.publisher) = UPPER(@@SERVERNAME))
 ORDER  BY p.publisher, p.publisher_db, p.name`
-)
+
+// localMergeSubscriptionQuery is the merge read as a batch returning one result
+// set, its select list starting with first (empty, or columns and a comma). It
+// names the agent job only where the login may read every table that takes; the
+// check is also NULL for a table that is not there. The read with the job goes
+// through sp_executesql so that a login that cannot enter msdb never compiles
+// it: that error would fail the whole batch.
+func localMergeSubscriptionQuery(first string) string {
+	sel := func(withJob bool) string {
+		return "SELECT " + first + localMergeSubscriptionColumns(withJob) + localMergeSubscriptionFrom
+	}
+	return `
+IF HAS_PERMS_BY_NAME(N'dbo.MSsubscription_properties', N'OBJECT', N'SELECT') = 1
+AND HAS_PERMS_BY_NAME(N'msdb.dbo.sysjobsteps', N'OBJECT', N'SELECT') = 1
+AND HAS_PERMS_BY_NAME(N'msdb.dbo.sysjobs', N'OBJECT', N'SELECT') = 1
+    EXEC sys.sp_executesql ` + QuoteLiteral(sel(true)) + `;
+ELSE
+    ` + sel(false) + `;`
+}
 
 // scanLocalTranSubscription reads one localTranSubscriptionColumns row.
 func scanLocalTranSubscription(d *Database, scan func(...any) error) (*LocalSubscription, error) {
@@ -257,7 +296,7 @@ func scanLocalMergeSubscription(d *Database, scan func(...any) error) (*LocalSub
 	var last sql.NullTime
 	if err := scan(&l.Publisher, &l.PublisherDB, &l.Publication, &subType, &l.Description,
 		&last, &l.Distributor, &subscriberType,
-		&l.LastSyncStatus, &l.LastSyncSummary); err != nil {
+		&l.LastSyncStatus, &l.LastSyncSummary, &l.AgentJob); err != nil {
 		return nil, err
 	}
 	l.Type = SubscriptionType(subType)
@@ -290,7 +329,7 @@ func (d *Database) LocalSubscriptions(ctx context.Context) ([]*LocalSubscription
 		out = append(out, subs...)
 	}
 	if have[2] && have[3] {
-		subs, err := readAll(ctx, d, scanLocalMergeSubscription, "SELECT "+localMergeSubscriptionColumns+localMergeSubscriptionFrom, nil, what)
+		subs, err := readAll(ctx, d, scanLocalMergeSubscription, localMergeSubscriptionQuery(""), nil, what)
 		if err != nil {
 			return nil, err
 		}
@@ -334,7 +373,8 @@ BEGIN
 END
 IF OBJECT_ID(N'dbo.sysmergesubscriptions', N'U') IS NOT NULL
    AND OBJECT_ID(N'dbo.sysmergepublications', N'U') IS NOT NULL
-    SELECT DB_NAME() AS merge_subscription, `+localMergeSubscriptionColumns+localMergeSubscriptionFrom+`;`,
+BEGIN`+localMergeSubscriptionQuery("DB_NAME() AS merge_subscription, ")+`
+END`,
 		func(kind string, scan func(...any) error) (*LocalSubscription, error) {
 			if kind == "merge_subscription" {
 				return scanLocalMergeSubscription(nil, scan)

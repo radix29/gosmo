@@ -47,9 +47,10 @@ import (
 // Rights: the server reads need none beyond VIEW ANY DATABASE; the msdb
 // distributor tables are readable by sysadmin only (not replmonitor, seen on
 // 2025), so ReplicationInfo skips them for anyone else
-// (DistributorDetailsHidden); a database's replication tables are readable by
-// any user of that database. A read refused for a permission returns the
-// server's error.
+// (DistributorDetailsHidden); a database's replication tables need SELECT on
+// them (db_datareader or db_owner), which a mere user of the database has not.
+// To such a login OBJECT_ID is NULL, so one database's reads return none, not
+// an error; ReplicationDatabase.Readable tells the two apart.
 
 // refuseAzureReplication refuses what on a single-database engine (Azure SQL
 // Database, SQL database in Fabric), which has no replication catalog: it can only be a push subscriber, and keeps no
@@ -151,10 +152,13 @@ type ReplicationDatabase struct {
 	Published      bool // snapshot or transactional publishing enabled
 	MergePublished bool
 	Distribution   bool // a distribution database
-	// Readable is whether this login can read the database's replication
-	// tables: it is online and HAS_DBACCESS says yes. LocalPublications skips
-	// a published database that is not, so this is how a caller tells "no
-	// publications" from "publications it cannot see".
+	// Readable is whether this login can read the database's publications: it
+	// is online, HAS_DBACCESS says yes, and the login has SELECT on
+	// syspublications if Published and on sysmergepublications if
+	// MergePublished. For a distribution database that publishes nothing it
+	// is the first two only. LocalPublications leaves out what the login
+	// cannot read, so this is how a caller tells "no publications" from
+	// "publications it cannot see".
 	Readable bool
 }
 
@@ -234,7 +238,12 @@ ORDER  BY name`)
 
 	rows, err := s.query(ctx, `
 SELECT name, is_published, is_merge_published, is_distributor,
-       CAST(CASE WHEN state = 0 AND HAS_DBACCESS(name) = 1 THEN 1 ELSE 0 END AS bit)
+       CAST(CASE WHEN state <> 0 OR ISNULL(HAS_DBACCESS(name), 0) = 0 THEN 0
+                 WHEN is_published = 1
+                  AND ISNULL(HAS_PERMS_BY_NAME(QUOTENAME(name) + N'.dbo.syspublications', N'OBJECT', N'SELECT'), 0) = 0 THEN 0
+                 WHEN is_merge_published = 1
+                  AND ISNULL(HAS_PERMS_BY_NAME(QUOTENAME(name) + N'.dbo.sysmergepublications', N'OBJECT', N'SELECT'), 0) = 0 THEN 0
+                 ELSE 1 END AS bit)
 FROM   sys.databases
 WHERE  is_published = 1 OR is_merge_published = 1 OR is_distributor = 1
 ORDER  BY name`)
@@ -523,7 +532,8 @@ func (d *Database) PublicationByName(ctx context.Context, name string) (*Publica
 // LocalPublications returns the publications of every published database
 // on the instance — SSMS's Replication › Local Publications — in database
 // order, then as Database.Publications orders them. A published database
-// that cannot be entered (offline, or the login has no access) is skipped.
+// the login cannot read (offline, no access, or no SELECT on its replication
+// tables) is skipped; ReplicationDatabase.Readable says which those are.
 //
 // It is two round trips whatever the database count: the published
 // databases, then one batch reading each of them inside its own TRY/CATCH
@@ -542,11 +552,13 @@ func (s *Server) LocalPublications(ctx context.Context) ([]*Publication, error) 
 		return nil, err
 	}
 	// The IFs stand in for replTables: a database has neither table until it
-	// publishes, and each SELECT compiles only when its IF lets it run.
+	// publishes, and each SELECT compiles only when its IF lets it run. They
+	// ask for SELECT, not OBJECT_ID: VIEW DEFINITION alone makes the table
+	// visible, and the refused SELECT would fail every database's listing.
 	return perDatabaseBatch(ctx, s, what, dbs, `
-IF OBJECT_ID(N'dbo.syspublications', N'U') IS NOT NULL
+IF HAS_PERMS_BY_NAME(N'dbo.syspublications', N'OBJECT', N'SELECT') = 1
     SELECT DB_NAME() AS tran_publication, `+tranPublicationColumns+tranPublicationFrom+`;
-IF OBJECT_ID(N'dbo.sysmergepublications', N'U') IS NOT NULL
+IF HAS_PERMS_BY_NAME(N'dbo.sysmergepublications', N'OBJECT', N'SELECT') = 1
     SELECT DB_NAME() AS merge_publication, `+mergePublicationColumns+mergePublicationFrom+`;`,
 		func(kind string, scan func(...any) error) (*Publication, error) {
 			if kind == "merge_publication" {
@@ -590,11 +602,42 @@ type Article struct {
 	// Filter is the row filter's WHERE clause (merge: the subset filter),
 	// empty for an unfiltered article.
 	Filter string
+	// FilterProcedure is the FOR REPLICATION procedure that filters the
+	// article's rows, schema-qualified and unquoted: one replication generated
+	// from Filter, or for a "logbased manualfilter" article the publisher's own,
+	// when Filter may be empty though the article is filtered. Empty without
+	// one, and where the login may not see the procedure (db_datareader does
+	// not suffice): FilterObjectID, its object id, is then still set. Merge
+	// articles have none.
+	FilterProcedure string
+	FilterObjectID  int
+	// JoinFilters are the merge article's filters by its relation to another
+	// article of the publication, in the order they were added. nil for the
+	// other publication types.
+	JoinFilters []ArticleJoinFilter
 	// PreCreationCommand is what the snapshot does to an existing
 	// destination object: none, drop, delete or truncate.
 	PreCreationCommand string
 	SchemaOption       SchemaOption
 	Description        string
+}
+
+// ArticleJoinFilter relates a merge article to another of its publication: a
+// row of dbo.sysmergesubsetfilters, as sp_addmergefilter adds it.
+type ArticleJoinFilter struct {
+	Name string
+	// JoinArticle is the article joined to (the parent), and Clause the ON
+	// condition between the two.
+	JoinArticle string
+	Clause      string
+	// UniqueKey says the join is on a unique key of JoinArticle.
+	UniqueKey bool
+	// FiltersRows is true for a join filter: only the rows joining to a
+	// published row of JoinArticle are replicated. LogicalRecord is true where
+	// the related rows are replicated as one unit. A relation can be either or
+	// both; a logical record alone leaves out no row.
+	FiltersRows   bool
+	LogicalRecord bool
 }
 
 // Publication returns the publication the article belongs to.
@@ -611,7 +654,9 @@ var articleTypeNames = map[int]string{
 	24:  "serializable proc exec",
 	32:  "proc schema only",
 	64:  "view schema only",
+	96:  "aggregate schema only",
 	128: "func schema only",
+	160: "synonym schema only",
 	257: "indexed view logbased",
 	259: "indexed view logbased manualfilter",
 	261: "indexed view logbased manualview",
@@ -651,7 +696,8 @@ func (p *Publication) Articles(ctx context.Context) ([]*Article, error) {
 SELECT a.name, a.type, CAST(0 AS bit),
        ISNULL(OBJECT_SCHEMA_NAME(a.objid), N''), ISNULL(OBJECT_NAME(a.objid), N''),
        ISNULL(a.dest_owner, N''), ISNULL(a.dest_table, N''),
-       ISNULL(CONVERT(nvarchar(max), a.filter_clause), N''), a.pre_creation_cmd,
+       ISNULL(CONVERT(nvarchar(max), a.filter_clause), N''), ISNULL(a.filter, 0),
+       ISNULL(OBJECT_SCHEMA_NAME(a.filter) + N'.' + OBJECT_NAME(a.filter), N''), a.pre_creation_cmd,
        CAST(a.schema_option AS bigint), ISNULL(a.description, N'')
 FROM   dbo.sysarticles AS a
 WHERE  a.pubid = @p1
@@ -659,7 +705,7 @@ UNION ALL
 SELECT a.name, a.type, CAST(1 AS bit),
        ISNULL(OBJECT_SCHEMA_NAME(a.objid), N''), ISNULL(OBJECT_NAME(a.objid), N''),
        ISNULL(a.dest_owner, N''), ISNULL(a.dest_object, N''),
-       N'', a.pre_creation_cmd,
+       N'', 0, N'', a.pre_creation_cmd,
        CAST(a.schema_option AS bigint), ISNULL(a.description, N'')
 FROM   dbo.sysschemaarticles AS a
 WHERE  a.pubid = @p1
@@ -672,7 +718,7 @@ func (p *Publication) mergeArticles(ctx context.Context, what string) ([]*Articl
 SELECT a.name, a.type, CAST(0 AS bit),
        ISNULL(OBJECT_SCHEMA_NAME(a.objid), N''), ISNULL(OBJECT_NAME(a.objid), N''),
        ISNULL(a.destination_owner, N''), ISNULL(a.destination_object, N''),
-       ISNULL(a.subset_filterclause, N''), a.pre_creation_command,
+       ISNULL(a.subset_filterclause, N''), 0, N'', a.pre_creation_command,
        CAST(a.schema_option AS bigint), ISNULL(a.description, N'')
 FROM   dbo.sysmergearticles AS a
 WHERE  a.pubid = CONVERT(uniqueidentifier, @p1)
@@ -680,12 +726,51 @@ UNION ALL
 SELECT a.name, a.type, CAST(1 AS bit),
        ISNULL(OBJECT_SCHEMA_NAME(a.objid), N''), ISNULL(OBJECT_NAME(a.objid), N''),
        ISNULL(a.destination_owner, N''), ISNULL(a.destination_object, N''),
-       N'', a.pre_creation_command,
+       N'', 0, N'', a.pre_creation_command,
        CAST(a.schema_option AS bigint), ISNULL(a.description, N'')
 FROM   dbo.sysmergeschemaarticles AS a
 WHERE  a.pubid = CONVERT(uniqueidentifier, @p1)
 ORDER  BY 1`, p.mergeID)
-	return scanRows(rows, err, what, p.articleScanner(mergeArticleTypeNames))
+	arts, err := scanRows(rows, err, what, p.articleScanner(mergeArticleTypeNames))
+	if err != nil {
+		return nil, err
+	}
+	joins, err := p.joinFilters(ctx, what)
+	if err != nil {
+		return nil, err
+	}
+	for _, a := range arts {
+		a.JoinFilters = joins[a.Name]
+	}
+	return arts, nil
+}
+
+// joinFilters reads a merge publication's join filters and logical records by
+// the name of the article each is on, which is unique in a publication.
+// filter_type is a bitmask: 1 a join filter, 2 a logical record.
+func (p *Publication) joinFilters(ctx context.Context, what string) (map[string][]ArticleJoinFilter, error) {
+	rows, err := p.db.query(ctx, `
+SELECT a.name, f.filtername, f.join_articlename, ISNULL(f.join_filterclause, N''),
+       f.join_unique_key, f.filter_type
+FROM   dbo.sysmergesubsetfilters AS f
+JOIN   dbo.sysmergearticles AS a ON a.pubid = f.pubid AND a.artid = f.artid
+WHERE  f.pubid = CONVERT(uniqueidentifier, @p1)
+ORDER  BY f.join_filterid`, p.mergeID)
+	out := map[string][]ArticleJoinFilter{}
+	err = readRows(rows, err, what, func(scan func(...any) error) error {
+		var article string
+		var f ArticleJoinFilter
+		var unique, kind int
+		if err := scan(&article, &f.Name, &f.JoinArticle, &f.Clause, &unique, &kind); err != nil {
+			return err
+		}
+		f.UniqueKey = unique != 0
+		f.FiltersRows = kind&1 != 0
+		f.LogicalRecord = kind&2 != 0
+		out[article] = append(out[article], f)
+		return nil
+	})
+	return out, err
 }
 
 // articleScanner builds an Article from a row of either Articles query — the
@@ -699,7 +784,8 @@ func (p *Publication) articleScanner(names map[int]string) func(func(...any) err
 		var pre int
 		var opt int64
 		if err := scan(&a.Name, &a.TypeCode, &a.SchemaOnly, &a.SourceSchema, &a.SourceObject,
-			&a.DestinationOwner, &a.DestinationObject, &a.Filter, &pre, &opt, &a.Description); err != nil {
+			&a.DestinationOwner, &a.DestinationObject, &a.Filter,
+			&a.FilterObjectID, &a.FilterProcedure, &pre, &opt, &a.Description); err != nil {
 			return nil, err
 		}
 		a.Type = typeName(names, a.TypeCode)
