@@ -3,7 +3,6 @@ package gosmo
 import (
 	"context"
 	"fmt"
-	"slices"
 	"time"
 )
 
@@ -175,13 +174,7 @@ const (
 // isUserAccessContention reports whether err carries, in any message of the
 // batch, one of userAccessContention.
 func isUserAccessContention(err error) bool {
-	se, ok := AsSQLError(err)
-	if !ok {
-		return false
-	}
-	return slices.ContainsFunc(se.messages(), func(m SQLError) bool {
-		return slices.Contains(userAccessContention, m.Number)
-	})
+	return hasErrorNumber(err, userAccessContention)
 }
 
 // SetOffline takes the database offline.

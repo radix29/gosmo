@@ -161,10 +161,7 @@ func checkTargets(verb string, targets []BackupTarget) error {
 
 // targetList renders targets as the comma-separated TO/FROM operand list.
 func targetList(targets []BackupTarget) string {
-	parts := make([]string, len(targets))
-	for i, t := range targets {
-		parts[i] = t.clause()
-	}
+	parts := mapSlice(targets, func(t BackupTarget) string { return t.clause() })
 	return strings.Join(parts, ", ")
 }
 
@@ -219,10 +216,7 @@ func buildVerifyBackupStatement(opts VerifyOptions, targets []BackupTarget) stri
 
 // targetNames joins targets' names for an error message.
 func targetNames(targets []BackupTarget) string {
-	names := make([]string, len(targets))
-	for i, t := range targets {
-		names[i] = t.name
-	}
+	names := mapSlice(targets, func(t BackupTarget) string { return t.name })
 	return strings.Join(names, ", ")
 }
 

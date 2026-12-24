@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -253,7 +254,9 @@ func (b *boundArgs) str(v string) string {
 	return "@p" + strconv.Itoa(len(b.vals))
 }
 
-// nullableStr returns a T-SQL NULL literal or a quoted N'...' string.
+// nullableStr renders an optional argument: an N'…' literal, or the keyword
+// NULL for the empty string. gosmo ISNULLs its text columns to an empty string,
+// which is not the same argument as NULL to a procedure.
 func nullableStr(s string) string {
 	if s == "" {
 		return "NULL"
@@ -523,10 +526,7 @@ var cannotEnterErrors = []int32{911, 916, 922, 924, 926, 927, 942, 945, 952, 976
 // perDatabaseSkipErrors is cannotEnterErrors as the list a per-database
 // batch's CATCH skips.
 var perDatabaseSkipErrors = func() string {
-	nums := make([]string, len(cannotEnterErrors))
-	for i, n := range cannotEnterErrors {
-		nums[i] = strconv.Itoa(int(n))
-	}
+	nums := mapSlice(cannotEnterErrors, func(n int32) string { return strconv.Itoa(int(n)) })
 	return strings.Join(nums, ", ")
 }()
 
@@ -536,4 +536,34 @@ func onOff(v bool) string {
 		return "ON"
 	}
 	return "OFF"
+}
+
+// mapSlice returns f of each element of xs, in order; never nil.
+func mapSlice[T, U any](xs []T, f func(T) U) []U {
+	out := make([]U, len(xs))
+	for i, x := range xs {
+		out[i] = f(x)
+	}
+	return out
+}
+
+// anySlice is xs as a query's argument list.
+func anySlice[T any](xs []T) []any {
+	return mapSlice(xs, func(x T) any { return x })
+}
+
+// quoteNames is each name bracketed, joined by ", ": a column or filegroup
+// list.
+func quoteNames(names []string) string {
+	return strings.Join(mapSlice(names, QuoteName), ", ")
+}
+
+// sortedNames is a permission allowlist's names, sorted; never nil.
+func sortedNames[K ~string, V any](m map[K]V) []string {
+	names := make([]string, 0, len(m))
+	for name := range m {
+		names = append(names, string(name))
+	}
+	slices.Sort(names)
+	return names
 }

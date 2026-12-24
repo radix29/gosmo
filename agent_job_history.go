@@ -131,10 +131,7 @@ func (s *Server) SearchJobHistory(ctx context.Context, f JobHistoryFilter) ([]*J
 		where = append(where, fmt.Sprintf("(h.run_date < %s OR (h.run_date = %s AND h.run_time <= %s))", pd, pd, pt))
 	}
 	if len(f.Outcomes) > 0 {
-		in := make([]string, len(f.Outcomes))
-		for i, o := range f.Outcomes {
-			in[i] = arg(int(o))
-		}
+		in := mapSlice(f.Outcomes, func(o JobOutcome) string { return arg(int(o)) })
 		where = append(where, "h.run_status IN ("+strings.Join(in, ", ")+")")
 	}
 	cond := ""

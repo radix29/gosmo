@@ -39,17 +39,14 @@ func jsonRows(selectList, from, orderBy string) string {
 
 // decodeJSONList decodes one jsonList column. NULL (no rows) is a nil slice.
 func decodeJSONList(col sql.NullString) ([]string, error) {
-	rows, err := decodeJSONRows[struct {
+	type row struct {
 		V string `json:"v"`
-	}](col)
+	}
+	rows, err := decodeJSONRows[row](col)
 	if err != nil || rows == nil {
 		return nil, err
 	}
-	out := make([]string, len(rows))
-	for i, r := range rows {
-		out[i] = r.V
-	}
-	return out, nil
+	return mapSlice(rows, func(r row) string { return r.V }), nil
 }
 
 // decodeJSONRows decodes one jsonRows column into a slice of T, whose json

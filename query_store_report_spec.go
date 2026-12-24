@@ -200,11 +200,7 @@ func qsStatistic(s QSStatistic) (qsStatisticDef, bool) {
 // QSStatistics returns every statistic a Query Store report can aggregate
 // with, in SSMS's display order.
 func QSStatistics() []QSStatistic {
-	out := make([]QSStatistic, 0, len(qsStatisticDefs))
-	for _, d := range qsStatisticDefs {
-		out = append(out, d.Statistic)
-	}
-	return out
+	return mapSlice(qsStatisticDefs, func(d qsStatisticDef) QSStatistic { return d.Statistic })
 }
 
 // qsPooledStdev renders the standard deviation of a metric pooled across

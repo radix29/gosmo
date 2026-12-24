@@ -782,14 +782,8 @@ func scriptForeignKey(fk *ForeignKey, tableName string, opts ScriptOptions, isFa
 	if opts.IncludeIfNotExists {
 		sb.WriteString(constraintExistenceGuard(fk.Name, tableName))
 	}
-	cols := make([]string, len(fk.Columns))
-	for i, c := range fk.Columns {
-		cols[i] = QuoteName(c)
-	}
-	refCols := make([]string, len(fk.ReferencedColumns))
-	for i, c := range fk.ReferencedColumns {
-		refCols[i] = QuoteName(c)
-	}
+	cols := mapSlice(fk.Columns, QuoteName)
+	refCols := mapSlice(fk.ReferencedColumns, QuoteName)
 	if isFabricDW {
 		fmt.Fprintf(&sb, "ALTER TABLE %s\n    ADD CONSTRAINT %s\n    FOREIGN KEY (%s)\n    REFERENCES %s (%s) NOT ENFORCED;\nGO\n\n",
 			tableName, QuoteName(fk.Name), strings.Join(cols, ", "),

@@ -3,7 +3,6 @@ package gosmo
 import (
 	"context"
 	"fmt"
-	"slices"
 )
 
 // ============================================================
@@ -52,12 +51,7 @@ var columnPermissionNames = map[ObjectPermission]bool{
 // grid enumerates, the way ObjectPermissionNames is the catalog for the whole
 // object. SecurableClass.ColumnPermissionNames is the same for any class.
 func ColumnPermissionNames() []string {
-	names := make([]string, 0, len(columnPermissionNames))
-	for name := range columnPermissionNames {
-		names = append(names, string(name))
-	}
-	slices.Sort(names)
-	return names
+	return sortedNames(columnPermissionNames)
 }
 
 // columnPermissionSelect is the select list, the five joins and the

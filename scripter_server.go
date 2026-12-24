@@ -137,10 +137,10 @@ func buildLoginScript(l *Login, opts ScriptOptions) string {
 			takesWithOptions = false
 			alterDefaultDB = true
 		case PrincipalCertificateMappedLogin:
-			stmt += " FROM CERTIFICATE " + mappedObjectName(l, "certificate")
+			stmt += " FROM CERTIFICATE " + mappedObjectName(l.MappedObject, "certificate")
 			takesWithOptions = false
 		case PrincipalAsymmetricKeyMappedLogin:
-			stmt += " FROM ASYMMETRIC KEY " + mappedObjectName(l, "asymmetric key")
+			stmt += " FROM ASYMMETRIC KEY " + mappedObjectName(l.MappedObject, "asymmetric key")
 			takesWithOptions = false
 		default:
 			stmt += " WITH PASSWORD = N'<password, sysname, >'"
@@ -191,15 +191,15 @@ func buildLoginScript(l *Login, opts ScriptOptions) string {
 }
 
 // mappedObjectName renders the certificate or asymmetric key a mapped login
-// points at. ResolveMapping leaves MappedObject empty when the object has
+// or user points at. ResolveMapping leaves MappedObject empty when the object has
 // been dropped or the caller never resolved it, and a script that silently
 // named nothing would not parse — an SSMS-style placeholder says what the
 // operator has to fill in.
-func mappedObjectName(l *Login, kind string) string {
-	if l.MappedObject == "" {
+func mappedObjectName(name, kind string) string {
+	if name == "" {
 		return fmt.Sprintf("[<%s name, sysname, >]", kind)
 	}
-	return QuoteName(l.MappedObject)
+	return QuoteName(name)
 }
 
 // ScriptServerRole generates the CREATE (or DROP) script for one server role,

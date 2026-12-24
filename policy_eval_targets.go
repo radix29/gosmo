@@ -218,10 +218,7 @@ func (ev *policyEvaluator) databaseFilter(l *PolicyTargetSetLevel, isTarget bool
 		if len(ev.subscribers) == 0 {
 			return "", false, nil
 		}
-		names := make([]string, len(ev.subscribers))
-		for i, name := range ev.subscribers {
-			names[i] = QuoteLiteral(name)
-		}
+		names := mapSlice(ev.subscribers, QuoteLiteral)
 		where = append(where, "dtb.name IN ("+strings.Join(names, ", ")+")")
 		if !single {
 			// The library writes the subscriptions as name comparisons.
@@ -283,11 +280,7 @@ func policyValue(v any, t *PolicyPropertyType, p policyProp) any {
 		}
 		return v
 	case []byte:
-		list := make([]any, len(v))
-		for i, b := range v {
-			list[i] = int64(b)
-		}
-		return list
+		return mapSlice(v, func(b byte) any { return int64(b) })
 	default:
 		return v
 	}

@@ -97,10 +97,7 @@ func jsonIndexCreate(idx *Index, tableName string) string {
 	}
 	fmt.Fprintf(&sb, "CREATE JSON INDEX %s\n    ON %s (%s)", QuoteName(idx.Name), tableName, col)
 	if len(idx.JSONPaths) != 1 || idx.JSONPaths[0] != "$" {
-		paths := make([]string, len(idx.JSONPaths))
-		for i, p := range idx.JSONPaths {
-			paths[i] = QuoteLiteral(p)
-		}
+		paths := mapSlice(idx.JSONPaths, QuoteLiteral)
 		fmt.Fprintf(&sb, "\n    FOR (%s)", strings.Join(paths, ", "))
 	}
 	var o []string

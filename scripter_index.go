@@ -65,7 +65,7 @@ func scriptIndex(idx *Index, tableName string, tableDS DataSpace, opts ScriptOpt
 			sb.WriteString(indexExistenceGuard(idx.Name, tableName))
 		}
 		fmt.Fprintf(&sb, "CREATE CLUSTERED COLUMNSTORE INDEX %s ON %s%s%s%s;\nGO\n\n",
-			QuoteName(idx.Name), tableName, columnstoreOrderClause(idx), columnstoreWithClause(idx), indexDataSpaceClause(idx.DataSpace, tableDS))
+			QuoteName(idx.Name), tableName, columnstoreOrderClause(idx.ColumnstoreOrder), columnstoreWithClause(idx), indexDataSpaceClause(idx.DataSpace, tableDS))
 		return sb.String()
 	case idx.Type == IndexTypeColumnStore:
 		// sys.index_columns marks every column of a nonclustered columnstore
@@ -80,7 +80,7 @@ func scriptIndex(idx *Index, tableName string, tableDS DataSpace, opts ScriptOpt
 			sb.WriteString(indexExistenceGuard(idx.Name, tableName))
 		}
 		fmt.Fprintf(&sb, "CREATE NONCLUSTERED COLUMNSTORE INDEX %s\n    ON %s (%s)%s",
-			QuoteName(idx.Name), tableName, strings.Join(cols, ", "), columnstoreOrderClause(idx))
+			QuoteName(idx.Name), tableName, strings.Join(cols, ", "), columnstoreOrderClause(idx.ColumnstoreOrder))
 		// A filtered NCCI (2016+) recreated without its WHERE covers every
 		// row instead — a different, larger index under the same name.
 		if idx.FilterDefinition != "" {
@@ -134,15 +134,11 @@ func (idx *Index) isScriptable() bool {
 // columnstoreOrderClause renders an ordered columnstore index's ORDER (…),
 // with its leading space, or "" for an unordered one. Left off, the index is
 // recreated unordered and loses the segment elimination it was ordered for.
-func columnstoreOrderClause(idx *Index) string {
-	if len(idx.ColumnstoreOrder) == 0 {
+func columnstoreOrderClause(cols []string) string {
+	if len(cols) == 0 {
 		return ""
 	}
-	cols := make([]string, len(idx.ColumnstoreOrder))
-	for i, c := range idx.ColumnstoreOrder {
-		cols[i] = QuoteName(c)
-	}
-	return " ORDER (" + strings.Join(cols, ", ") + ")"
+	return " ORDER (" + quoteNames(cols) + ")"
 }
 
 // xmlOrSpatialIndexCreate renders an XML or spatial index's CREATE up to the
@@ -255,10 +251,7 @@ func rowstoreIndexCreate(idx *Index, tableName, with, on string) string {
 	fmt.Fprintf(&sb, "CREATE %s%s INDEX %s\n    ON %s (%s)",
 		uniq, clust, QuoteName(idx.Name), tableName, indexColumnList(idx.KeyColumns))
 	if len(idx.IncludedColumns) > 0 {
-		inc := make([]string, len(idx.IncludedColumns))
-		for i, c := range idx.IncludedColumns {
-			inc[i] = c.ref()
-		}
+		inc := mapSlice(idx.IncludedColumns, func(c IndexColumn) string { return c.ref() })
 		fmt.Fprintf(&sb, "\n    INCLUDE (%s)", strings.Join(inc, ", "))
 	}
 	if idx.FilterDefinition != "" {
@@ -347,10 +340,7 @@ func compressionOptions(partitions []PartitionOptions, named func(DataCompressio
 	if len(partitions) == 0 {
 		return nil
 	}
-	parts := make([]DataCompression, len(partitions))
-	for i, p := range partitions {
-		parts[i] = p.DataCompression
-	}
+	parts := mapSlice(partitions, func(p PartitionOptions) DataCompression { return p.DataCompression })
 	if slices.ContainsFunc(parts[1:], func(c DataCompression) bool { return c != parts[0] }) {
 		order, ranges := partitionRuns(parts)
 		var o []string
@@ -381,10 +371,7 @@ func compressionKeyword(c DataCompression) string {
 // when all are, else ON PARTITIONS (…) naming those that are — OFF is the
 // statement's default, so the rest need no clause of their own.
 func xmlCompressionOptions(partitions []PartitionOptions) []string {
-	parts := make([]bool, len(partitions))
-	for i, p := range partitions {
-		parts[i] = p.XMLCompression
-	}
+	parts := mapSlice(partitions, func(p PartitionOptions) bool { return p.XMLCompression })
 	if !slices.Contains(parts, true) {
 		return nil
 	}

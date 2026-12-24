@@ -153,10 +153,7 @@ func (s *Server) AttachDatabase(ctx context.Context, req AttachDatabaseRequest) 
 // Unexported and side-effect-free so it is unit-testable without a server,
 // mirroring buildCreateDatabaseStatement.
 func buildAttachStatement(spec AttachDatabaseRequest) string {
-	clauses := make([]string, 0, len(spec.Files))
-	for _, f := range spec.Files {
-		clauses = append(clauses, fmt.Sprintf("  (FILENAME = %s)", QuoteLiteral(f)))
-	}
+	clauses := mapSlice(spec.Files, func(f string) string { return fmt.Sprintf("  (FILENAME = %s)", QuoteLiteral(f)) })
 	forClause := "FOR ATTACH"
 	if spec.RebuildLog {
 		forClause = "FOR ATTACH_REBUILD_LOG"

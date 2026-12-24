@@ -187,10 +187,7 @@ func writePaddingRuns(sb *strings.Builder, tp tablePadding, fullName, dbCollatio
 		if opts.IncludeIfNotExists {
 			fmt.Fprintf(sb, "IF COL_LENGTH(%s, %s) IS NULL\n", QuoteLiteral(fullName), QuoteLiteral(r.cols[0].Name))
 		}
-		defs := make([]string, len(r.cols))
-		for i, c := range r.cols {
-			defs[i] = tableColumnDefinition(c, dbCollation, false)
-		}
+		defs := mapSlice(r.cols, func(c *Column) string { return tableColumnDefinition(c, dbCollation, false) })
 		fmt.Fprintf(sb, "ALTER TABLE %s ADD\n    %s;\nGO\n\n", fullName, strings.Join(defs, ",\n    "))
 	}
 	if tp.set && tp.endsOff() {

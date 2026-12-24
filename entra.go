@@ -581,10 +581,7 @@ func (cfg *entraConfig) key(s entraCredSpec, authority string) entraKey {
 	// case-insensitively, so a case-only difference must not start a second
 	// sign-in. The allowed tenants are a set. Only the key folds; the
 	// credential gets them as typed.
-	allowed := make([]string, len(cfg.additionallyAllowedTenants))
-	for i, t := range cfg.additionallyAllowedTenants {
-		allowed[i] = strings.ToLower(t)
-	}
+	allowed := mapSlice(cfg.additionallyAllowedTenants, strings.ToLower)
 	slices.Sort(allowed)
 	k := entraKey{
 		workflow: cfg.workflow, tenant: strings.ToLower(s.tenant), clientID: strings.ToLower(s.clientID),

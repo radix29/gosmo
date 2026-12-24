@@ -210,12 +210,7 @@ var objectPermissionNames = map[ObjectPermission]bool{
 // is a view's) — see
 // ServerPermissionNames for what it's used for.
 func ObjectPermissionNames() []string {
-	names := make([]string, 0, len(objectPermissionNames))
-	for name := range objectPermissionNames {
-		names = append(names, string(name))
-	}
-	slices.Sort(names)
-	return names
+	return sortedNames(objectPermissionNames)
 }
 
 // ============================================================
@@ -241,12 +236,7 @@ var schemaPermissionNames = map[ObjectPermission]bool{
 // GRANT/DENY/REVOKE accepts ON SCHEMA::x, sorted — see ObjectPermissionNames
 // for what it's used for.
 func SchemaPermissionNames() []string {
-	names := make([]string, 0, len(schemaPermissionNames))
-	for name := range schemaPermissionNames {
-		names = append(names, string(name))
-	}
-	slices.Sort(names)
-	return names
+	return sortedNames(schemaPermissionNames)
 }
 
 // SchemaPermissions returns the GRANT/DENY entries recorded on
@@ -432,10 +422,5 @@ func validDatabasePermission(name DatabasePermission) bool { return databasePerm
 // GRANT/DENY/REVOKE accepts, sorted — see ServerPermissionNames for what
 // it's used for.
 func DatabasePermissionNames() []string {
-	names := make([]string, 0, len(databasePermissionNames))
-	for name := range databasePermissionNames {
-		names = append(names, string(name))
-	}
-	slices.Sort(names)
-	return names
+	return sortedNames(databasePermissionNames)
 }

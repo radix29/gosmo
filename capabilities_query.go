@@ -44,10 +44,7 @@ func capabilityQuery(roleSelect string, roles []string, permSelect string, perms
 // schema name is user data, and a schema called "P" would otherwise be read
 // back as a database-scope permission answer.
 func schemaCapabilityQuery(first int, perms []string) (string, []any) {
-	args := make([]any, len(perms))
-	for i, n := range perms {
-		args[i] = n
-	}
+	args := anySlice(perms)
 	return "SELECT CONCAT('S:', n.v), s.name, HAS_PERMS_BY_NAME(QUOTENAME(s.name), 'SCHEMA', n.v)" +
 		" FROM sys.schemas AS s CROSS JOIN (VALUES " + valuesList(first, len(perms)) + ") AS n(v)", args
 }
@@ -83,10 +80,7 @@ func schemaCapabilityQuery(first int, perms []string) (string, []any) {
 // and is dropped. Such an object is equally invisible in any listing built
 // from the same catalog, so there is nothing for the answer to gate.
 func objectCapabilityQuery(first int, perms []string) (string, []any) {
-	args := make([]any, len(perms))
-	for i, n := range perms {
-		args[i] = n
-	}
+	args := anySlice(perms)
 	return `SELECT CONCAT('O:', n.v), CONCAT(SCHEMA_NAME(o.schema_id), NCHAR(0), o.name), 1
 	FROM sys.objects AS o CROSS JOIN (VALUES ` + valuesList(first, len(perms)) + `) AS n(v)
 	WHERE o.principal_id IN (SELECT id FROM cap_me)
@@ -127,10 +121,7 @@ UNION ALL
 // permission asked about because it implies it, and a schema hidden by
 // metadata visibility comes back with a NULL name and is dropped.
 func explicitSchemaCapabilityQuery(first int, perms []string) (string, []any) {
-	args := make([]any, len(perms))
-	for i, n := range perms {
-		args[i] = n
-	}
+	args := anySlice(perms)
 	return `SELECT CONCAT('E:', n.v), SCHEMA_NAME(p.major_id),
 	       CASE WHEN p.state IN ('D') THEN 0 ELSE 1 END
 	FROM sys.database_permissions AS p CROSS JOIN (VALUES ` + valuesList(first, len(perms)) + `) AS n(v)
@@ -158,10 +149,7 @@ func explicitSchemaCapabilityQuery(first int, perms []string) (string, []any) {
 // the permission: DENY CONTROL at this scope denies CONNECT with it, so the
 // login cannot open the database and never reaches this map.
 func explicitDatabaseCapabilityQuery(first int, perms []string) (string, []any) {
-	args := make([]any, len(perms))
-	for i, n := range perms {
-		args[i] = n
-	}
+	args := anySlice(perms)
 	return `SELECT CONCAT('D:', n.v), DB_NAME(), 0
 	FROM sys.database_permissions AS p CROSS JOIN (VALUES ` + valuesList(first, len(perms)) + `) AS n(v)
 	WHERE p.class = 0
@@ -196,10 +184,7 @@ func explicitDatabaseCapabilityQuery(first int, perms []string) (string, []any) 
 // suppress visibility — a user carrying a DENY stays listed, verified live —
 // but the guard costs nothing and the block should not depend on that.
 func explicitPrincipalCapabilityQuery(first int, perms []string) (string, []any) {
-	args := make([]any, len(perms))
-	for i, n := range perms {
-		args[i] = n
-	}
+	args := anySlice(perms)
 	return `SELECT CONCAT('N:', n.v), USER_NAME(p.major_id), 0
 	FROM sys.database_permissions AS p CROSS JOIN (VALUES ` + valuesList(first, len(perms)) + `) AS n(v)
 	WHERE p.class = 4
@@ -240,10 +225,7 @@ func explicitPrincipalCapabilityQuery(first int, perms []string) (string, []any)
 //     row in sys.fulltext_stoplists, and catalogs and property lists are all
 //     user-made.
 func securableCapabilityQuery(first int, perms []string) (string, []any) {
-	args := make([]any, len(perms))
-	for i, n := range perms {
-		args[i] = n
-	}
+	args := anySlice(perms)
 	vals := valuesList(first, len(perms))
 	return `SELECT CONCAT('K:', n.v), CONCAT('ASSEMBLY::', a.name),
 	       HAS_PERMS_BY_NAME(QUOTENAME(a.name), 'ASSEMBLY', n.v)
@@ -324,10 +306,7 @@ UNION ALL
 // equally invisible in any listing built from the same catalog, so there is
 // nothing for the answer to gate.
 func explicitServerCapabilityQuery(first int, perms []string) (string, []any) {
-	args := make([]any, len(perms))
-	for i, n := range perms {
-		args[i] = n
-	}
+	args := anySlice(perms)
 	return `SELECT CONCAT('V:', n.v),
 	       CONCAT(CASE sp.type_desc WHEN 'SERVER_ROLE' THEN 'SERVER ROLE' ELSE 'LOGIN' END, '::', sp.name), 0
 	FROM sys.server_permissions AS p
@@ -354,10 +333,7 @@ UNION ALL
 // a role leaves no permission row to read. public has is_fixed_role 0 at server
 // scope, so it is left out by name.
 func serverRoleCapabilityQuery(first int, perms []string) (string, []any) {
-	args := make([]any, len(perms))
-	for i, n := range perms {
-		args[i] = n
-	}
+	args := anySlice(perms)
 	return "SELECT CONCAT('L:', n.v), rol.name, HAS_PERMS_BY_NAME(QUOTENAME(rol.name), 'SERVER ROLE', n.v)" +
 		" FROM sys.server_principals AS rol CROSS JOIN (VALUES " + valuesList(first, len(perms)) + ") AS n(v)" +
 		" WHERE rol.type = 'R' AND rol.is_fixed_role = 0 AND rol.name <> 'public'", args
@@ -381,10 +357,7 @@ func serverRoleCapabilityQuery(first int, perms []string) (string, []any) {
 // off, so this block costs one empty scan on an instance with no groups rather
 // than needing a version or feature gate.
 func availabilityGroupCapabilityQuery(first int, perms []string) (string, []any) {
-	args := make([]any, len(perms))
-	for i, n := range perms {
-		args[i] = n
-	}
+	args := anySlice(perms)
 	return "SELECT CONCAT('G:', n.v), ag.name, HAS_PERMS_BY_NAME(QUOTENAME(ag.name), 'AVAILABILITY GROUP', n.v)" +
 		" FROM sys.availability_groups AS ag CROSS JOIN (VALUES " + valuesList(first, len(perms)) + ") AS n(v)", args
 }
@@ -423,10 +396,7 @@ const capabilityPrincipalCTE = `WITH cap_me AS (
 // name in ProbedMasterPermissions, tagged 'M', answered by HAS_PERMS_BY_NAME
 // on the master database whatever database the connection is in.
 func masterCapabilityQuery(first int, perms []string) (string, []any) {
-	args := make([]any, len(perms))
-	for i, n := range perms {
-		args[i] = n
-	}
+	args := anySlice(perms)
 	return "SELECT 'M', n.v, HAS_PERMS_BY_NAME(N'master', 'DATABASE', n.v)" + valuesClause(first, len(perms)), args
 }
 

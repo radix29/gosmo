@@ -486,7 +486,7 @@ func buildDatabaseSecurityParts(dbName string, sec *databaseSecurity, scope *gra
 			if u.UserType == PrincipalAsymmetricKeyMappedUser {
 				on, kind = "ASYMMETRIC KEY", "asymmetric key"
 			}
-			obj := mappedUserObject(u, kind)
+			obj := mappedObjectName(u.MappedObject, kind)
 			notScripted(&sb, "CREATE USER "+QuoteName(u.Name)+" FROM "+on+" "+obj, on+"::"+obj)
 			continue
 		}

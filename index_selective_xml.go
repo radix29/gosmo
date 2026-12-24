@@ -150,10 +150,7 @@ func selectiveXMLIndexCreate(idx *Index, tableName string) string {
 			}
 			fmt.Fprintf(&sb, "\n    WITH XMLNAMESPACES (%s)", strings.Join(ns, ", "))
 		}
-		paths := make([]string, len(idx.SelectiveXMLPaths))
-		for i, p := range idx.SelectiveXMLPaths {
-			paths[i] = p.clause()
-		}
+		paths := mapSlice(idx.SelectiveXMLPaths, func(p SelectiveXMLPath) string { return p.clause() })
 		fmt.Fprintf(&sb, "\n    FOR (\n        %s\n    )", strings.Join(paths, ",\n        "))
 	} else {
 		fmt.Fprintf(&sb, "CREATE XML INDEX %s\n    ON %s (%s)\n    USING XML INDEX %s FOR (%s)",

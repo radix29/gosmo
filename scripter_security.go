@@ -110,10 +110,10 @@ func buildUserScript(u *User, opts ScriptOptions) string {
 		takesSchema := true
 		switch {
 		case u.UserType == PrincipalCertificateMappedUser:
-			stmt += " FROM CERTIFICATE " + mappedUserObject(u, "certificate")
+			stmt += " FROM CERTIFICATE " + mappedObjectName(u.MappedObject, "certificate")
 			takesSchema = false
 		case u.UserType == PrincipalAsymmetricKeyMappedUser:
-			stmt += " FROM ASYMMETRIC KEY " + mappedUserObject(u, "asymmetric key")
+			stmt += " FROM ASYMMETRIC KEY " + mappedObjectName(u.MappedObject, "asymmetric key")
 			takesSchema = false
 		case strings.EqualFold(u.AuthType, "DATABASE"):
 			stmt += " WITH PASSWORD = N'<password, sysname, >'"
@@ -166,15 +166,6 @@ func orphanedUserNote(u *User) string {
 		"-- created for; where one exists, the user maps to it, whoever it belongs to.\n"+
 		"-- Name the intended login, or create the user WITHOUT LOGIN, before running this.\n",
 		tsql.CommentSafe(QuoteName(u.Name)), sid)
-}
-
-// mappedUserObject is mappedObjectName for a user: the certificate or key it
-// maps to, or an SSMS-style placeholder when that object is gone.
-func mappedUserObject(u *User, kind string) string {
-	if u.MappedObject == "" {
-		return fmt.Sprintf("[<%s name, sysname, >]", kind)
-	}
-	return QuoteName(u.MappedObject)
 }
 
 // ScriptDatabaseRole generates the CREATE (or DROP) script for one database

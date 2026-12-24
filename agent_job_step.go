@@ -484,10 +484,7 @@ func (j *Job) ReorderSteps(ctx context.Context, order func(n int) []int) error {
 	}
 	// current holds the original step ids in their present order, and is kept
 	// in step with the server as each move is applied.
-	current := make([]int, len(steps))
-	for i, s := range steps {
-		current[i] = s.StepID
-	}
+	current := mapSlice(steps, func(s *JobStep) int { return s.StepID })
 
 	// Every statement is built first and issued as one transactional batch.
 	// Nothing here may be applied on its own: a move is a delete and an insert,

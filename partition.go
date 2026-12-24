@@ -309,10 +309,7 @@ func (d *Database) CreatePartitionScheme(ctx context.Context, req CreatePartitio
 	if len(req.FileGroups) == 0 {
 		return nil, invalidf("gosmo: create partition scheme: at least one filegroup required")
 	}
-	fgs := make([]string, len(req.FileGroups))
-	for i, fg := range req.FileGroups {
-		fgs[i] = QuoteName(fg)
-	}
+	fgs := mapSlice(req.FileGroups, QuoteName)
 	all := ""
 	if len(fgs) == 1 {
 		// One filegroup for every partition; plain TO (...) with one entry

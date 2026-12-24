@@ -382,10 +382,7 @@ func policySameList(a, b []any) (bool, error) {
 	}
 	if policyClassOf(a[i]) == policyClassString {
 		text := func(list []any) []string {
-			out := make([]string, len(list))
-			for i, v := range list {
-				out[i] = policyText(v)
-			}
+			out := mapSlice(list, policyText)
 			slices.Sort(out)
 			return out
 		}
@@ -583,10 +580,7 @@ func policyDisplay(v any) string {
 	case time.Time:
 		return v.Format(policyDisplayTime)
 	case []any:
-		items := make([]string, len(v))
-		for i, item := range v {
-			items[i] = policyDisplay(item)
-		}
+		items := mapSlice(v, policyDisplay)
 		return "(" + strings.Join(items, ", ") + ")"
 	}
 	return policyText(v)
