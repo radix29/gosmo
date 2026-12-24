@@ -178,6 +178,45 @@ func TestScriptServerRoleCountsHiddenMembers(t *testing.T) {
 	}
 }
 
+// The database-role twin of TestScriptServerRoleCountsHiddenMembers.
+func TestScriptDatabaseRoleCountsHiddenMembers(t *testing.T) {
+	const (
+		drop   = "DROP ROLE IF EXISTS [ops];\nGO\n"
+		create = "CREATE ROLE [ops] AUTHORIZATION [dbo];\nGO\nALTER ROLE [ops] ADD MEMBER [alice];\nGO\n"
+		one    = "-- 1 member of this database role is not visible to this login: its ADD MEMBER is not scripted.\n"
+		two    = "-- 2 members of this database role are not visible to this login: their ADD MEMBER is not scripted.\n"
+	)
+	for _, tc := range []struct {
+		name   string
+		verb   gosmo.ScriptVerb
+		hidden int64
+		want   string
+	}{
+		{"create, none", gosmo.ScriptCreate, 0, create},
+		{"create, one", gosmo.ScriptCreate, 1, one + create},
+		{"create, two", gosmo.ScriptCreate, 2, two + create},
+		{"drop and create", gosmo.ScriptDropAndCreate, 2, two + drop + "\n" + create},
+		{"drop", gosmo.ScriptDrop, 2, drop},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := gosmotest.New(t)
+			f.On("WHERE  r.type = 'R' AND r.name = @p1", gosmotest.Rows(
+				[]any{"ops", int64(7), false, "dbo", []byte{9}, scriptWhen, scriptWhen, `[{"v":"alice"}]`}))
+			if tc.verb != gosmo.ScriptDrop {
+				f.On("SELECT COUNT(*)\nFROM   sys.database_role_members rm", gosmotest.Rows([]any{tc.hidden}))
+			}
+			opts := gosmo.DefaultScriptOptions()
+			opts.Verb = tc.verb
+			opts.IncludeIfNotExists, opts.ExtendedProperties = false, false
+
+			got, err := gosmo.NewScripter(f.Server().DatabaseRef("app"), opts).ScriptDatabaseRole(context.Background(), "ops")
+			if err != nil || got != tc.want {
+				t.Errorf("got %q, %v; want %q", got, err, tc.want)
+			}
+		})
+	}
+}
+
 // An owner the login cannot see reads as "". CREATE SERVER ROLE without
 // AUTHORIZATION would make whoever replays it the owner, so CREATE and DROP
 // AND CREATE are refused; DROP names no owner and stays scriptable.

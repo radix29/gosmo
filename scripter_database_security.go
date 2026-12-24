@@ -41,7 +41,8 @@ import (
 // a password placeholder that fails Windows complexity (no upper case, no
 // digit), each marked "set the real password": their passwords cannot be
 // read back. A permission on a class the script cannot name is listed as a
-// comment rather than dropped.
+// comment rather than dropped, and so is how many members of a role the login
+// cannot see.
 func (sc *Scripter) ScriptDatabaseSecurity(ctx context.Context) (string, error) {
 	sec, err := sc.readDatabaseSecurity(ctx)
 	if err != nil {
@@ -89,6 +90,9 @@ func (sc *Scripter) readDatabaseSecurity(ctx context.Context) (*databaseSecurity
 	if sec.roles, err = d.Roles(ctx); err != nil {
 		return nil, err
 	}
+	if sec.hiddenMembers, err = d.hiddenRoleMembers(ctx); err != nil {
+		return nil, err
+	}
 	if sec.appRoles, err = d.ApplicationRoles(ctx); err != nil {
 		return nil, err
 	}
@@ -104,6 +108,31 @@ func (sc *Scripter) readDatabaseSecurity(ctx context.Context) (*databaseSecurity
 	return &sec, nil
 }
 
+// hiddenRoleMembers counts, by role id, the direct members the login cannot
+// see: DatabaseRole.hiddenMembers for every role at once.
+func (d *Database) hiddenRoleMembers(ctx context.Context) (map[int]int, error) {
+	const q = `
+SELECT rm.role_principal_id, COUNT(*)
+FROM   sys.database_role_members rm
+LEFT   JOIN sys.database_principals m ON m.principal_id = rm.member_principal_id
+WHERE  m.principal_id IS NULL
+GROUP  BY rm.role_principal_id`
+	counts := map[int]int{}
+	rows, err := d.query(ctx, q)
+	_, err = scanRows(rows, err, fmt.Sprintf("hidden role members in %q", d.Name), func(scan func(...any) error) (struct{}, error) {
+		var id, n int
+		if err := scan(&id, &n); err != nil {
+			return struct{}{}, err
+		}
+		counts[id] = n
+		return struct{}{}, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return counts, nil
+}
+
 // databaseSecurity is what ScriptDatabaseSecurity reads, unfiltered:
 // buildDatabaseSecurityScript decides what is the server's own.
 type databaseSecurity struct {
@@ -114,6 +143,10 @@ type databaseSecurity struct {
 	users    []*User
 	schemas  []*Schema
 	grants   []securityGrant
+
+	// hiddenMembers counts, by role id, the members the login cannot see, which
+	// roles leaves out.
+	hiddenMembers map[int]int
 }
 
 // securityGrant is one explicit sys.database_permissions row with its
@@ -517,6 +550,7 @@ func buildDatabaseSecurityParts(dbName string, sec *databaseSecurity, scope *gra
 		if strings.HasPrefix(r.Name, "##") {
 			continue
 		}
+		sb.WriteString(hiddenMembersNote("database role, "+tsql.CommentSafe(QuoteName(r.Name))+",", sec.hiddenMembers[r.ID]))
 		for _, m := range r.Members {
 			if unmapped[m] {
 				notScripted(&sb, fmt.Sprintf("ALTER ROLE %s ADD MEMBER %s", QuoteName(r.Name), QuoteName(m)), userOn(m))

@@ -2,6 +2,7 @@ package gosmo
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"strings"
 
@@ -179,7 +180,9 @@ func mappedUserObject(u *User, kind string) string {
 
 // ScriptDatabaseRole generates the CREATE (or DROP) script for one database
 // role, including the ALTER ROLE statements that restore its membership, and
-// its extended properties (ScriptOptions.ExtendedProperties).
+// its extended properties (ScriptOptions.ExtendedProperties). A member the
+// login cannot see has no name to script, so CREATE and DROP AND CREATE open
+// with a comment saying how many are missing, as ScriptServerRole's do.
 func (sc *Scripter) ScriptDatabaseRole(ctx context.Context, name string) (string, error) {
 	r, err := sc.db.RoleByName(ctx, name)
 	if err != nil {
@@ -190,8 +193,32 @@ func (sc *Scripter) ScriptDatabaseRole(ctx context.Context, name string) (string
 	}
 	// A role's properties take the USER level type: sp_addextendedproperty
 	// has no ROLE, and USER names any database principal (class 4).
-	return sc.withExtendedPropertiesAt(ctx, buildDatabaseRoleScript(r, sc.opts), fmt.Sprintf("database role %q", r.Name),
+	script, err := sc.withExtendedPropertiesAt(ctx, buildDatabaseRoleScript(r, sc.opts), fmt.Sprintf("database role %q", r.Name),
 		4, r.ID, ExtendedPropertyLevel{Level0Type: "USER", Level0Name: r.Name})
+	if err != nil || sc.opts.verb() == ScriptDrop {
+		return script, err
+	}
+	hidden, err := r.hiddenMembers(ctx)
+	if err != nil {
+		return "", err
+	}
+	return hiddenMembersNote("database role", hidden) + script, nil
+}
+
+// hiddenMembers counts r's direct members the login cannot see.
+// sys.database_role_members has a row for each of them, but
+// sys.database_principals hides the principal, so Members leaves them out.
+func (r *DatabaseRole) hiddenMembers(ctx context.Context) (int, error) {
+	const q = `
+SELECT COUNT(*)
+FROM   sys.database_role_members rm
+LEFT   JOIN sys.database_principals m ON m.principal_id = rm.member_principal_id
+WHERE  rm.role_principal_id = @p1 AND m.principal_id IS NULL`
+	var n int
+	if err := r.db.queryRow(ctx, func(row *sql.Row) error { return row.Scan(&n) }, q, r.ID); err != nil {
+		return 0, fmt.Errorf("gosmo: hidden members of database role %q: %w", r.Name, err)
+	}
+	return n, nil
 }
 
 // buildDatabaseRoleScript assembles one database role's script.

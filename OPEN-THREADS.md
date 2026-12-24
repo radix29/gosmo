@@ -233,14 +233,6 @@ system-defined constraints' and indexes' (AS FILETABLE names those afresh).
 A `sql_variant` base type without a case in `extPropType` is a comment, not
 a statement — none known to exist.
 
-## Database-role scripting leaves out hidden members
-
-`Scripter.ScriptDatabaseRole` scripts only the direct members the user can see,
-without saying any are missing. Probed on 17 (2026-12-23): with VIEW DEFINITION
-on the role alone, `sys.database_role_members` returns the member's row but
-`sys.database_principals` hides the member. `ScriptServerRole` had the same gap
-and now counts them in a leading comment (`hiddenMembers`).
-
 ## `ScriptTable` is 8–12 round trips — considered, not batched
 
 gossms review plan G15 (2026-10-08) batched `LocalPublications`,

@@ -138,3 +138,44 @@ func TestLiveScriptServerRoleHiddenMembers(t *testing.T) {
 		t.Errorf("CREATE with one of three members visible = %q", got)
 	}
 }
+
+// TestLiveScriptDatabaseRoleHiddenMembers: the same for a database role, and
+// for ScriptDatabaseSecurity: two users and a nested role are hidden from a
+// reader holding VIEW DEFINITION on the role alone.
+func TestLiveScriptDatabaseRoleHiddenMembers(t *testing.T) {
+	db, ctx, done := liveDB(t)
+	defer done()
+	src, dropSrc := liveScratchDB(t, db, ctx, "gosmo_hidden_dbmembers")
+	defer dropSrc()
+
+	const (
+		reader, pass = "gosmo_hidden_dbmembers_lr", "Hd!7wQ#2zKr9"
+		note         = "-- 3 members of this database role are not visible to this login: their ADD MEMBER is not scripted.\n"
+	)
+	if _, err := db.ExecContext(ctx, "CREATE LOGIN "+reader+" WITH PASSWORD = N'"+pass+"', CHECK_POLICY = OFF"); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if _, err := db.ExecContext(ctx, "DROP LOGIN "+reader); err != nil {
+			t.Errorf("cleanup: %v", err)
+		}
+	}()
+	liveExecIn(t, src, ctx,
+		"CREATE USER u1 WITHOUT LOGIN", "CREATE USER u2 WITHOUT LOGIN",
+		"CREATE ROLE nested AUTHORIZATION dbo", "CREATE ROLE ops AUTHORIZATION dbo",
+		"ALTER ROLE ops ADD MEMBER u1", "ALTER ROLE ops ADD MEMBER u2", "ALTER ROLE ops ADD MEMBER nested",
+		"CREATE USER "+reader+" FOR LOGIN "+reader,
+		"GRANT VIEW DEFINITION ON ROLE::ops TO "+reader)
+
+	ldb := liveOpenAs(t, reader, pass)
+	defer ldb.Close()
+	d := liveServer(t, ldb, ctx).DatabaseRef(src.Name)
+	got, err := NewScripter(d, DefaultScriptOptions()).ScriptDatabaseRole(ctx, "ops")
+	if err != nil || !strings.HasPrefix(got, note) || strings.Contains(got, "] ADD MEMBER [") {
+		t.Errorf("CREATE with three hidden members = %q, %v", got, err)
+	}
+	if got, err := NewScripter(src, DefaultScriptOptions()).ScriptDatabaseRole(ctx, "ops"); err != nil ||
+		strings.Contains(got, "--") || strings.Count(got, "ADD MEMBER") != 3 {
+		t.Errorf("CREATE with every member visible = %q, %v", got, err)
+	}
+}

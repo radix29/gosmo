@@ -308,6 +308,7 @@ func TestProgrammabilityAndSecurityScriptersGolden(t *testing.T) {
 		rules: func(f *gosmotest.Fake) {
 			f.OnFunc(read("WHERE  r.type = 'R' AND r.name = @p1", "app_readers"), gosmotest.Rows(
 				[]any{"app_readers", int64(7), false, "dbo", []byte{9}, scriptWhen, scriptWhen, `[{"v":"alice"},{"v":"bob"}]`}))
+			f.OnFunc(read("SELECT COUNT(*)\nFROM   sys.database_role_members rm", int64(7)), gosmotest.Rows([]any{int64(0)}))
 			noProps(f, 4, 7)
 		},
 		run: func(ctx context.Context, srv *gosmo.Server) (string, error) {
@@ -406,6 +407,7 @@ func TestProgrammabilityAndSecurityScriptersGolden(t *testing.T) {
 			f.OnFunc(read("WHERE  r.type = 'R'\nORDER  BY r.name"), gosmotest.Rows(
 				[]any{"app_readers", int64(7), false, "dbo", `[{"v":"app_user"}]`},
 				[]any{"db_datareader", int64(16390), true, "dbo", `[{"v":"app_readers"}]`}))
+			f.OnFunc(read("SELECT rm.role_principal_id, COUNT(*)\nFROM   sys.database_role_members rm"), gosmotest.Rows())
 			f.OnFunc(read("WHERE  type = 'A'\nORDER  BY name"), gosmotest.Rows([]any{"reporting_app", "rpt", int64(9), scriptWhen, scriptWhen}))
 			f.OnFunc(read("ORDER  BY dp.name"), gosmotest.Rows(
 				[]any{"app_user", int64(5), "SQL_USER", "sales", scriptWhen, scriptWhen, "INSTANCE", []byte{0xAB, 0x01}, "app_login", false, nil},
