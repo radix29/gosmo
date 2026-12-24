@@ -113,6 +113,30 @@ func TestBuildDatabaseSecurityScriptOwnerNotVisible(t *testing.T) {
 	}
 }
 
+// TestBuildDatabaseSecurityScriptCountsHiddenMembers: a member the login cannot
+// see has no name to add, so the role it is missing from says so; the other
+// roles say nothing.
+func TestBuildDatabaseSecurityScriptCountsHiddenMembers(t *testing.T) {
+	got := buildDatabaseSecurityScript("d", &databaseSecurity{
+		roles: []*DatabaseRole{
+			{Name: "db_owner", ID: 16384, IsFixedRole: true},
+			{Name: "readers", ID: 5, Owner: "dbo", Members: []string{"app"}},
+			{Name: "writers", ID: 6, Owner: "dbo"},
+		},
+		users:         []*User{{Name: "app", ID: 8, AuthType: "INSTANCE", LoginName: "app_login"}},
+		hiddenMembers: map[int]int{16384: 1, 5: 2},
+	})
+	want := `-- Role memberships
+-- 1 member of this database role, [db_owner], is not visible to this login: its ADD MEMBER is not scripted.
+-- 2 members of this database role, [readers], are not visible to this login: their ADD MEMBER is not scripted.
+ALTER ROLE [readers] ADD MEMBER [app];
+GO
+`
+	if !strings.Contains(got, want) {
+		t.Errorf("script:\n%s\nwant it to hold:\n%s", got, want)
+	}
+}
+
 // TestSecurityGrantSecurable pins the ON clause of every class the script
 // names, and the refusal of a row whose securable is gone.
 func TestSecurityGrantSecurable(t *testing.T) {

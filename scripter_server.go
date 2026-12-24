@@ -225,7 +225,7 @@ func (sc *ServerScripter) ScriptServerRole(ctx context.Context, name string) (st
 	if err != nil {
 		return "", err
 	}
-	return hiddenMembersNote(hidden) + script, nil
+	return hiddenMembersNote("server role", hidden) + script, nil
 }
 
 // hiddenMembers counts r's direct members the login cannot see.
@@ -244,16 +244,16 @@ WHERE  rm.role_principal_id = @p1 AND m.principal_id IS NULL`
 	return n, nil
 }
 
-// hiddenMembersNote is the comment for n members hiddenMembers counted, ""
-// for none.
-func hiddenMembersNote(n int) string {
+// hiddenMembersNote is the comment for n members of a role of the given kind
+// ("server role", "database role") that hiddenMembers counted, "" for none.
+func hiddenMembersNote(kind string, n int) string {
 	switch n {
 	case 0:
 		return ""
 	case 1:
-		return "-- 1 member of this server role is not visible to this login: its ADD MEMBER is not scripted.\n"
+		return fmt.Sprintf("-- 1 member of this %s is not visible to this login: its ADD MEMBER is not scripted.\n", kind)
 	}
-	return fmt.Sprintf("-- %d members of this server role are not visible to this login: their ADD MEMBER is not scripted.\n", n)
+	return fmt.Sprintf("-- %d members of this %s are not visible to this login: their ADD MEMBER is not scripted.\n", n, kind)
 }
 
 // buildServerRoleScript assembles one server role's script. DROP SERVER ROLE

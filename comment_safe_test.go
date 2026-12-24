@@ -53,6 +53,10 @@ func TestScriptCommentsContainHostileNames(t *testing.T) {
 			}
 			return s
 		},
+		"hidden role members": func(n string) string {
+			return buildDatabaseSecurityScript("d", &databaseSecurity{
+				roles: []*DatabaseRole{{Name: n, ID: 5, Owner: "dbo"}}, hiddenMembers: map[int]int{5: 1}})
+		},
 		"database scoped configuration": func(n string) string {
 			sc := scripterOverDatabase("d")
 			s, err := sc.scriptDatabaseFrom(sc.db, &databaseLayout{major: 17,
