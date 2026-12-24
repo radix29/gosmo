@@ -602,11 +602,42 @@ type Article struct {
 	// Filter is the row filter's WHERE clause (merge: the subset filter),
 	// empty for an unfiltered article.
 	Filter string
+	// FilterProcedure is the FOR REPLICATION procedure that filters the
+	// article's rows, schema-qualified and unquoted: one replication generated
+	// from Filter, or for a "logbased manualfilter" article the publisher's own,
+	// when Filter may be empty though the article is filtered. Empty without
+	// one, and where the login may not see the procedure (db_datareader does
+	// not suffice): FilterObjectID, its object id, is then still set. Merge
+	// articles have none.
+	FilterProcedure string
+	FilterObjectID  int
+	// JoinFilters are the merge article's filters by its relation to another
+	// article of the publication, in the order they were added. nil for the
+	// other publication types.
+	JoinFilters []ArticleJoinFilter
 	// PreCreationCommand is what the snapshot does to an existing
 	// destination object: none, drop, delete or truncate.
 	PreCreationCommand string
 	SchemaOption       SchemaOption
 	Description        string
+}
+
+// ArticleJoinFilter relates a merge article to another of its publication: a
+// row of dbo.sysmergesubsetfilters, as sp_addmergefilter adds it.
+type ArticleJoinFilter struct {
+	Name string
+	// JoinArticle is the article joined to (the parent), and Clause the ON
+	// condition between the two.
+	JoinArticle string
+	Clause      string
+	// UniqueKey says the join is on a unique key of JoinArticle.
+	UniqueKey bool
+	// FiltersRows is true for a join filter: only the rows joining to a
+	// published row of JoinArticle are replicated. LogicalRecord is true where
+	// the related rows are replicated as one unit. A relation can be either or
+	// both; a logical record alone leaves out no row.
+	FiltersRows   bool
+	LogicalRecord bool
 }
 
 // Publication returns the publication the article belongs to.
@@ -663,7 +694,8 @@ func (p *Publication) Articles(ctx context.Context) ([]*Article, error) {
 SELECT a.name, a.type, CAST(0 AS bit),
        ISNULL(OBJECT_SCHEMA_NAME(a.objid), N''), ISNULL(OBJECT_NAME(a.objid), N''),
        ISNULL(a.dest_owner, N''), ISNULL(a.dest_table, N''),
-       ISNULL(CONVERT(nvarchar(max), a.filter_clause), N''), a.pre_creation_cmd,
+       ISNULL(CONVERT(nvarchar(max), a.filter_clause), N''), ISNULL(a.filter, 0),
+       ISNULL(OBJECT_SCHEMA_NAME(a.filter) + N'.' + OBJECT_NAME(a.filter), N''), a.pre_creation_cmd,
        CAST(a.schema_option AS bigint), ISNULL(a.description, N'')
 FROM   dbo.sysarticles AS a
 WHERE  a.pubid = @p1
@@ -671,7 +703,7 @@ UNION ALL
 SELECT a.name, a.type, CAST(1 AS bit),
        ISNULL(OBJECT_SCHEMA_NAME(a.objid), N''), ISNULL(OBJECT_NAME(a.objid), N''),
        ISNULL(a.dest_owner, N''), ISNULL(a.dest_object, N''),
-       N'', a.pre_creation_cmd,
+       N'', 0, N'', a.pre_creation_cmd,
        CAST(a.schema_option AS bigint), ISNULL(a.description, N'')
 FROM   dbo.sysschemaarticles AS a
 WHERE  a.pubid = @p1
@@ -684,7 +716,7 @@ func (p *Publication) mergeArticles(ctx context.Context, what string) ([]*Articl
 SELECT a.name, a.type, CAST(0 AS bit),
        ISNULL(OBJECT_SCHEMA_NAME(a.objid), N''), ISNULL(OBJECT_NAME(a.objid), N''),
        ISNULL(a.destination_owner, N''), ISNULL(a.destination_object, N''),
-       ISNULL(a.subset_filterclause, N''), a.pre_creation_command,
+       ISNULL(a.subset_filterclause, N''), 0, N'', a.pre_creation_command,
        CAST(a.schema_option AS bigint), ISNULL(a.description, N'')
 FROM   dbo.sysmergearticles AS a
 WHERE  a.pubid = CONVERT(uniqueidentifier, @p1)
@@ -692,12 +724,51 @@ UNION ALL
 SELECT a.name, a.type, CAST(1 AS bit),
        ISNULL(OBJECT_SCHEMA_NAME(a.objid), N''), ISNULL(OBJECT_NAME(a.objid), N''),
        ISNULL(a.destination_owner, N''), ISNULL(a.destination_object, N''),
-       N'', a.pre_creation_command,
+       N'', 0, N'', a.pre_creation_command,
        CAST(a.schema_option AS bigint), ISNULL(a.description, N'')
 FROM   dbo.sysmergeschemaarticles AS a
 WHERE  a.pubid = CONVERT(uniqueidentifier, @p1)
 ORDER  BY 1`, p.mergeID)
-	return scanRows(rows, err, what, p.articleScanner(mergeArticleTypeNames))
+	arts, err := scanRows(rows, err, what, p.articleScanner(mergeArticleTypeNames))
+	if err != nil {
+		return nil, err
+	}
+	joins, err := p.joinFilters(ctx, what)
+	if err != nil {
+		return nil, err
+	}
+	for _, a := range arts {
+		a.JoinFilters = joins[a.Name]
+	}
+	return arts, nil
+}
+
+// joinFilters reads a merge publication's join filters and logical records by
+// the name of the article each is on, which is unique in a publication.
+// filter_type is a bitmask: 1 a join filter, 2 a logical record.
+func (p *Publication) joinFilters(ctx context.Context, what string) (map[string][]ArticleJoinFilter, error) {
+	rows, err := p.db.query(ctx, `
+SELECT a.name, f.filtername, f.join_articlename, ISNULL(f.join_filterclause, N''),
+       f.join_unique_key, f.filter_type
+FROM   dbo.sysmergesubsetfilters AS f
+JOIN   dbo.sysmergearticles AS a ON a.pubid = f.pubid AND a.artid = f.artid
+WHERE  f.pubid = CONVERT(uniqueidentifier, @p1)
+ORDER  BY f.join_filterid`, p.mergeID)
+	out := map[string][]ArticleJoinFilter{}
+	err = readRows(rows, err, what, func(scan func(...any) error) error {
+		var article string
+		var f ArticleJoinFilter
+		var unique, kind int
+		if err := scan(&article, &f.Name, &f.JoinArticle, &f.Clause, &unique, &kind); err != nil {
+			return err
+		}
+		f.UniqueKey = unique != 0
+		f.FiltersRows = kind&1 != 0
+		f.LogicalRecord = kind&2 != 0
+		out[article] = append(out[article], f)
+		return nil
+	})
+	return out, err
 }
 
 // articleScanner builds an Article from a row of either Articles query — the
@@ -711,7 +782,8 @@ func (p *Publication) articleScanner(names map[int]string) func(func(...any) err
 		var pre int
 		var opt int64
 		if err := scan(&a.Name, &a.TypeCode, &a.SchemaOnly, &a.SourceSchema, &a.SourceObject,
-			&a.DestinationOwner, &a.DestinationObject, &a.Filter, &pre, &opt, &a.Description); err != nil {
+			&a.DestinationOwner, &a.DestinationObject, &a.Filter,
+			&a.FilterObjectID, &a.FilterProcedure, &pre, &opt, &a.Description); err != nil {
 			return nil, err
 		}
 		a.Type = typeName(names, a.TypeCode)
