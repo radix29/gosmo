@@ -87,8 +87,21 @@ func TestMonitorWarningWarnings(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("Warnings() = %q, want %q", got, want)
 	}
-	if got := MonitorWarning(128 | 1).Warnings(); len(got) != 2 || got[1] != "warning 128" {
-		t.Errorf("undocumented bit: Warnings() = %q", got)
+	// The merge bits as a live distributor sets them, one threshold at a time.
+	for bit, want := range map[MonitorWarning]string{
+		16:  "Merge run duration exceeds the threshold (fast link)",
+		32:  "Merge run duration exceeds the threshold (slow link)",
+		64:  "Merge run speed below the threshold (fast link)",
+		128: "Merge run speed below the threshold (slow link)",
+	} {
+		if got := bit.Warnings(); !slices.Equal(got, []string{want}) {
+			t.Errorf("MonitorWarning(%d).Warnings() = %q, want %q", int(bit), got, want)
+		}
+	}
+	for bit, want := range map[MonitorWarning]string{8: "warning 8", 256: "warning 256"} {
+		if got := (bit | 1).Warnings(); len(got) != 2 || got[1] != want {
+			t.Errorf("unnamed bit %d: Warnings() = %q", int(bit), got)
+		}
 	}
 	if got := MonitorWarning(0).Warnings(); got != nil {
 		t.Errorf("zero: Warnings() = %q, want none", got)

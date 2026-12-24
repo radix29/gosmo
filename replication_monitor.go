@@ -86,7 +86,9 @@ func (s ReplAgentStatus) String() string {
 // subscription has crossed.
 type MonitorWarning int
 
-// monitorWarningBits names each documented bit, lowest first.
+// monitorWarningBits names each known bit, lowest first. The merge run bits
+// (16 to 128) were measured on SQL Server 2025 by enabling one threshold at a
+// time. 8 is left out: no threshold was seen to set it.
 var monitorWarningBits = []struct {
 	bit  MonitorWarning
 	desc string
@@ -94,14 +96,14 @@ var monitorWarningBits = []struct {
 	{1, "Subscription will expire soon"},
 	{2, "Latency exceeds the threshold"},
 	{4, "Merge subscription will expire soon"},
-	{8, "Merge run duration exceeds the threshold (fast link)"},
-	{16, "Merge run speed below the threshold (fast link)"},
+	{16, "Merge run duration exceeds the threshold (fast link)"},
 	{32, "Merge run duration exceeds the threshold (slow link)"},
-	{64, "Merge run speed below the threshold (slow link)"},
+	{64, "Merge run speed below the threshold (fast link)"},
+	{128, "Merge run speed below the threshold (slow link)"},
 }
 
 // Warnings describes each bit set in w, lowest first. A bit the list does not
-// document reads as its value.
+// name reads as its value.
 func (w MonitorWarning) Warnings() []string {
 	var out []string
 	known := MonitorWarning(0)
