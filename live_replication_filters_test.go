@@ -9,7 +9,7 @@ import (
 
 // TestLiveReplicationArticleFilters publishes, in a database of its own, an
 // article with a manual filter procedure and merge articles related by a join
-// filter and by a logical record, and reads them as sysadmin and as a
+// filter and by a logical record, plus a synonym in each publication, and reads them as sysadmin and as a
 // db_datareader member, who may read the tables but not see the procedure.
 // It needs the fixture for its distributor only.
 //
@@ -55,12 +55,15 @@ func TestLiveReplicationArticleFilters(t *testing.T) {
 		CREATE TABLE dbo.Parent (Id int NOT NULL PRIMARY KEY, Region int NOT NULL);
 		CREATE TABLE dbo.Child (Id int NOT NULL PRIMARY KEY, ParentId int NOT NULL REFERENCES dbo.Parent (Id));
 		CREATE TABLE dbo.Note (Id int NOT NULL PRIMARY KEY, ParentId int NOT NULL REFERENCES dbo.Parent (Id));
+		CREATE SYNONYM dbo.Syn FOR dbo.Manual;
 		EXEC (N'CREATE PROCEDURE dbo.FLTR_Manual FOR REPLICATION AS
 			IF EXISTS (SELECT 1 FROM dbo.Manual WHERE Region = 1) RETURN 1 ELSE RETURN 0')`)
 	exec(in + `EXEC sp_addpublication @publication = N'filters_tran', @status = N'inactive', @repl_freq = N'continuous',
 			@sync_method = N'native', @independent_agent = N'true', @immediate_sync = N'false';
 		EXEC sp_addarticle @publication = N'filters_tran', @article = N'Manual', @source_owner = N'dbo',
-			@source_object = N'Manual', @type = N'logbased manualfilter', @filter = N'dbo.FLTR_Manual'`)
+			@source_object = N'Manual', @type = N'logbased manualfilter', @filter = N'dbo.FLTR_Manual';
+		EXEC sp_addarticle @publication = N'filters_tran', @article = N'Syn', @source_owner = N'dbo',
+			@source_object = N'Syn', @type = N'synonym schema only'`)
 	exec(in + `EXEC sp_addmergepublication @publication = N'filters_merge', @sync_mode = N'native',
 			@publication_compatibility_level = N'100RTM';
 		EXEC sp_addmergearticle @publication = N'filters_merge', @article = N'Parent', @source_owner = N'dbo',
@@ -71,7 +74,9 @@ func TestLiveReplicationArticleFilters(t *testing.T) {
 			@join_articlename = N'Parent', @join_filterclause = N'[Parent].[Id] = [Child].[ParentId]', @join_unique_key = 1;
 		EXEC sp_addmergefilter @publication = N'filters_merge', @article = N'Note', @filtername = N'Note_Parent',
 			@join_articlename = N'Parent', @join_filterclause = N'[Parent].[Id] = [Note].[ParentId]', @join_unique_key = 1,
-			@filter_type = 2`)
+			@filter_type = 2;
+		EXEC sp_addmergearticle @publication = N'filters_merge', @article = N'Syn', @source_owner = N'dbo',
+			@source_object = N'Syn', @type = N'synonym schema only'`)
 
 	exec("CREATE LOGIN " + QuoteName(login) + " WITH PASSWORD = N'" + pass + "', CHECK_POLICY = OFF")
 	t.Cleanup(func() { liveDropLogin(t, db, login) })
@@ -104,12 +109,18 @@ func TestLiveReplicationArticleFilters(t *testing.T) {
 			}
 			return out
 		}
-		if a := articles("filters_tran")["Manual"]; a == nil || a.Filter != "" || a.FilterObjectID == 0 || a.FilterProcedure != tc.proc {
+		tran := articles("filters_tran")
+		if a := tran["Manual"]; a == nil || a.Filter != "" || a.FilterObjectID == 0 || a.FilterProcedure != tc.proc {
 			t.Errorf("%s: Manual = %+v, want procedure %q", tc.who, a, tc.proc)
 		}
 		merge := articles("filters_merge")
-		if len(merge) != 3 {
-			t.Fatalf("%s: merge articles = %v, want 3", tc.who, merge)
+		if len(merge) != 4 {
+			t.Fatalf("%s: merge articles = %v, want 4", tc.who, merge)
+		}
+		for _, a := range []*Article{tran["Syn"], merge["Syn"]} {
+			if a == nil || a.Type != "synonym schema only" || !a.SchemaOnly {
+				t.Errorf("%s: Syn = %+v, want a synonym schema only article", tc.who, a)
+			}
 		}
 		for article, want := range map[string][]ArticleJoinFilter{
 			"Parent": nil,

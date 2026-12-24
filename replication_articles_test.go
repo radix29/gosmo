@@ -54,6 +54,27 @@ func TestArticlesFilterProcedure(t *testing.T) {
 	}
 }
 
+// The codes sp_addarticle stores for the two kinds, as measured on SQL Server 2025.
+func TestArticlesNameSynonymAndAggregateTypes(t *testing.T) {
+	f := gosmotest.New(t)
+	f.On("OBJECT_ID(@p1, N'U')", gosmotest.Sets(gosmotest.Set{Columns: []string{"tran", "merge"}, Rows: [][]any{{true, false}}}))
+	f.On("FROM   dbo.syspublications", gosmotest.Sets(gosmotest.Set{Columns: make([]string, 23), Rows: [][]any{{
+		int64(1), "pub", "", int64(0), int64(0), int64(1), int64(336), int64(3),
+		true, true, false, false, int64(1), true, "", false, "", "", false, true, false, false, false}}}))
+	agg, syn := articleRow("Agg", 96, "", 0, ""), articleRow("Syn", 160, "", 0, "")
+	agg[2], syn[2] = true, true
+	f.On("FROM   dbo.sysarticles AS a", gosmotest.Sets(gosmotest.Set{Columns: articleColumns, Rows: [][]any{agg, syn}}))
+	arts, err := onlyPublication(t, f).Articles(context.Background())
+	if err != nil || len(arts) != 2 {
+		t.Fatalf("Articles = %+v, %v; want 2", arts, err)
+	}
+	for i, want := range []string{"aggregate schema only", "synonym schema only"} {
+		if a := arts[i]; a.Type != want || !a.SchemaOnly {
+			t.Errorf("%s: Type, SchemaOnly = %q, %v; want %q, true", a.Name, a.Type, a.SchemaOnly, want)
+		}
+	}
+}
+
 func mergeArticlesFake(t *testing.T, joins gosmotest.Responder) *gosmotest.Fake {
 	f := gosmotest.New(t)
 	f.On("OBJECT_ID(@p1, N'U')", gosmotest.Sets(gosmotest.Set{Columns: []string{"tran", "merge"}, Rows: [][]any{{false, true}}}))
