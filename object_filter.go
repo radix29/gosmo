@@ -182,12 +182,7 @@ func keepLocal[T any](items []T, err error, f ObjectFilter, cols filterColumns, 
 				return true
 			}
 		}
-		for _, c := range bySchema {
-			if !MatchText(c.Op, schema, c.Value) {
-				return true
-			}
-		}
-		return false
+		return slices.ContainsFunc(bySchema, func(c TextCriterion) bool { return !MatchText(c.Op, schema, c.Value) })
 	}), nil
 }
 

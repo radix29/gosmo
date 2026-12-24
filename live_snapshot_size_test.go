@@ -63,11 +63,11 @@ func TestLiveSnapshotSizeOnDisk(t *testing.T) {
 
 	// Without VIEW SERVER STATE the DMV is refused (Msg 300); the read must
 	// still list the files, with the footprint unknown.
-	db.ExecContext(ctx, "IF SUSER_ID('"+login+"') IS NOT NULL DROP LOGIN ["+login+"]")
+	liveDropLogin(t, db, login)
 	if _, err := db.ExecContext(ctx, "CREATE LOGIN ["+login+"] WITH PASSWORD = '"+pass+"', CHECK_POLICY = OFF"); err != nil {
 		t.Fatalf("create login: %v", err)
 	}
-	t.Cleanup(func() { db.ExecContext(context.Background(), "DROP LOGIN ["+login+"]") })
+	t.Cleanup(func() { liveDropLogin(t, db, login) })
 	if _, err := db.ExecContext(ctx, "GRANT VIEW ANY DEFINITION TO ["+login+"]"); err != nil {
 		t.Fatalf("grant: %v", err)
 	}

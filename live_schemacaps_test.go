@@ -11,7 +11,6 @@
 package gosmo
 
 import (
-	"context"
 	"testing"
 )
 
@@ -25,11 +24,11 @@ func TestLiveSchemaCapabilitiesSeeAGrantTheDatabaseScopeCannot(t *testing.T) {
 	d, drop := liveScratchDB(t, db, ctx, "gosmo_schemacaps_live")
 	defer drop()
 
-	db.ExecContext(ctx, "IF SUSER_ID('"+login+"') IS NOT NULL DROP LOGIN ["+login+"]")
+	liveDropLogin(t, db, login)
 	if _, err := db.ExecContext(ctx, "CREATE LOGIN ["+login+"] WITH PASSWORD = '"+pass+"', CHECK_POLICY = OFF"); err != nil {
 		t.Fatalf("create login: %v", err)
 	}
-	defer db.ExecContext(context.Background(), "DROP LOGIN ["+login+"]")
+	defer liveDropLogin(t, db, login)
 
 	liveExecIn(t, d, ctx,
 		`CREATE SCHEMA app`,

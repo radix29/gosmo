@@ -1,6 +1,7 @@
 package gosmo
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 	"time"
@@ -310,12 +311,8 @@ type qsReportSpec struct {
 // cannot disagree with the query. It validates nothing: an unknown metric or
 // statistic is returned as given and refused by the read.
 func (o QueryStoreReportOptions) Effective() QueryStoreReportOptions {
-	if o.Metric == "" {
-		o.Metric = QSMetricDuration
-	}
-	if o.Statistic == "" {
-		o.Statistic = QSStatAvg
-	}
+	o.Metric = cmp.Or(o.Metric, QSMetricDuration)
+	o.Statistic = cmp.Or(o.Statistic, QSStatAvg)
 	if o.To.IsZero() {
 		o.To = time.Now()
 	}

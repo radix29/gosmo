@@ -567,3 +567,18 @@ func sortedNames[K ~string, V any](m map[K]V) []string {
 	slices.Sort(names)
 	return names
 }
+
+// listedByName picks name out of a list read of d, for a kind with no
+// by-name query; kind names it in an error.
+func listedByName[T any](ctx context.Context, d *Database, kind string, list func(context.Context) ([]*T, error),
+	name string, key func(*T) string) (*T, error) {
+	items, err := list(ctx)
+	if err != nil {
+		return nil, err
+	}
+	v, err := matchName(items, name, key)
+	if err != nil {
+		return nil, fmt.Errorf("gosmo: %s %q in database %q: %w", kind, name, d.Name, err)
+	}
+	return v, nil
+}

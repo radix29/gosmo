@@ -266,9 +266,7 @@ func TestLiveReplicationMonitorAccess(t *testing.T) {
 		if _, err := db.ExecContext(ctx, "USE distribution; DROP USER IF EXISTS "+QuoteName(login)); err != nil {
 			t.Errorf("drop user: %v", err)
 		}
-		if _, err := db.ExecContext(ctx, "DROP LOGIN "+QuoteName(login)); err != nil {
-			t.Errorf("drop login: %v", err)
-		}
+		liveDropLogin(t, db, login)
 	})
 
 	other := liveOpenAs(t, login, pass)

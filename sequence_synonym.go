@@ -1,6 +1,7 @@
 package gosmo
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"fmt"
@@ -222,9 +223,7 @@ func sequenceBounds(increment, minValue, maxValue string) (inc, lo, hi *big.Int,
 
 // CreateSequence creates a new sequence in the database.
 func (d *Database) CreateSequence(ctx context.Context, req CreateSequenceRequest) (*Sequence, error) {
-	if req.DataType == "" {
-		req.DataType = DataTypeBigInt
-	}
+	req.DataType = cmp.Or(req.DataType, DataTypeBigInt)
 	if !validDataType(req.DataType) {
 		return nil, invalidf("gosmo: create sequence %q: unrecognized data type %q", req.Name, req.DataType)
 	}

@@ -517,15 +517,7 @@ func (d *Database) Publications(ctx context.Context) ([]*Publication, error) {
 
 // PublicationByName returns d's publication called name, of either kind.
 func (d *Database) PublicationByName(ctx context.Context, name string) (*Publication, error) {
-	pubs, err := d.Publications(ctx)
-	if err != nil {
-		return nil, err
-	}
-	p, err := matchName(pubs, name, func(p *Publication) string { return p.Name })
-	if err != nil {
-		return nil, fmt.Errorf("gosmo: publication %q in database %q: %w", name, d.Name, err)
-	}
-	return p, nil
+	return listedByName(ctx, d, "publication", d.Publications, name, func(p *Publication) string { return p.Name })
 }
 
 // LocalPublications returns the publications of every published database

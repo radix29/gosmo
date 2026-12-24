@@ -6,6 +6,7 @@ package gosmo
 // are in agent_job_step.go and its run history in agent_job_history.go.
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"fmt"
@@ -468,10 +469,7 @@ func (s *Server) CreateJob(ctx context.Context, req CreateJobRequest) (*Job, err
 	if req.Name == "" {
 		return nil, invalidf("gosmo: create job: name is required")
 	}
-	category := req.Category
-	if category == "" {
-		category = "[Uncategorized (Local)]"
-	}
+	category := cmp.Or(req.Category, "[Uncategorized (Local)]")
 	// @p1, the job name, serves both procedures.
 	args := []any{req.Name, req.Description, category}
 	q := fmt.Sprintf(

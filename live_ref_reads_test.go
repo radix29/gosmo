@@ -70,11 +70,11 @@ func TestLiveRefReadsLogin(t *testing.T) {
 	t.Cleanup(drop)
 	s := d.server
 	const loginName = "gosmo_ref_reads_login"
-	_, _ = db.ExecContext(ctx, "IF SUSER_ID('"+loginName+"') IS NOT NULL DROP LOGIN ["+loginName+"]")
+	liveDropLogin(t, db, loginName)
 	if _, err := s.CreateLogin(ctx, CreateLoginRequest{Name: loginName, Password: "Gosmo#Ref#Reads#9", CheckPolicy: new(false)}); err != nil {
 		t.Fatalf("CreateLogin: %v", err)
 	}
-	t.Cleanup(func() { _, _ = db.ExecContext(context.Background(), "DROP LOGIN ["+loginName+"]") })
+	t.Cleanup(func() { liveDropLogin(t, db, loginName) })
 	ref := s.LoginRef(loginName)
 	if err := ref.MapToDatabase(ctx, d.Name, "u_ref", ""); err != nil {
 		t.Fatalf("MapToDatabase: %v", err)

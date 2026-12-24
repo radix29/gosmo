@@ -35,7 +35,7 @@ func TestLiveScriptServerRoleHiddenOwner(t *testing.T) {
 	}
 	for _, l := range []string{owner, reader} {
 		exec("CREATE LOGIN " + l + " WITH PASSWORD = N'" + pass + "', CHECK_POLICY = OFF")
-		defer drop("DROP LOGIN " + l)
+		defer liveDropLogin(t, db, l)
 	}
 	exec("CREATE SERVER ROLE " + role + " AUTHORIZATION " + owner)
 	defer drop("DROP SERVER ROLE " + role)
@@ -92,7 +92,7 @@ func TestLiveScriptServerRoleHiddenMembers(t *testing.T) {
 	}
 	for _, l := range []string{first, second, reader} { // reader is dropped first: its grant on LOGIN::first blocks that drop
 		exec("CREATE LOGIN " + l + " WITH PASSWORD = N'" + pass + "', CHECK_POLICY = OFF")
-		defer drop("DROP LOGIN " + l)
+		defer liveDropLogin(t, db, l)
 	}
 	for _, r := range []string{nested, role} {
 		exec("CREATE SERVER ROLE " + r + " AUTHORIZATION sa")
@@ -155,11 +155,7 @@ func TestLiveScriptDatabaseRoleHiddenMembers(t *testing.T) {
 	if _, err := db.ExecContext(ctx, "CREATE LOGIN "+reader+" WITH PASSWORD = N'"+pass+"', CHECK_POLICY = OFF"); err != nil {
 		t.Fatal(err)
 	}
-	defer func() {
-		if _, err := db.ExecContext(ctx, "DROP LOGIN "+reader); err != nil {
-			t.Errorf("cleanup: %v", err)
-		}
-	}()
+	defer liveDropLogin(t, db, reader)
 	liveExecIn(t, src, ctx,
 		"CREATE USER u1 WITHOUT LOGIN", "CREATE USER u2 WITHOUT LOGIN",
 		"CREATE ROLE nested AUTHORIZATION dbo", "CREATE ROLE ops AUTHORIZATION dbo",

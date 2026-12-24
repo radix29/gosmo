@@ -203,9 +203,7 @@ func TestLiveFullText(t *testing.T) {
 		t.Fatalf("create login: %v", err)
 	}
 	t.Cleanup(func() {
-		if _, err := db.ExecContext(ctx, "DROP LOGIN "+QuoteName(login)); err != nil {
-			t.Errorf("drop login: %v", err)
-		}
+		liveDropLogin(t, db, login)
 	})
 	liveExecIn(t, d, ctx, "CREATE USER "+QuoteName(login), "GRANT SELECT, VIEW DEFINITION TO "+QuoteName(login))
 	other := liveOpenAs(t, login, pass)

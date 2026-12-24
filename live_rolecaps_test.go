@@ -36,7 +36,7 @@ func TestLiveRoleCapabilitiesMatchWhatTheServerEnforces(t *testing.T) {
 				"DROP SERVER ROLE ["+r+"] END")
 		}
 		for _, l := range []string{login, member} {
-			db.ExecContext(context.Background(), "IF SUSER_ID('"+l+"') IS NOT NULL DROP LOGIN ["+l+"]")
+			liveDropLogin(t, db, l)
 		}
 	}
 	clean()

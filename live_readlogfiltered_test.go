@@ -13,7 +13,6 @@
 package gosmo
 
 import (
-	"context"
 	"strings"
 	"testing"
 	"time"
@@ -104,12 +103,11 @@ func TestLiveReadLogWithoutSysadmin(t *testing.T) {
 	t.Cleanup(done)
 	s := &Server{db: db}
 	const login, pass = "gosmo_live_readlog", "Pw!gosmo_live_readlog1"
-	c := context.Background()
-	db.ExecContext(c, "IF SUSER_ID(N'"+login+"') IS NOT NULL DROP LOGIN ["+login+"]")
+	liveDropLogin(t, db, login)
 	if _, err := db.ExecContext(ctx, "CREATE LOGIN ["+login+"] WITH PASSWORD = N'"+pass+"', CHECK_POLICY = OFF"); err != nil {
 		t.Fatalf("create login: %v", err)
 	}
-	t.Cleanup(func() { db.ExecContext(c, "DROP LOGIN ["+login+"]") })
+	t.Cleanup(func() { liveDropLogin(t, db, login) })
 	pool := liveOpenAs(t, login, pass)
 	t.Cleanup(func() { pool.Close() })
 	restricted := &Server{db: pool}

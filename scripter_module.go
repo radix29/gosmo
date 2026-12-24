@@ -263,12 +263,7 @@ func buildsFloat16Vector(def string) bool {
 	if !executesDynamicSQL.MatchString(codeOnly(def)) {
 		return false
 	}
-	for _, text := range stringLiterals(def) {
-		if usesFloat16Vector(text) || buildsFloat16Vector(text) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(stringLiterals(def), func(text string) bool { return usesFloat16Vector(text) || buildsFloat16Vector(text) })
 }
 
 // concatenatesLiterals matches the code between two string literals that

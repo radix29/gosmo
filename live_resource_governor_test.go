@@ -230,11 +230,11 @@ func TestLiveResourceGovernorInvisibleToALoginWithoutRights(t *testing.T) {
 	db, ctx, done := liveDB(t)
 	t.Cleanup(done)
 
-	db.ExecContext(ctx, "IF SUSER_ID('"+liveRGLogin+"') IS NOT NULL DROP LOGIN ["+liveRGLogin+"]")
+	liveDropLogin(t, db, liveRGLogin)
 	if _, err := db.ExecContext(ctx, "CREATE LOGIN ["+liveRGLogin+"] WITH PASSWORD = '"+liveRGPassword+"', CHECK_POLICY = OFF"); err != nil {
 		t.Fatalf("create login: %v", err)
 	}
-	t.Cleanup(func() { db.ExecContext(context.Background(), "DROP LOGIN ["+liveRGLogin+"]") })
+	t.Cleanup(func() { liveDropLogin(t, db, liveRGLogin) })
 
 	pool := liveOpenAs(t, liveRGLogin, liveRGPassword)
 	t.Cleanup(func() { pool.Close() })

@@ -3,6 +3,7 @@ package gosmo
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -312,12 +313,7 @@ func hasLOBColumn(cols []*Column) bool {
 }
 
 func hasFileStreamColumn(cols []*Column) bool {
-	for _, c := range cols {
-		if c.IsFileStream {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(cols, func(c *Column) bool { return c.IsFileStream })
 }
 
 // scriptEdgeConstraint renders the ALTER TABLE … ADD CONSTRAINT … CONNECTION

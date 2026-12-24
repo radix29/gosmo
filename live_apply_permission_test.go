@@ -13,7 +13,6 @@
 package gosmo
 
 import (
-	"context"
 	"testing"
 )
 
@@ -125,7 +124,7 @@ func TestLiveApplyPermissionServer(t *testing.T) {
 	if _, err := db.ExecContext(ctx, `CREATE LOGIN `+QuoteName(login)+` WITH PASSWORD = 'Ap-Pa55-word!', CHECK_POLICY = OFF`); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { db.ExecContext(context.Background(), `DROP LOGIN `+QuoteName(login)) })
+	t.Cleanup(func() { liveDropLogin(t, db, login) })
 
 	sec := Securable{Class: SecurableServer}
 	if err := srv.ApplyPermission(ctx, VerbGrant, sec, ServerPermission("VIEW SERVER STATE"), login, PermissionOptions{}); err != nil {

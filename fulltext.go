@@ -269,15 +269,7 @@ ORDER  BY c.name`)
 
 // CatalogByName returns the database's full-text catalog called name.
 func (ft FullText) CatalogByName(ctx context.Context, name string) (*FullTextCatalog, error) {
-	cats, err := ft.Catalogs(ctx)
-	if err != nil {
-		return nil, err
-	}
-	c, err := matchName(cats, name, func(c *FullTextCatalog) string { return c.Name })
-	if err != nil {
-		return nil, fmt.Errorf("gosmo: full-text catalog %q in database %q: %w", name, ft.db.Name, err)
-	}
-	return c, nil
+	return listedByName(ctx, ft.db, "full-text catalog", ft.Catalogs, name, func(c *FullTextCatalog) string { return c.Name })
 }
 
 // Indexes returns the full-text indexes the catalog holds — SSMS's catalog
@@ -331,15 +323,7 @@ ORDER  BY name`)
 
 // StoplistByName returns the database's stoplist called name.
 func (ft FullText) StoplistByName(ctx context.Context, name string) (*FullTextStoplist, error) {
-	lists, err := ft.Stoplists(ctx)
-	if err != nil {
-		return nil, err
-	}
-	l, err := matchName(lists, name, func(l *FullTextStoplist) string { return l.Name })
-	if err != nil {
-		return nil, fmt.Errorf("gosmo: full-text stoplist %q in database %q: %w", name, ft.db.Name, err)
-	}
-	return l, nil
+	return listedByName(ctx, ft.db, "full-text stoplist", ft.Stoplists, name, func(l *FullTextStoplist) string { return l.Name })
 }
 
 // Stopwords returns the stoplist's words, by language then word.
@@ -405,15 +389,7 @@ ORDER  BY name`)
 
 // SearchPropertyListByName returns the database's search property list called name.
 func (ft FullText) SearchPropertyListByName(ctx context.Context, name string) (*SearchPropertyList, error) {
-	lists, err := ft.SearchPropertyLists(ctx)
-	if err != nil {
-		return nil, err
-	}
-	p, err := matchName(lists, name, func(p *SearchPropertyList) string { return p.Name })
-	if err != nil {
-		return nil, fmt.Errorf("gosmo: search property list %q in database %q: %w", name, ft.db.Name, err)
-	}
-	return p, nil
+	return listedByName(ctx, ft.db, "search property list", ft.SearchPropertyLists, name, func(p *SearchPropertyList) string { return p.Name })
 }
 
 // Properties returns the list's properties in name order.

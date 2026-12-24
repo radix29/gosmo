@@ -312,11 +312,7 @@ func buildDatabaseAuditSpecificationScript(s *DatabaseAuditSpecification, opts S
 // ScriptDatabaseScopedCredential generates the CREATE (or DROP) script for
 // one database-scoped credential.
 func (sc *Scripter) ScriptDatabaseScopedCredential(ctx context.Context, name string) (string, error) {
-	c, err := sc.db.DatabaseScopedCredentialByName(ctx, name)
-	if err != nil {
-		return "", err
-	}
-	return buildDatabaseScopedCredentialScript(c, sc.opts), nil
+	return scriptNamed(ctx, name, sc.db.DatabaseScopedCredentialByName, buildDatabaseScopedCredentialScript, sc.opts)
 }
 
 // buildDatabaseScopedCredentialScript assembles one database-scoped
@@ -412,11 +408,7 @@ func buildCertificateScript(c *Certificate, encoded []byte, opts ScriptOptions) 
 // server's filesystem or an EKM provider. So CREATE is the generated form with
 // the key's algorithm and owner, and says the result is a new key pair.
 func (sc *Scripter) ScriptAsymmetricKey(ctx context.Context, name string) (string, error) {
-	k, err := sc.db.AsymmetricKeyByName(ctx, name)
-	if err != nil {
-		return "", err
-	}
-	return buildAsymmetricKeyScript(k, sc.opts), nil
+	return scriptNamed(ctx, name, sc.db.AsymmetricKeyByName, buildAsymmetricKeyScript, sc.opts)
 }
 
 // buildAsymmetricKeyScript assembles one asymmetric key's script. DROP
@@ -470,11 +462,7 @@ func buildAsymmetricKeyScript(k *AsymmetricKey, opts ScriptOptions) string {
 // the algorithm, owner and every ENCRYPTION BY the key has now — passwords
 // as placeholders — and says the result is a new key.
 func (sc *Scripter) ScriptSymmetricKey(ctx context.Context, name string) (string, error) {
-	k, err := sc.db.SymmetricKeyByName(ctx, name)
-	if err != nil {
-		return "", err
-	}
-	return buildSymmetricKeyScript(k, sc.opts), nil
+	return scriptNamed(ctx, name, sc.db.SymmetricKeyByName, buildSymmetricKeyScript, sc.opts)
 }
 
 // buildSymmetricKeyScript assembles one symmetric key's script. DROP
@@ -603,11 +591,7 @@ func buildSecurityPolicyScript(p *SecurityPolicy, opts ScriptOptions) string {
 // ScriptColumnMasterKey generates the CREATE (or DROP) script for one
 // Always Encrypted column master key.
 func (sc *Scripter) ScriptColumnMasterKey(ctx context.Context, name string) (string, error) {
-	k, err := sc.db.ColumnMasterKeyByName(ctx, name)
-	if err != nil {
-		return "", err
-	}
-	return buildColumnMasterKeyScript(k, sc.opts), nil
+	return scriptNamed(ctx, name, sc.db.ColumnMasterKeyByName, buildColumnMasterKeyScript, sc.opts)
 }
 
 // buildColumnMasterKeyScript assembles one column master key's script. A key
@@ -633,11 +617,7 @@ func buildColumnMasterKeyScript(k *ColumnMasterKey, opts ScriptOptions) string {
 // ScriptColumnEncryptionKey generates the CREATE (or DROP) script for one
 // Always Encrypted column encryption key.
 func (sc *Scripter) ScriptColumnEncryptionKey(ctx context.Context, name string) (string, error) {
-	k, err := sc.db.ColumnEncryptionKeyByName(ctx, name)
-	if err != nil {
-		return "", err
-	}
-	return buildColumnEncryptionKeyScript(k, sc.opts), nil
+	return scriptNamed(ctx, name, sc.db.ColumnEncryptionKeyByName, buildColumnEncryptionKeyScript, sc.opts)
 }
 
 // buildColumnEncryptionKeyScript assembles one column encryption key's

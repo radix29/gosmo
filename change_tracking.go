@@ -1,6 +1,7 @@
 package gosmo
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"fmt"
@@ -100,10 +101,7 @@ func buildSetChangeTrackingStatement(dbName string, info ChangeTrackingInfo) (st
 	if !info.Enabled {
 		return fmt.Sprintf("ALTER DATABASE %s SET CHANGE_TRACKING = OFF", db), nil
 	}
-	unit := info.RetentionUnit
-	if unit == "" {
-		unit = ChangeTrackingDays
-	}
+	unit := cmp.Or(info.RetentionUnit, ChangeTrackingDays)
 	if !changeTrackingRetentionUnits[unit] {
 		return "", invalidf("gosmo: set change tracking: unrecognized retention unit %q", unit)
 	}

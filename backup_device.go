@@ -1,6 +1,7 @@
 package gosmo
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"fmt"
@@ -123,9 +124,7 @@ func (s *Server) CreateBackupDevice(ctx context.Context, req CreateBackupDeviceR
 	if physicalName == "" {
 		return nil, invalidf("gosmo: create backup device %q: physical name is required", name)
 	}
-	if devType == "" {
-		devType = BackupDeviceDisk
-	}
+	devType = cmp.Or(devType, BackupDeviceDisk)
 
 	const stmt = "EXEC sp_addumpdevice @devtype = @p1, @logicalname = @p2, @physicalname = @p3"
 	if _, err := s.exec(ctx, stmt, string(devType), name, physicalName); err != nil {

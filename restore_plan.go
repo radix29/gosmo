@@ -164,9 +164,7 @@ func (r RestoreRelocation) Moves(files []*BackupFile, source, target string) []R
 			ext = ""
 		case f.Type == BackupFileLog:
 			dir = logDir
-			if ext == "" {
-				ext = ".ldf"
-			}
+			ext = cmp.Or(ext, ".ldf")
 		case ext == "":
 			ext = ".ndf"
 		}

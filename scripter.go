@@ -1,6 +1,9 @@
 package gosmo
 
-import "strings"
+import (
+	"context"
+	"strings"
+)
 
 // ============================================================
 // Scripter  (mirrors Microsoft.SqlServer.Management.Smo.Scripter)
@@ -176,4 +179,15 @@ func (sc *Scripter) DatabaseContext() string { return scriptUse(sc.db.Name) }
 // NewScripter creates a Scripter for the given database.
 func NewScripter(db *Database, opts ScriptOptions) *Scripter {
 	return &Scripter{db: db, opts: opts}
+}
+
+// scriptNamed scripts the object find returns for name, for a kind whose
+// script is built from the object alone.
+func scriptNamed[T any](ctx context.Context, name string, find func(context.Context, string) (T, error),
+	build func(T, ScriptOptions) string, opts ScriptOptions) (string, error) {
+	o, err := find(ctx, name)
+	if err != nil {
+		return "", err
+	}
+	return build(o, opts), nil
 }

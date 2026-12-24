@@ -111,7 +111,7 @@ EXEC sp_configure 'show advanced options', %d; RECONFIGURE;`, adv))
 	exec("EXEC msdb.dbo.sysmail_add_principalprofile_sp @principal_name = N'public', @profile_name = @p1, @is_default = 1",
 		liveMailProfile)
 
-	db.ExecContext(ctx, "IF SUSER_ID(@p1) IS NOT NULL DROP LOGIN ["+liveMailLogin+"]", liveMailLogin)
+	liveDropLogin(t, db, liveMailLogin)
 	exec("CREATE LOGIN [" + liveMailLogin + "] WITH PASSWORD = '" + liveMailPassword + "', CHECK_POLICY = OFF")
 	cleanup("DROP LOGIN [" + liveMailLogin + "]")
 	exec("EXEC msdb.sys.sp_executesql N'CREATE USER [" + liveMailLogin + "] FOR LOGIN [" + liveMailLogin + "]; " +
@@ -122,7 +122,7 @@ EXEC sp_configure 'show advanced options', %d; RECONFIGURE;`, adv))
 
 	// msdb db_datareader: no sysadmin, so the views would show it nothing,
 	// but SELECT on the base tables.
-	db.ExecContext(ctx, "IF SUSER_ID(@p1) IS NOT NULL DROP LOGIN ["+liveMailReader+"]", liveMailReader)
+	liveDropLogin(t, db, liveMailReader)
 	exec("CREATE LOGIN [" + liveMailReader + "] WITH PASSWORD = '" + liveMailPassword + "', CHECK_POLICY = OFF")
 	cleanup("DROP LOGIN [" + liveMailReader + "]")
 	exec("EXEC msdb.sys.sp_executesql N'CREATE USER [" + liveMailReader + "] FOR LOGIN [" + liveMailReader + "]; " +
@@ -652,7 +652,7 @@ EXEC sp_configure 'show advanced options', %d; RECONFIGURE;`, adv))
 	}
 
 	// Grants: public default, and a private one to an msdb user.
-	db.ExecContext(ctx, "IF SUSER_ID(@p1) IS NOT NULL DROP LOGIN ["+liveMailLogin+"]", liveMailLogin)
+	liveDropLogin(t, db, liveMailLogin)
 	exec("CREATE LOGIN [" + liveMailLogin + "] WITH PASSWORD = '" + liveMailPassword + "', CHECK_POLICY = OFF")
 	cleanup("DROP LOGIN [" + liveMailLogin + "]")
 	exec("EXEC msdb.sys.sp_executesql N'CREATE USER [" + liveMailLogin + "] FOR LOGIN [" + liveMailLogin + "]'")

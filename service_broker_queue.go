@@ -13,6 +13,7 @@ package gosmo
 // which is what ALTER QUEUE below exists for.
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -518,10 +519,7 @@ func mirrorQueueChanges(ctx context.Context, q *BrokerQueue, s QueueChanges) {
 		// statement, and only a re-read can say which principal that was, so
 		// the receiver keeps the one it had.
 		if !strings.EqualFold(a.ExecuteAs, QueueExecuteAsSelf) {
-			executeAs := a.ExecuteAs
-			if executeAs == "" {
-				executeAs = QueueExecuteAsOwner
-			}
+			executeAs := cmp.Or(a.ExecuteAs, QueueExecuteAsOwner)
 			setIfApplied(ctx, &q.ActivationExecuteAs, executeAs)
 		}
 	}

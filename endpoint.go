@@ -16,6 +16,7 @@ package gosmo
 // creating it.
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -174,9 +175,7 @@ func (spec CreateDatabaseMirroringEndpointRequest) normalized() (CreateDatabaseM
 	if strings.TrimSpace(spec.Name) == "" {
 		return spec, invalidf("endpoint has no name")
 	}
-	if spec.Port == 0 {
-		spec.Port = 5022
-	}
+	spec.Port = cmp.Or(spec.Port, 5022)
 	if spec.Port < 1 || spec.Port > 65535 {
 		return spec, invalidf("endpoint port %d out of range 1-65535", spec.Port)
 	}
@@ -316,10 +315,7 @@ func (e *DatabaseMirroringEndpoint) GrantConnect(ctx context.Context, login stri
 
 // orElse returns s, or def when s is empty.
 func orElse(s, def string) string {
-	if s == "" {
-		return def
-	}
-	return s
+	return cmp.Or(s, def)
 }
 
 // ============================================================

@@ -34,7 +34,7 @@ func TestLiveTableDropSaysWhenDependentsAreHidden(t *testing.T) {
 	if _, err := db.ExecContext(ctx, "CREATE LOGIN "+login+" WITH PASSWORD = N'"+pass+"', CHECK_POLICY = OFF"); err != nil {
 		t.Fatalf("create login: %v", err)
 	}
-	defer db.ExecContext(ctx, "DROP LOGIN "+login)
+	defer liveDropLogin(t, db, login)
 	liveExecIn(t, d, ctx, "CREATE USER "+login+" FOR LOGIN "+login,
 		"ALTER ROLE db_datareader ADD MEMBER "+login)
 	defer liveExecIn(t, d, ctx, "DROP USER "+login)

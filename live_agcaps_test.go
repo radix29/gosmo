@@ -14,7 +14,6 @@
 package gosmo
 
 import (
-	"context"
 	"strings"
 	"testing"
 )
@@ -52,11 +51,11 @@ func TestLiveAvailabilityGroupCapabilitiesMatchWhatTheServerEnforces(t *testing.
 	const login = "gosmo_live_agcaps"
 	const pass = "P@ssw0rd_gosmo_live"
 
-	db.ExecContext(ctx, "IF SUSER_ID('"+login+"') IS NOT NULL DROP LOGIN ["+login+"]")
+	liveDropLogin(t, db, login)
 	if _, err := db.ExecContext(ctx, "CREATE LOGIN ["+login+"] WITH PASSWORD = '"+pass+"', CHECK_POLICY = OFF"); err != nil {
 		t.Fatalf("create login: %v", err)
 	}
-	defer db.ExecContext(context.Background(), "DROP LOGIN ["+login+"]")
+	defer liveDropLogin(t, db, login)
 
 	for _, stmt := range []string{
 		"GRANT ALTER ANY AVAILABILITY GROUP TO [" + login + "]",

@@ -330,12 +330,11 @@ func TestLiveFileVolumesHiddenWithoutViewServerState(t *testing.T) {
 	db, ctx, done := liveDB(t)
 	t.Cleanup(done)
 	const login, pass = "gosmo_live_space_nvss", "Pw!gosmo_live_space_nvss1"
-	c := context.Background()
-	db.ExecContext(c, "IF SUSER_ID(N'"+login+"') IS NOT NULL DROP LOGIN ["+login+"]")
+	liveDropLogin(t, db, login)
 	if _, err := db.ExecContext(ctx, "CREATE LOGIN ["+login+"] WITH PASSWORD = N'"+pass+"', CHECK_POLICY = OFF"); err != nil {
 		t.Fatalf("create login: %v", err)
 	}
-	t.Cleanup(func() { db.ExecContext(c, "DROP LOGIN ["+login+"]") })
+	t.Cleanup(func() { liveDropLogin(t, db, login) })
 
 	pool := liveOpenAs(t, login, pass)
 	t.Cleanup(func() { pool.Close() })

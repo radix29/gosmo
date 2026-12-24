@@ -1,6 +1,7 @@
 package gosmo
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"fmt"
@@ -69,9 +70,7 @@ func (d *Database) ReadCollation(ctx context.Context) (string, error) {
 		return "", err
 	}
 	d.Collation = c
-	if d.CatalogCollation == "" {
-		d.CatalogCollation = c
-	}
+	d.CatalogCollation = cmp.Or(d.CatalogCollation, c)
 	return c, nil
 }
 

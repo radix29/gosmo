@@ -15,7 +15,6 @@
 package gosmo
 
 import (
-	"context"
 	"slices"
 	"strings"
 	"testing"
@@ -187,7 +186,7 @@ func TestLiveAPIPass(t *testing.T) {
 	t.Run("a role name holding a comma", func(t *testing.T) {
 		const login = "gosmo_apipass_login"
 		dropLogin := func() {
-			db.ExecContext(context.Background(), "IF SUSER_ID('"+login+"') IS NOT NULL DROP LOGIN ["+login+"]")
+			liveDropLogin(t, db, login)
 		}
 		dropLogin()
 		defer dropLogin()

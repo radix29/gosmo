@@ -277,21 +277,13 @@ func buildServerRoleScript(r *ServerRole, opts ScriptOptions) string {
 // ScriptCredential generates the CREATE (or DROP) script for one server-level
 // credential.
 func (sc *ServerScripter) ScriptCredential(ctx context.Context, name string) (string, error) {
-	c, err := sc.server.CredentialByName(ctx, name)
-	if err != nil {
-		return "", err
-	}
-	return buildCredentialScript(c, sc.opts), nil
+	return scriptNamed(ctx, name, sc.server.CredentialByName, buildCredentialScript, sc.opts)
 }
 
 // ScriptBackupDevice generates the CREATE (or DROP) script for one logical
 // backup device.
 func (sc *ServerScripter) ScriptBackupDevice(ctx context.Context, name string) (string, error) {
-	d, err := sc.server.BackupDeviceByName(ctx, name)
-	if err != nil {
-		return "", err
-	}
-	return buildBackupDeviceScript(d, sc.opts), nil
+	return scriptNamed(ctx, name, sc.server.BackupDeviceByName, buildBackupDeviceScript, sc.opts)
 }
 
 // buildBackupDeviceScript assembles one backup device's script.
@@ -505,11 +497,7 @@ func buildCredentialScript(c *Credential, opts ScriptOptions) string {
 
 // ScriptServerAudit generates the CREATE (or DROP) script for one server audit.
 func (sc *ServerScripter) ScriptServerAudit(ctx context.Context, name string) (string, error) {
-	a, err := sc.server.ServerAuditByName(ctx, name)
-	if err != nil {
-		return "", err
-	}
-	return buildServerAuditScript(a, sc.opts), nil
+	return scriptNamed(ctx, name, sc.server.ServerAuditByName, buildServerAuditScript, sc.opts)
 }
 
 // buildServerAuditScript assembles one server audit's script.

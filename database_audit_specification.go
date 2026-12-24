@@ -1,6 +1,7 @@
 package gosmo
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"fmt"
@@ -317,10 +318,7 @@ func (a DatabaseAuditAction) clause() (string, error) {
 	if err := validateAuditActionGroup(a.ActionName); err != nil {
 		return "", fmt.Errorf("invalid audit action: %w", err)
 	}
-	class := strings.ToUpper(strings.TrimSpace(a.ClassDesc))
-	if class == "" {
-		class = "OBJECT"
-	}
+	class := cmp.Or(strings.ToUpper(strings.TrimSpace(a.ClassDesc)), "OBJECT")
 	keyword, ok := auditSecurableClasses[class]
 	if !ok {
 		return "", invalidf("invalid audit securable class %q", a.ClassDesc)

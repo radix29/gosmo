@@ -55,7 +55,7 @@ func TestLiveJobReadsWithoutSysadmin(t *testing.T) {
 			"EXEC msdb.dbo.sp_delete_operator @name = N'"+operator+"'")
 		for login := range roles {
 			db.ExecContext(c, "USE msdb; IF USER_ID(N'"+login+"') IS NOT NULL DROP USER ["+login+"]")
-			db.ExecContext(c, "IF SUSER_ID(N'"+login+"') IS NOT NULL DROP LOGIN ["+login+"]")
+			liveDropLogin(t, db, login)
 		}
 	}
 	cleanup()

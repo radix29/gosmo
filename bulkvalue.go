@@ -1,6 +1,7 @@
 package gosmo
 
 import (
+	"cmp"
 	"database/sql/driver"
 	"errors"
 	"fmt"
@@ -309,9 +310,7 @@ func fitFraction(frac string, scale int) (string, bool) {
 }
 
 func decimalText(neg bool, intPart, frac string) string {
-	if intPart == "" {
-		intPart = "0"
-	}
+	intPart = cmp.Or(intPart, "0")
 	if neg {
 		intPart = "-" + intPart
 	}

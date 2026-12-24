@@ -1,6 +1,7 @@
 package gosmo
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"regexp"
@@ -67,10 +68,7 @@ type EventSessionDefinition struct {
 // Definition returns the session's definition — the round trip the
 // scripter and a Properties dialog both start from.
 func (es *EventSession) Definition() EventSessionDefinition {
-	latency := es.MaxDispatchLatency
-	if latency == 0 {
-		latency = XEInfinite
-	}
+	latency := cmp.Or(es.MaxDispatchLatency, XEInfinite)
 	return EventSessionDefinition{
 		Name:                es.Name,
 		Events:              slices.Clone(es.Events),

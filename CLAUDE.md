@@ -54,6 +54,9 @@ tests (gossms's `object` commands): a change to how gosmo sends a database read
 instance (details not in the repo; ask): create throwaway objects, exercise the
 write, drop them; never mutate pre-existing objects.
 
+- **A live test drops its login with `liveDropLogin`**: a bare `DROP LOGIN` fails
+  while a closed pool's session lingers, and the login left behind fails the
+  next run.
 - **`go vet ./...` does not compile the `livedb` tests** — the 2026-09-17 `Ref`
   rename silently broke 17 of them. Hence the `-tags livedb` line.
 - **Every write has an offline test of its exact statement.** Add the case to

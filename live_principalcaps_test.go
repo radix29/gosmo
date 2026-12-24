@@ -11,7 +11,6 @@
 package gosmo
 
 import (
-	"context"
 	"strings"
 	"testing"
 )
@@ -55,11 +54,11 @@ func TestLivePrincipalCapabilitiesMatchWhatTheServerEnforces(t *testing.T) {
 	defer drop()
 
 	for _, l := range []string{login, grantee} {
-		db.ExecContext(ctx, "IF SUSER_ID('"+l+"') IS NOT NULL DROP LOGIN ["+l+"]")
+		liveDropLogin(t, db, l)
 		if _, err := db.ExecContext(ctx, "CREATE LOGIN ["+l+"] WITH PASSWORD = '"+pass+"', CHECK_POLICY = OFF"); err != nil {
 			t.Fatalf("create login %s: %v", l, err)
 		}
-		defer db.ExecContext(context.Background(), "DROP LOGIN ["+l+"]")
+		defer liveDropLogin(t, db, l)
 	}
 
 	liveExecIn(t, d, ctx,

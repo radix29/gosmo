@@ -20,6 +20,7 @@ package gosmo
 // different object (the same reasoning as buildCredentialScript's).
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -496,10 +497,7 @@ func buildAssemblyScript(a *Assembly, opts ScriptOptions) string {
 		if a.Owner != "" {
 			fmt.Fprintf(sb, " AUTHORIZATION %s", QuoteName(a.Owner))
 		}
-		permSet := a.PermissionSet
-		if permSet == "" {
-			permSet = AssemblySafe
-		}
+		permSet := cmp.Or(a.PermissionSet, AssemblySafe)
 		fmt.Fprintf(sb, "\nFROM %s\nWITH PERMISSION_SET = %s;\nGO\n",
 			assemblyBinaryPlaceholder, permSet)
 		if !a.IsVisible {

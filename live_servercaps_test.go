@@ -64,9 +64,9 @@ func TestLiveServerCapabilitiesMatchWhatTheServerEnforces(t *testing.T) {
 	cleanup := func(stmt string) { db.ExecContext(context.Background(), stmt) }
 
 	for _, l := range []string{login, deniedLogin, freeLogin} {
-		db.ExecContext(ctx, "IF SUSER_ID('"+l+"') IS NOT NULL DROP LOGIN ["+l+"]")
+		liveDropLogin(t, db, l)
 		exec("CREATE LOGIN [" + l + "] WITH PASSWORD = '" + pass + "', CHECK_POLICY = OFF")
-		defer cleanup("DROP LOGIN [" + l + "]")
+		defer liveDropLogin(t, db, l)
 	}
 	for _, r := range []string{deniedRole, freeRole} {
 		db.ExecContext(ctx, "IF SUSER_ID('"+r+"') IS NOT NULL DROP SERVER ROLE ["+r+"]")

@@ -205,7 +205,7 @@ func TestLiveLeanListings(t *testing.T) {
 
 		const login = "gosmo_lean_login"
 		dropLogin := func() {
-			db.ExecContext(context.Background(), "IF SUSER_ID('"+login+"') IS NOT NULL DROP LOGIN ["+login+"]")
+			liveDropLogin(t, db, login)
 		}
 		dropLogin()
 		t.Cleanup(dropLogin)

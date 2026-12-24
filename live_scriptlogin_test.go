@@ -158,9 +158,7 @@ func TestLiveScriptedLoginKeepsAUserMapped(t *testing.T) {
 	script := strings.ReplaceAll(buildLoginScript(l, opts),
 		"N'<password, sysname, >'", "N'Sc0pe!Test#2026'")
 
-	if _, err := db.ExecContext(ctx, "DROP LOGIN "+QuoteName(login)); err != nil {
-		t.Fatalf("drop login: %v", err)
-	}
+	liveDropLogin(t, db, login)
 	if !orphaned() {
 		t.Fatal("dropping the login did not orphan its user; this server does not " +
 			"behave the way the SID clause assumes, and the assertion below would be vacuous")
