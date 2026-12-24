@@ -444,8 +444,8 @@ func (cfg *entraConfig) credentialSpec(authority, serverTenant string) entraCred
 		s.kind, s.clientID, s.user, s.password = credUsernamePassword, cfg.appClientID, cfg.user, cfg.password
 		//lint:ignore SA1019 azidentity deprecates ROPC for lacking MFA, but
 		// AuthEntraPassword is a supported gosmo auth mode, verified on Managed
-		// Instance. Tracked in gossms docs/open-threads.md § gosmo against
-		// azidentity removing the type.
+		// Instance. Tracked in OPEN-THREADS.md § azidentity: watch for
+		// the removal.
 		s.options = &azidentity.UsernamePasswordCredentialOptions{AdditionallyAllowedTenants: allowed,
 			DisableInstanceDiscovery: noDiscovery}
 	case azuread.ActiveDirectoryManagedIdentity:
@@ -518,8 +518,8 @@ func buildEntraCredential(s entraCredSpec) (azcore.TokenCredential, error) {
 		// deprecated type, which is the node SA1019 flags.
 		//lint:ignore SA1019 azidentity deprecates ROPC for lacking MFA, but
 		// AuthEntraPassword is a supported gosmo auth mode, verified on Managed
-		// Instance. Tracked in gossms docs/open-threads.md § gosmo against
-		// azidentity removing the type.
+		// Instance. Tracked in OPEN-THREADS.md § azidentity: watch for
+		// the removal.
 		opts := s.options.(*azidentity.UsernamePasswordCredentialOptions)
 		return azidentity.NewUsernamePasswordCredential(s.tenant, s.clientID, s.user, s.password, opts)
 	case credManagedIdentity:
