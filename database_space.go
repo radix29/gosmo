@@ -84,10 +84,8 @@ func (d *Database) SpaceReport(ctx context.Context) (SpaceReport, error) {
 	var dataPages, logPages, dataUsed, logUsed, ckpt, reserved, used, pages sql.NullInt64
 	var precreated sql.NullInt64
 	var precreatedRead bool
-	if err := d.queryRow(ctx, func(row *sql.Row) error {
-		return row.Scan(&dataPages, &logPages, &dataUsed, &logUsed, &ckpt, &precreated, &precreatedRead,
-			&reserved, &used, &pages)
-	}, q); err != nil {
+	if err := d.queryRowScan(ctx, q, nil, &dataPages, &logPages, &dataUsed, &logUsed, &ckpt, &precreated, &precreatedRead,
+		&reserved, &used, &pages); err != nil {
 		return SpaceReport{}, fmt.Errorf("gosmo: space report for %q: %w", d.Name, err)
 	}
 	r.DataFilesKB = dataPages.Int64 * 8
@@ -331,9 +329,7 @@ func (d *Database) LogSpace(ctx context.Context) (LogSpace, error) {
 	q := logSpaceQuery(vlfs)
 	var ls LogSpace
 	var vlfCount, activeCount sql.NullInt64
-	if err := d.queryRow(ctx, func(row *sql.Row) error {
-		return row.Scan(&ls.SizeKB, &ls.UsedKB, &ls.UsedPercent, &ls.ReuseWait, &vlfCount, &activeCount)
-	}, q); err != nil {
+	if err := d.queryRowScan(ctx, q, nil, &ls.SizeKB, &ls.UsedKB, &ls.UsedPercent, &ls.ReuseWait, &vlfCount, &activeCount); err != nil {
 		return LogSpace{}, fmt.Errorf("gosmo: log space for %q: %w", d.Name, err)
 	}
 	if vlfs {

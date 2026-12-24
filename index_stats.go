@@ -128,10 +128,8 @@ GROUP  BY ds.name, ds.type, pf.name, i.object_id, i.index_id`
 	info := &IndexStorageInfo{}
 	var dsType string
 	var fgOrPS string
-	err := db.queryRow(ctx, func(row *sql.Row) error {
-		return row.Scan(&fgOrPS, &dsType, &info.PartitionScheme, &info.PartitionColumn,
-			&info.RowCount, &info.UsedKB, &info.ReservedKB)
-	}, headerQ, idx.Name, table)
+	err := db.queryRowScan(ctx, headerQ, []any{idx.Name, table}, &fgOrPS, &dsType, &info.PartitionScheme, &info.PartitionColumn,
+		&info.RowCount, &info.UsedKB, &info.ReservedKB)
 	if err != nil {
 		return nil, fmt.Errorf("gosmo: storage info for index %q: %w", idx.Name, err)
 	}
@@ -151,7 +149,7 @@ FROM   sys.indexes i
 CROSS  APPLY sys.dm_db_index_physical_stats(DB_ID(), i.object_id, i.index_id, NULL, 'SAMPLED') s
 WHERE  ` + target + ` AND s.index_level = 0 AND s.alloc_unit_type_desc = N'IN_ROW_DATA'`
 	var avg sql.NullFloat64
-	if err := db.queryRow(ctx, func(row *sql.Row) error { return row.Scan(&avg) }, avgQ, idx.Name, table); err == nil {
+	if err := db.queryRowScan(ctx, avgQ, []any{idx.Name, table}, &avg); err == nil {
 		info.AvgRecordSize = avg.Float64
 	}
 

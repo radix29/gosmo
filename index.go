@@ -424,9 +424,7 @@ func (t *Table) DataSpace(ctx context.Context) (DataSpace, error) {
 	q := dataSpaceSelect("", "= @p1")
 
 	var ds DataSpace
-	err := t.db.queryRow(ctx, func(row *sql.Row) error {
-		return row.Scan(&ds.Name, &ds.IsPartitionScheme, &ds.IsDefaultFileGroup, &ds.PartitionColumn)
-	}, q, t.ObjectID)
+	err := t.db.queryRowScan(ctx, q, []any{t.ObjectID}, &ds.Name, &ds.IsPartitionScheme, &ds.IsDefaultFileGroup, &ds.PartitionColumn)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return DataSpace{}, nil

@@ -495,3 +495,8 @@ func (d *Database) queryRow(ctx context.Context, scan func(*sql.Row) error, q st
 	})
 	return err
 }
+
+// queryRowScan is Server.queryRowScan in d.
+func (d *Database) queryRowScan(ctx context.Context, q string, args []any, dest ...any) error {
+	return d.queryRow(ctx, func(row *sql.Row) error { return row.Scan(dest...) }, q, args...)
+}

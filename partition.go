@@ -430,9 +430,7 @@ WHERE  p.object_id = @p1`
 
 	info := &TableSpaceInfo{}
 	var fg sql.NullString
-	if err := t.db.queryRow(ctx, func(row *sql.Row) error {
-		return row.Scan(&info.ReservedKB, &info.DataKB, &info.IndexKB, &info.LOBKB, &info.UnusedKB, &fg)
-	}, q, t.ObjectID); err != nil {
+	if err := t.db.queryRowScan(ctx, q, []any{t.ObjectID}, &info.ReservedKB, &info.DataKB, &info.IndexKB, &info.LOBKB, &info.UnusedKB, &fg); err != nil {
 		return nil, fmt.Errorf("gosmo: space used for %s: %w", t.FullName(), err)
 	}
 	info.FileGroup = fg.String

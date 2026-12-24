@@ -409,9 +409,7 @@ func (spec *DatabaseAuditSpecification) SetEnabled(ctx context.Context, on bool)
 // rather than trusting the receiver, which may be a name-only handle.
 func (spec *DatabaseAuditSpecification) isEnabled(ctx context.Context) (bool, error) {
 	var enabled sql.NullBool
-	err := spec.db.queryRow(ctx, func(row *sql.Row) error {
-		return row.Scan(&enabled)
-	}, "SELECT is_state_enabled FROM sys.database_audit_specifications WHERE name = @p1", spec.Name)
+	err := spec.db.queryRowScan(ctx, "SELECT is_state_enabled FROM sys.database_audit_specifications WHERE name = @p1", []any{spec.Name}, &enabled)
 	if err != nil {
 		return false, rowErr(err, notFoundf("gosmo: database audit specification %q not found in %q", spec.Name, spec.db.Name),
 			fmt.Sprintf("read state of database audit specification %q", spec.Name))

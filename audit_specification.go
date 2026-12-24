@@ -222,9 +222,7 @@ func (spec *ServerAuditSpecification) SetEnabled(ctx context.Context, on bool) e
 // rather than trusting the receiver, which may be a name-only handle.
 func (spec *ServerAuditSpecification) isEnabled(ctx context.Context) (bool, error) {
 	var enabled sql.NullBool
-	err := spec.server.queryRow(ctx, func(row *sql.Row) error {
-		return row.Scan(&enabled)
-	}, "SELECT is_state_enabled FROM sys.server_audit_specifications WHERE name = @p1", spec.Name)
+	err := spec.server.queryRowScan(ctx, "SELECT is_state_enabled FROM sys.server_audit_specifications WHERE name = @p1", []any{spec.Name}, &enabled)
 	if err != nil {
 		return false, rowErr(err, notFoundf("gosmo: server audit specification %q not found", spec.Name),
 			fmt.Sprintf("read state of server audit specification %q", spec.Name))

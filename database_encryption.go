@@ -51,14 +51,12 @@ func (k *DatabaseEncryptionKey) Algorithm() string {
 func (d *Database) EncryptionKey(ctx context.Context) (*DatabaseEncryptionKey, error) {
 	k := &DatabaseEncryptionKey{}
 	var cert, asym sql.NullString
-	err := d.server.queryRow(ctx, func(row *sql.Row) error {
-		return row.Scan(&k.KeyAlgorithm, &k.KeyLength, &k.EncryptionState, &cert, &asym)
-	}, `
+	err := d.server.queryRowScan(ctx, `
 SELECT k.key_algorithm, k.key_length, k.encryption_state, c.name, a.name
 FROM   sys.dm_database_encryption_keys k
 LEFT   JOIN master.sys.certificates c ON c.thumbprint = k.encryptor_thumbprint
 LEFT   JOIN master.sys.asymmetric_keys a ON a.thumbprint = k.encryptor_thumbprint
-WHERE  k.database_id = DB_ID(@p1)`, d.Name)
+WHERE  k.database_id = DB_ID(@p1)`, []any{d.Name}, &k.KeyAlgorithm, &k.KeyLength, &k.EncryptionState, &cert, &asym)
 	if err != nil {
 		return nil, rowErr(err, notFoundf("gosmo: database %q has no encryption key", d.Name),
 			fmt.Sprintf("encryption key of %q", d.Name))

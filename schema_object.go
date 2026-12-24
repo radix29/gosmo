@@ -2,7 +2,6 @@ package gosmo
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"strings"
 )
@@ -103,8 +102,7 @@ func (d *Database) transferSchemaObject(ctx context.Context, what, class, target
 func (d *Database) refuseSameSchemaTransfer(ctx context.Context, what, targetSchema, schema, name string) error {
 	same := targetSchema == schema
 	if !same && strings.EqualFold(targetSchema, schema) {
-		err := d.queryRow(ctx, func(row *sql.Row) error { return row.Scan(&same) },
-			`SELECT CAST(CASE WHEN SCHEMA_ID(@p1) = SCHEMA_ID(@p2) THEN 1 ELSE 0 END AS bit)`, targetSchema, schema)
+		err := d.queryRowScan(ctx, `SELECT CAST(CASE WHEN SCHEMA_ID(@p1) = SCHEMA_ID(@p2) THEN 1 ELSE 0 END AS bit)`, []any{targetSchema, schema}, &same)
 		if err != nil {
 			return fmt.Errorf("gosmo: transfer %s %s to schema %s: %w", what, qualifiedName(schema, name), QuoteName(targetSchema), err)
 		}

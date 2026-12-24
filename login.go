@@ -178,14 +178,10 @@ WHERE  sp.name = @p1`
 	var isLocked, isExpired, isMustChange int
 	var pwdLastSet, lastLogin, badPasswordTime sql.NullTime
 
-	err := l.server.queryRow(ctx, func(row *sql.Row) error {
-		return row.Scan(
-			&isLocked, &isExpired, &isMustChange,
-			&det.IsPolicyChecked, &det.IsExpirationChecked,
-			&pwdLastSet, &lastLogin, &det.BadPasswordCount, &badPasswordTime,
-			&det.DefaultLanguage, &det.CredentialName, &det.ConnectSQLState,
-		)
-	}, q, l.Name)
+	err := l.server.queryRowScan(ctx, q, []any{l.Name}, &isLocked, &isExpired, &isMustChange,
+		&det.IsPolicyChecked, &det.IsExpirationChecked,
+		&pwdLastSet, &lastLogin, &det.BadPasswordCount, &badPasswordTime,
+		&det.DefaultLanguage, &det.CredentialName, &det.ConnectSQLState)
 	if err != nil {
 		return nil, rowErr(err, notFoundf("gosmo: login %q not found", l.Name),
 			fmt.Sprintf("login details for %q", l.Name))

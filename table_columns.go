@@ -448,12 +448,12 @@ type columnAttrs struct {
 func (t *Table) columnAttributes(ctx context.Context, name string) (columnAttrs, error) {
 	var a columnAttrs
 	var collation, mask sql.NullString
-	err := t.db.queryRow(ctx, func(row *sql.Row) error { return row.Scan(&collation, &a.sparse, &mask) }, `
+	err := t.db.queryRowScan(ctx, `
 SELECT c.collation_name, c.is_sparse, mc.masking_function
 FROM   sys.columns c
 LEFT   JOIN sys.masked_columns mc
        ON  mc.object_id = c.object_id AND mc.column_id = c.column_id AND mc.is_masked = 1
-WHERE  c.object_id = OBJECT_ID(@p1) AND c.name = @p2`, t.FullName(), name)
+WHERE  c.object_id = OBJECT_ID(@p1) AND c.name = @p2`, []any{t.FullName(), name}, &collation, &a.sparse, &mask)
 	a.collation = collation.String
 	// Stored with each quote already doubled; see Column.MaskingFunction.
 	a.mask = strings.ReplaceAll(mask.String, "''", "'")

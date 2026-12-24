@@ -152,16 +152,14 @@ func clrMethod(ctx context.Context, q catalogQuerier, m *clrModule, objectID int
 	}
 	var executeAs sql.NullString
 	var owner bool
-	err := q.queryRow(ctx, func(row *sql.Row) error {
-		return row.Scan(&m.assembly, &m.class, &m.method, &m.nullOnNull, &owner, &executeAs)
-	}, `
+	err := q.queryRowScan(ctx, `
 SELECT a.name, ISNULL(am.assembly_class, N''), am.assembly_method,
        `+nullOnNull+`,
        CAST(CASE WHEN am.execute_as_principal_id = -2 THEN 1 ELSE 0 END AS bit),
        `+principal+`(NULLIF(am.execute_as_principal_id, -2))
 FROM   `+modules+` am
 JOIN   `+assemblies+` a ON a.assembly_id = am.assembly_id
-WHERE  am.object_id = @p1`, objectID)
+WHERE  am.object_id = @p1`, []any{objectID}, &m.assembly, &m.class, &m.method, &m.nullOnNull, &owner, &executeAs)
 	if err != nil {
 		return err
 	}
@@ -251,13 +249,11 @@ func (d *Database) clrSchemaModule(ctx context.Context, keyword string, objectID
 	switch keyword {
 	case "TRIGGER":
 		var parentSchema, parent string
-		err := d.queryRow(ctx, func(row *sql.Row) error {
-			return row.Scan(&parentSchema, &parent, &m.insteadOf, &m.notForReplication)
-		}, `
+		err := d.queryRowScan(ctx, `
 SELECT OBJECT_SCHEMA_NAME(tr.parent_id), OBJECT_NAME(tr.parent_id),
        tr.is_instead_of_trigger, tr.is_not_for_replication
 FROM   sys.triggers tr
-WHERE  tr.object_id = @p1`, objectID)
+WHERE  tr.object_id = @p1`, []any{objectID}, &parentSchema, &parent, &m.insteadOf, &m.notForReplication)
 		if err != nil {
 			return m, err
 		}
@@ -379,7 +375,7 @@ WHERE  tr.name = @p1`,
 // trigger's object_id, and the rest names the catalog views of its scope on.
 func clrDDLTrigger(ctx context.Context, q catalogQuerier, name, on, find, modules, assemblies, principal, events string) (string, error) {
 	var objectID int
-	err := q.queryRow(ctx, func(row *sql.Row) error { return row.Scan(&objectID) }, find, name)
+	err := q.queryRowScan(ctx, find, []any{name}, &objectID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}

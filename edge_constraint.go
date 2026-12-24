@@ -136,8 +136,7 @@ ORDER  BY SCHEMA_NAME(ec.schema_id), OBJECT_NAME(ec.parent_object_id), ec.name`,
 		return nil, false, err
 	}
 	var seesAll bool
-	if err := t.db.queryRow(ctx, func(row *sql.Row) error { return row.Scan(&seesAll) },
-		seesEveryTableProbe, t.ObjectID); err != nil {
+	if err := t.db.queryRowScan(ctx, seesEveryTableProbe, []any{t.ObjectID}, &seesAll); err != nil {
 		return nil, false, fmt.Errorf("gosmo: probe edge-constraint visibility for %s: %w", t.FullName(), err)
 	}
 	return ecs, seesAll, nil

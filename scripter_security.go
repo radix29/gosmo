@@ -2,7 +2,6 @@ package gosmo
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"strings"
 
@@ -215,7 +214,7 @@ FROM   sys.database_role_members rm
 LEFT   JOIN sys.database_principals m ON m.principal_id = rm.member_principal_id
 WHERE  rm.role_principal_id = @p1 AND m.principal_id IS NULL`
 	var n int
-	if err := r.db.queryRow(ctx, func(row *sql.Row) error { return row.Scan(&n) }, q, r.ID); err != nil {
+	if err := r.db.queryRowScan(ctx, q, []any{r.ID}, &n); err != nil {
 		return 0, fmt.Errorf("gosmo: hidden members of database role %q: %w", r.Name, err)
 	}
 	return n, nil

@@ -151,9 +151,7 @@ func (d *Database) Catalog(ctx context.Context) (*Catalog, error) {
 // default schema (one mapped through a Windows group) answers "".
 func (d *Database) CallerDefaultSchema(ctx context.Context) (string, error) {
 	var schema sql.NullString
-	err := d.queryRow(ctx, func(row *sql.Row) error {
-		return row.Scan(&schema)
-	}, `SELECT SCHEMA_NAME()`)
+	err := d.queryRowScan(ctx, `SELECT SCHEMA_NAME()`, nil, &schema)
 	if err != nil {
 		return "", fmt.Errorf("gosmo: read the caller's default schema in %q: %w", d.Name, err)
 	}

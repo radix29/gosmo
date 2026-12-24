@@ -2,7 +2,6 @@ package gosmo
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"time"
 )
@@ -57,7 +56,7 @@ func (s *Schema) ObjectCount(ctx context.Context) (int, error) {
 	const q = `SELECT COUNT(*) FROM sys.objects o WHERE o.schema_id = SCHEMA_ID(@p1) AND o.is_ms_shipped = 0`
 
 	var count int
-	if err := s.db.queryRow(ctx, func(row *sql.Row) error { return row.Scan(&count) }, q, s.Name); err != nil {
+	if err := s.db.queryRowScan(ctx, q, []any{s.Name}, &count); err != nil {
 		return 0, fmt.Errorf("gosmo: object count for schema %q: %w", s.Name, err)
 	}
 	return count, nil
@@ -106,10 +105,8 @@ SELECT
   (SELECT COUNT(*) FROM sys.sequences sq WHERE sq.schema_id = @sid)`
 
 	var c SchemaObjectCounts
-	if err := s.db.queryRow(ctx, func(row *sql.Row) error {
-		return row.Scan(&c.Tables, &c.Views, &c.StoredProcedures,
-			&c.Functions, &c.Synonyms, &c.Sequences)
-	}, q, s.Name); err != nil {
+	if err := s.db.queryRowScan(ctx, q, []any{s.Name}, &c.Tables, &c.Views, &c.StoredProcedures,
+		&c.Functions, &c.Synonyms, &c.Sequences); err != nil {
 		return SchemaObjectCounts{}, fmt.Errorf("gosmo: object counts for schema %q: %w", s.Name, err)
 	}
 	return c, nil

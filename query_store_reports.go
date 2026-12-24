@@ -554,9 +554,7 @@ FROM   sys.query_store_query      AS q
 JOIN   sys.query_store_query_text AS qt ON qt.query_text_id = q.query_text_id
 WHERE  q.query_id = @p1`, qsObjectName)
 
-	err = d.queryRow(ctx, func(row *sql.Row) error {
-		return row.Scan(&text, &objectName)
-	}, q, queryID)
+	err = d.queryRowScan(ctx, q, []any{queryID}, &text, &objectName)
 	if err != nil {
 		return "", "", rowErr(err, notFoundf("gosmo: query store query %d in %q: not found", queryID, d.Name),
 			fmt.Sprintf("query store query %d in %q", queryID, d.Name))

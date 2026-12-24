@@ -113,13 +113,9 @@ func (t *Table) Detail(ctx context.Context) (*TableDetail, error) {
 		return nil, err
 	}
 	d := &TableDetail{}
-	if err := t.db.queryRow(ctx, func(row *sql.Row) error {
-		return row.Scan(
-			&d.Owner, &d.OwnedBySchemaOwner, &d.LockEscalation, &d.UsesAnsiNulls,
-			&d.IsReplicated, &d.IsTrackedByCDC, &d.TemporalType,
-			&d.Durability, &d.LedgerType, &d.PrimaryKeyName, &d.DataSpace,
-		)
-	}, t.detailSelect(), t.ObjectID); err != nil {
+	if err := t.db.queryRowScan(ctx, t.detailSelect(), []any{t.ObjectID}, &d.Owner, &d.OwnedBySchemaOwner, &d.LockEscalation, &d.UsesAnsiNulls,
+		&d.IsReplicated, &d.IsTrackedByCDC, &d.TemporalType,
+		&d.Durability, &d.LedgerType, &d.PrimaryKeyName, &d.DataSpace); err != nil {
 		return nil, fmt.Errorf("gosmo: table detail for %s: %w", t.FullName(), err)
 	}
 	return d, nil
@@ -287,8 +283,7 @@ func (t *Table) ReferencingForeignKeys(ctx context.Context) (keys []*ForeignKey,
 		return nil, false, err
 	}
 	var referenced, seesAll bool
-	if err := t.db.queryRow(ctx, func(row *sql.Row) error { return row.Scan(&referenced, &seesAll) },
-		referencingKeysVisibleProbe, t.ObjectID); err != nil {
+	if err := t.db.queryRowScan(ctx, referencingKeysVisibleProbe, []any{t.ObjectID}, &referenced, &seesAll); err != nil {
 		return nil, false, fmt.Errorf("gosmo: probe foreign-key visibility for %s: %w", t.FullName(), err)
 	}
 	return keys, !referenced || (len(keys) > 0 && seesAll), nil
@@ -687,10 +682,10 @@ func (t *Table) RowCount(ctx context.Context) (int64, error) {
 		return 0, err
 	}
 	var n int64
-	if err := t.db.queryRow(ctx, func(row *sql.Row) error { return row.Scan(&n) }, `
+	if err := t.db.queryRowScan(ctx, `
 SELECT SUM(p.rows)
 FROM   sys.partitions p
-WHERE  p.object_id = @p1 AND p.index_id IN (0, 1)`, t.ObjectID); err != nil {
+WHERE  p.object_id = @p1 AND p.index_id IN (0, 1)`, []any{t.ObjectID}, &n); err != nil {
 		return 0, fmt.Errorf("gosmo: row count for %s: %w", t.FullName(), err)
 	}
 	return n, nil
@@ -745,7 +740,7 @@ GROUP  BY p.object_id`
 func (t *Table) CountWhere(ctx context.Context, predicate string) (int64, error) {
 	q := fmt.Sprintf("SELECT COUNT_BIG(*) FROM %s WHERE %s", t.FullName(), predicate)
 	var n int64
-	if err := t.db.queryRow(ctx, func(row *sql.Row) error { return row.Scan(&n) }, q); err != nil {
+	if err := t.db.queryRowScan(ctx, q, nil, &n); err != nil {
 		return 0, fmt.Errorf("gosmo: count where for %s: %w", t.FullName(), err)
 	}
 	return n, nil

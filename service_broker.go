@@ -33,7 +33,6 @@ package gosmo
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 )
 
@@ -374,10 +373,8 @@ func (sb ServiceBroker) Contracts(ctx context.Context) ([]*ServiceContract, erro
 // name.
 func (sb ServiceBroker) ContractByName(ctx context.Context, name string) (*ServiceContract, error) {
 	c := &ServiceContract{db: sb.db}
-	err := sb.db.queryRow(ctx, func(row *sql.Row) error {
-		return row.Scan(&c.ContractID, &c.Name, &c.Owner)
-	}, contractSelect+`
-WHERE  c.name = @p1`, name)
+	err := sb.db.queryRowScan(ctx, contractSelect+`
+WHERE  c.name = @p1`, []any{name}, &c.ContractID, &c.Name, &c.Owner)
 	if err != nil {
 		return nil, rowErr(err, notFoundf("gosmo: contract %q not found in %q", name, sb.db.Name),
 			fmt.Sprintf("read contract %q in %q", name, sb.db.Name))
@@ -548,10 +545,8 @@ func (sb ServiceBroker) Services(ctx context.Context) ([]*BrokerService, error) 
 // error (errors.Is ErrNotFound) when the database has none by that name.
 func (sb ServiceBroker) ServiceByName(ctx context.Context, name string) (*BrokerService, error) {
 	s := &BrokerService{db: sb.db}
-	err := sb.db.queryRow(ctx, func(row *sql.Row) error {
-		return row.Scan(&s.ServiceID, &s.Name, &s.Owner, &s.QueueSchema, &s.QueueName)
-	}, serviceSelect+`
-WHERE  s.name = @p1`, name)
+	err := sb.db.queryRowScan(ctx, serviceSelect+`
+WHERE  s.name = @p1`, []any{name}, &s.ServiceID, &s.Name, &s.Owner, &s.QueueSchema, &s.QueueName)
 	if err != nil {
 		return nil, rowErr(err, notFoundf("gosmo: service %q not found in %q", name, sb.db.Name),
 			fmt.Sprintf("read service %q in %q", name, sb.db.Name))

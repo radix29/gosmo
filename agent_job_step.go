@@ -562,7 +562,7 @@ func (j *Job) ReorderSteps(ctx context.Context, order func(n int) []int) error {
 func (j *Job) startStepID(ctx context.Context) (int, error) {
 	const q = `SELECT start_step_id FROM msdb.dbo.sysjobs_view WHERE name = @p1`
 	var start int
-	err := j.server.queryRow(ctx, func(row *sql.Row) error { return row.Scan(&start) }, q, j.Name)
+	err := j.server.queryRowScan(ctx, q, []any{j.Name}, &start)
 	return foundRow(start, err, notFoundf("gosmo: job %q not found", j.Name),
 		fmt.Sprintf("read start step of job %q", j.Name))
 }

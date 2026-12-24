@@ -488,9 +488,7 @@ func (c *XMLSchemaCollection) Definition(ctx context.Context) (string, error) {
 	const q = `SELECT CAST(XML_SCHEMA_NAMESPACE(@p1, @p2) AS NVARCHAR(MAX))`
 
 	var def sql.NullString
-	err := c.db.queryRow(ctx, func(row *sql.Row) error {
-		return row.Scan(&def)
-	}, q, c.Schema, c.Name)
+	err := c.db.queryRowScan(ctx, q, []any{c.Schema, c.Name}, &def)
 	return foundRow(def.String, err, notFoundf("gosmo: XML schema collection %s not found in %q", c.FullName(), c.db.Name), fmt.Sprintf("read XML schema collection %s in %q", c.FullName(), c.db.Name))
 }
 

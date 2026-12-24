@@ -113,6 +113,7 @@ func rowErr(err error, notFound error, what string) error {
 // queryRow each retry, bind and transaction rule already lives in.
 type rowQuerier interface {
 	queryRow(ctx context.Context, scan func(*sql.Row) error, q string, args ...any) error
+	queryRowScan(ctx context.Context, q string, args []any, dest ...any) error
 }
 
 // readByName is a whole single-row read by name: q runs on o, the family's
@@ -130,9 +131,7 @@ func readByName[O rowQuerier, T any](ctx context.Context, o O, scan func(O, func
 
 // readAll is readByName's list counterpart: q runs on o and the family's
 // scanX(o, scan) builds each row, as scanRows wraps it.
-func readAll[O interface {
-	query(ctx context.Context, q string, args ...any) (*dbRows, error)
-}, T any](ctx context.Context, o O, scan func(O, func(...any) error) (T, error), q string, args []any, what string) ([]T, error) {
+func readAll[O catalogQuerier, T any](ctx context.Context, o O, scan func(O, func(...any) error) (T, error), q string, args []any, what string) ([]T, error) {
 	rows, err := o.query(ctx, q, args...)
 	return scanRows(rows, err, what, func(row func(...any) error) (T, error) { return scan(o, row) })
 }
@@ -357,9 +356,7 @@ FROM   sys.all_objects o
 WHERE  o.object_id = OBJECT_ID(@p1) AND ` + kind
 
 	var def sql.NullString
-	err := d.queryRow(ctx, func(row *sql.Row) error {
-		return row.Scan(&def)
-	}, q, qualifiedName(schema, name))
+	err := d.queryRowScan(ctx, q, []any{qualifiedName(schema, name)}, &def)
 	return foundRow(def.String, err,
 		notFoundf("gosmo: %s %s not found in %q", what, qualifiedName(schema, name), d.Name),
 		fmt.Sprintf("read %s %s definition in %q", what, qualifiedName(schema, name), d.Name))

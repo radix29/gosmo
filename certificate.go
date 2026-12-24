@@ -161,9 +161,7 @@ func (d *Database) CertificateRef(name string) *Certificate {
 // and cannot be obtained this way.
 func (c *Certificate) Encoded(ctx context.Context) ([]byte, error) {
 	var raw []byte
-	err := c.db.queryRow(ctx, func(row *sql.Row) error {
-		return row.Scan(&raw)
-	}, "SELECT CERTENCODED(CERT_ID(@p1))", c.Name)
+	err := c.db.queryRowScan(ctx, "SELECT CERTENCODED(CERT_ID(@p1))", []any{c.Name}, &raw)
 	if err != nil {
 		return nil, fmt.Errorf("gosmo: encode certificate %q in %q: %w", c.Name, c.db.Name, err)
 	}

@@ -262,14 +262,12 @@ func (q *BrokerQueue) MessageCount(ctx context.Context) (int64, error) {
 		return 0, err
 	}
 	var count sql.NullInt64
-	err := q.db.queryRow(ctx, func(row *sql.Row) error {
-		return row.Scan(&count)
-	}, `
+	err := q.db.queryRowScan(ctx, `
 SELECT SUM(ps.row_count)
 FROM   sys.internal_tables it
 JOIN   sys.dm_db_partition_stats ps
          ON ps.object_id = it.object_id AND ps.index_id < 2
-WHERE  it.parent_object_id = @p1`, q.ObjectID)
+WHERE  it.parent_object_id = @p1`, []any{q.ObjectID}, &count)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, nil
 	}

@@ -211,9 +211,7 @@ func (t *Table) ChangeTracking(ctx context.Context) (*TableChangeTracking, error
 	}
 	d := t.db
 	ct := &TableChangeTracking{}
-	err := d.queryRow(ctx, func(row *sql.Row) error {
-		return row.Scan(&ct.Schema, &ct.Name, &ct.Enabled, &ct.TrackColumnsUpdated)
-	}, tableChangeTrackingSelect+`
-       AND SCHEMA_NAME(t.schema_id) COLLATE DATABASE_DEFAULT = @p1 AND t.name = @p2`, t.Schema, t.Name)
+	err := d.queryRowScan(ctx, tableChangeTrackingSelect+`
+       AND SCHEMA_NAME(t.schema_id) COLLATE DATABASE_DEFAULT = @p1 AND t.name = @p2`, []any{t.Schema, t.Name}, &ct.Schema, &ct.Name, &ct.Enabled, &ct.TrackColumnsUpdated)
 	return foundRow(ct, err, notFoundf("gosmo: table %s.%s not found in %q", t.Schema, t.Name, d.Name), fmt.Sprintf("change tracking for %s.%s in %q", t.Schema, t.Name, d.Name))
 }

@@ -167,8 +167,8 @@ SELECT CAST(ISNULL(HAS_DBACCESS(@p1), 0) AS bit), CAST(ISNULL(IS_SRVROLEMEMBER(N
 		return false, nil
 	}
 	var member bool
-	err = dd.database().queryRow(ctx, func(row *sql.Row) error { return row.Scan(&member) }, `
-SELECT CAST(CASE WHEN IS_MEMBER(N'db_owner') = 1 OR IS_MEMBER(N'replmonitor') = 1 THEN 1 ELSE 0 END AS bit)`)
+	err = dd.database().queryRowScan(ctx, `
+SELECT CAST(CASE WHEN IS_MEMBER(N'db_owner') = 1 OR IS_MEMBER(N'replmonitor') = 1 THEN 1 ELSE 0 END AS bit)`, nil, &member)
 	if err != nil {
 		return false, fmt.Errorf("gosmo: %s: %w", what, err)
 	}

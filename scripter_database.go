@@ -7,7 +7,6 @@ package gosmo
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"strconv"
@@ -206,8 +205,7 @@ func readDatabaseLayout(ctx context.Context, d *Database) (*databaseLayout, erro
 // until then.
 func (d *Database) inDatabaseCollation(ctx context.Context) (string, error) {
 	var c string
-	err := d.queryRow(ctx, func(row *sql.Row) error { return row.Scan(&c) },
-		"SELECT ISNULL(CONVERT(sysname, DATABASEPROPERTYEX(DB_NAME(), 'Collation')), '')")
+	err := d.queryRowScan(ctx, "SELECT ISNULL(CONVERT(sysname, DATABASEPROPERTYEX(DB_NAME(), 'Collation')), '')", nil, &c)
 	return c, err
 }
 

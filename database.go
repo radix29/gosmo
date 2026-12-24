@@ -136,9 +136,7 @@ SELECT
 FROM sys.database_files`
 
 	var si SpaceInfo
-	if err := d.queryRow(ctx, func(row *sql.Row) error {
-		return row.Scan(&si.TotalMB, &si.DataMB, &si.LogMB, &si.UnallocatedMB, &si.AvailLogMB)
-	}, q); err != nil {
+	if err := d.queryRowScan(ctx, q, nil, &si.TotalMB, &si.DataMB, &si.LogMB, &si.UnallocatedMB, &si.AvailLogMB); err != nil {
 		return SpaceInfo{}, fmt.Errorf("gosmo: space used: %w", err)
 	}
 	return si, nil
@@ -233,10 +231,8 @@ CROSS JOIN (
 ) a`
 
 	var du DiskUsage
-	if err := d.queryRow(ctx, func(row *sql.Row) error {
-		return row.Scan(&du.DataFilesMB, &du.LogFilesMB, &du.UnallocatedMB, &du.LogUnusedMB,
-			&du.DataMB, &du.IndexMB, &du.UnusedMB)
-	}, q); err != nil {
+	if err := d.queryRowScan(ctx, q, nil, &du.DataFilesMB, &du.LogFilesMB, &du.UnallocatedMB, &du.LogUnusedMB,
+		&du.DataMB, &du.IndexMB, &du.UnusedMB); err != nil {
 		return DiskUsage{}, fmt.Errorf("gosmo: disk usage: %w", err)
 	}
 	units, err := d.columnstoreUnits(ctx, columnstoreUnitsAll)
