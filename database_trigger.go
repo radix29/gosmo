@@ -79,11 +79,8 @@ WHERE  tr.is_ms_shipped = 0 AND tr.parent_class = 0`
 
 // DatabaseTriggers returns every database-scope DDL trigger.
 func (d *Database) DatabaseTriggers(ctx context.Context) ([]*DatabaseTrigger, error) {
-	rows, err := d.query(ctx, databaseTriggerSelect+`
-ORDER  BY tr.name`)
-	return scanRows(rows, err, fmt.Sprintf("list database triggers in %q", d.Name), func(scan func(...any) error) (*DatabaseTrigger, error) {
-		return scanDatabaseTrigger(d, scan)
-	})
+	return readAll(ctx, d, scanDatabaseTrigger, databaseTriggerSelect+`
+ORDER  BY tr.name`, nil, fmt.Sprintf("list database triggers in %q", d.Name))
 }
 
 // DatabaseTriggerByName returns one database-scope DDL trigger with every

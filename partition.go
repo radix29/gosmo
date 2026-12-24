@@ -92,11 +92,8 @@ LEFT   JOIN sys.types tp ON tp.user_type_id = pp.user_type_id`
 
 // PartitionFunctions returns all partition functions in the database.
 func (d *Database) PartitionFunctions(ctx context.Context) ([]*PartitionFunction, error) {
-	rows, err := d.query(ctx, partitionFunctionSelect+`
-ORDER  BY pf.name`)
-	return scanRows(rows, err, "list partition functions", func(scan func(...any) error) (*PartitionFunction, error) {
-		return scanPartitionFunction(d, scan)
-	})
+	return readAll(ctx, d, scanPartitionFunction, partitionFunctionSelect+`
+ORDER  BY pf.name`, nil, "list partition functions")
 }
 
 // PartitionFunctionByName returns one partition function by name.
@@ -260,11 +257,8 @@ JOIN   sys.partition_functions pf ON pf.function_id = ps.function_id`
 
 // PartitionSchemes returns all partition schemes in the database.
 func (d *Database) PartitionSchemes(ctx context.Context) ([]*PartitionScheme, error) {
-	rows, err := d.query(ctx, partitionSchemeSelect+`
-ORDER  BY ps.name`)
-	return scanRows(rows, err, "list partition schemes", func(scan func(...any) error) (*PartitionScheme, error) {
-		return scanPartitionScheme(d, scan)
-	})
+	return readAll(ctx, d, scanPartitionScheme, partitionSchemeSelect+`
+ORDER  BY ps.name`, nil, "list partition schemes")
 }
 
 // PartitionSchemeByName returns one partition scheme by name.

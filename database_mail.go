@@ -183,10 +183,7 @@ func scanMailAccount(s *Server, scan func(...any) error) (*MailAccount, error) {
 // Accounts returns every Database Mail account, by name.
 func (dm Mail) Accounts(ctx context.Context) ([]*MailAccount, error) {
 	s := dm.server
-	rows, err := s.query(ctx, mailAccountQuery+" ORDER BY a.name")
-	return scanRows(rows, err, "list mail accounts", func(scan func(...any) error) (*MailAccount, error) {
-		return scanMailAccount(s, scan)
-	})
+	return readAll(ctx, s, scanMailAccount, mailAccountQuery+" ORDER BY a.name", nil, "list mail accounts")
 }
 
 // AccountByName returns one Database Mail account; a missing one is an

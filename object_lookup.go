@@ -75,12 +75,9 @@ WHERE  SCHEMA_NAME(o.schema_id) COLLATE DATABASE_DEFAULT = @p1
 // with a system object of the same name. The comparison follows the catalog's collation, as
 // ObjectByName's does.
 func (d *Database) ObjectsNamed(ctx context.Context, name string) ([]*ObjectInfo, error) {
-	rows, err := d.query(ctx, objectInfoSelect+`
+	return readAll(ctx, d, scanObjectInfo, objectInfoSelect+`
 WHERE  o.name = @p1
   AND  (o.is_ms_shipped = 0
         OR NOT EXISTS (SELECT 1 FROM sys.all_objects u WHERE u.name = @p1 AND u.is_ms_shipped = 0))
-ORDER  BY SCHEMA_NAME(o.schema_id)`, name)
-	return scanRows(rows, err, fmt.Sprintf("find objects named %q in %q", name, d.Name), func(scan func(...any) error) (*ObjectInfo, error) {
-		return scanObjectInfo(d, scan)
-	})
+ORDER  BY SCHEMA_NAME(o.schema_id)`, []any{name}, fmt.Sprintf("find objects named %q in %q", name, d.Name))
 }

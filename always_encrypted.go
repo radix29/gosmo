@@ -53,11 +53,8 @@ FROM   sys.column_master_keys`
 
 // ColumnMasterKeys returns all column master keys in the database.
 func (d *Database) ColumnMasterKeys(ctx context.Context) ([]*ColumnMasterKey, error) {
-	rows, err := d.query(ctx, d.columnMasterKeySelect()+`
-ORDER  BY name`)
-	return scanRows(rows, err, "list column master keys", func(scan func(...any) error) (*ColumnMasterKey, error) {
-		return scanColumnMasterKey(d, scan)
-	})
+	return readAll(ctx, d, scanColumnMasterKey, d.columnMasterKeySelect()+`
+ORDER  BY name`, nil, "list column master keys")
 }
 
 // ColumnMasterKeyByName returns one column master key by name.

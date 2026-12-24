@@ -113,10 +113,7 @@ func (d *Database) PlanGuides(ctx context.Context) ([]*PlanGuide, error) {
 	const q = planGuideSelect + `
 ORDER  BY g.name`
 
-	rows, err := d.query(ctx, q)
-	return scanRows(rows, err, fmt.Sprintf("list plan guides in %q", d.Name), func(scan func(...any) error) (*PlanGuide, error) {
-		return scanPlanGuide(d, scan)
-	})
+	return readAll(ctx, d, scanPlanGuide, q, nil, fmt.Sprintf("list plan guides in %q", d.Name))
 }
 
 // PlanGuideByName returns one plan guide with every field populated, or a

@@ -135,10 +135,7 @@ func (d *Database) Rules(ctx context.Context) ([]*Rule, error) {
 	q := ruleSelect + `
 ORDER  BY SCHEMA_NAME(o.schema_id), o.name`
 
-	rows, err := d.query(ctx, q)
-	return scanRows(rows, err, fmt.Sprintf("list rules in %q", d.Name), func(scan func(...any) error) (*Rule, error) {
-		return scanRule(d, scan)
-	})
+	return readAll(ctx, d, scanRule, q, nil, fmt.Sprintf("list rules in %q", d.Name))
 }
 
 // scanRule builds a Rule from one ruleSelect row: the listing and RuleByName
@@ -209,10 +206,7 @@ func (d *Database) Defaults(ctx context.Context) ([]*Default, error) {
 	q := defaultSelect + `
 ORDER  BY SCHEMA_NAME(o.schema_id), o.name`
 
-	rows, err := d.query(ctx, q)
-	return scanRows(rows, err, fmt.Sprintf("list defaults in %q", d.Name), func(scan func(...any) error) (*Default, error) {
-		return scanDefault(d, scan)
-	})
+	return readAll(ctx, d, scanDefault, q, nil, fmt.Sprintf("list defaults in %q", d.Name))
 }
 
 // scanDefault builds a Default from one defaultSelect row: the listing and

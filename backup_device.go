@@ -56,11 +56,8 @@ FROM   sys.backup_devices`
 
 // BackupDevices returns every logical backup device on the server.
 func (s *Server) BackupDevices(ctx context.Context) ([]*BackupDevice, error) {
-	rows, err := s.query(ctx, backupDeviceSelect+`
-ORDER  BY name`)
-	return scanRows(rows, err, "list backup devices", func(scan func(...any) error) (*BackupDevice, error) {
-		return scanBackupDevice(s, scan)
-	})
+	return readAll(ctx, s, scanBackupDevice, backupDeviceSelect+`
+ORDER  BY name`, nil, "list backup devices")
 }
 
 // BackupDeviceByName returns one backup device with every field populated, or

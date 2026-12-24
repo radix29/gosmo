@@ -499,20 +499,14 @@ func (d *Database) Publications(ctx context.Context) ([]*Publication, error) {
 	}
 	var out []*Publication
 	if have[0] {
-		rows, err := d.query(ctx, "SELECT "+tranPublicationColumns+tranPublicationFrom)
-		pubs, err := scanRows(rows, err, what, func(scan func(...any) error) (*Publication, error) {
-			return scanTranPublication(d, scan)
-		})
+		pubs, err := readAll(ctx, d, scanTranPublication, "SELECT "+tranPublicationColumns+tranPublicationFrom, nil, what)
 		if err != nil {
 			return nil, err
 		}
 		out = append(out, pubs...)
 	}
 	if have[1] {
-		rows, err := d.query(ctx, "SELECT "+mergePublicationColumns+mergePublicationFrom)
-		pubs, err := scanRows(rows, err, what, func(scan func(...any) error) (*Publication, error) {
-			return scanMergePublication(d, scan)
-		})
+		pubs, err := readAll(ctx, d, scanMergePublication, "SELECT "+mergePublicationColumns+mergePublicationFrom, nil, what)
 		if err != nil {
 			return nil, err
 		}
@@ -548,13 +542,10 @@ func (s *Server) LocalPublications(ctx context.Context) ([]*Publication, error) 
 	if err := s.refuseAzureReplication(what); err != nil {
 		return nil, err
 	}
-	rows, err := s.query(ctx, s.databaseSelect()+`
+	dbs, err := readAll(ctx, s, scanDatabase, s.databaseSelect()+`
 	WHERE (is_published = 1 OR is_merge_published = 1)
 	  AND state = 0 AND HAS_DBACCESS(name) = 1
-	ORDER BY name`)
-	dbs, err := scanRows(rows, err, what, func(scan func(...any) error) (*Database, error) {
-		return scanDatabase(s, scan)
-	})
+	ORDER BY name`, nil, what)
 	if err != nil {
 		return nil, err
 	}

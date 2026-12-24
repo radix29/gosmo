@@ -457,10 +457,7 @@ func scanLogin(s *Server, scan func(...any) error) (*Login, error) {
 // asymmetric-key-mapped logins ('C','K') that hold permissions for signed
 // code, which is what SSMS's Logins folder shows.
 func (s *Server) Logins(ctx context.Context) ([]*Login, error) {
-	rows, err := s.query(ctx, loginSelect+"\n\tORDER BY sp.name")
-	return scanRows(rows, err, "list logins", func(scan func(...any) error) (*Login, error) {
-		return scanLogin(s, scan)
-	})
+	return readAll(ctx, s, scanLogin, loginSelect+"\n\tORDER BY sp.name", nil, "list logins")
 }
 
 // LoginByName returns a single server-level login by name.

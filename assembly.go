@@ -122,10 +122,7 @@ func (d *Database) Assemblies(ctx context.Context) ([]*Assembly, error) {
 	const q = assemblySelect + `
 ORDER  BY a.name`
 
-	rows, err := d.query(ctx, q)
-	return scanRows(rows, err, fmt.Sprintf("list assemblies in %q", d.Name), func(scan func(...any) error) (*Assembly, error) {
-		return scanAssembly(d, scan)
-	})
+	return readAll(ctx, d, scanAssembly, q, nil, fmt.Sprintf("list assemblies in %q", d.Name))
 }
 
 // AssemblyByName returns one assembly, or a not-found error (errors.Is

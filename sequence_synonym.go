@@ -79,11 +79,8 @@ func (seq *Sequence) TracksLastUsedValue() bool { return !seq.noLastUsed }
 
 // Sequences returns all sequences in the database.
 func (d *Database) Sequences(ctx context.Context) ([]*Sequence, error) {
-	rows, err := d.query(ctx, d.sequenceSelect()+`
-ORDER  BY SCHEMA_NAME(s.schema_id), s.name`)
-	return scanRows(rows, err, "list sequences", func(scan func(...any) error) (*Sequence, error) {
-		return scanSequence(d, scan)
-	})
+	return readAll(ctx, d, scanSequence, d.sequenceSelect()+`
+ORDER  BY SCHEMA_NAME(s.schema_id), s.name`, nil, "list sequences")
 }
 
 // SequenceByName returns one sequence by schema and name. The names compare
@@ -506,11 +503,8 @@ func (syn *Synonym) Database() *Database { return syn.db }
 
 // Synonyms returns all synonyms in the database.
 func (d *Database) Synonyms(ctx context.Context) ([]*Synonym, error) {
-	rows, err := d.query(ctx, synonymSelect+`
-ORDER  BY SCHEMA_NAME(schema_id), name`)
-	return scanRows(rows, err, "list synonyms", func(scan func(...any) error) (*Synonym, error) {
-		return scanSynonym(d, scan)
-	})
+	return readAll(ctx, d, scanSynonym, synonymSelect+`
+ORDER  BY SCHEMA_NAME(schema_id), name`, nil, "list synonyms")
 }
 
 // SynonymByName returns one synonym by schema and name, compared under the

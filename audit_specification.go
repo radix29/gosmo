@@ -60,11 +60,8 @@ LEFT   JOIN sys.server_audits a ON a.audit_guid = s.audit_guid`
 
 // ServerAuditSpecifications returns every server audit specification.
 func (s *Server) ServerAuditSpecifications(ctx context.Context) ([]*ServerAuditSpecification, error) {
-	rows, err := s.query(ctx, serverAuditSpecificationSelect+`
-ORDER  BY s.name`)
-	return scanRows(rows, err, "list server audit specifications", func(scan func(...any) error) (*ServerAuditSpecification, error) {
-		return scanServerAuditSpecification(s, scan)
-	})
+	return readAll(ctx, s, scanServerAuditSpecification, serverAuditSpecificationSelect+`
+ORDER  BY s.name`, nil, "list server audit specifications")
 }
 
 // ServerAuditSpecificationByName returns one specification with every field

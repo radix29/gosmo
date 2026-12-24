@@ -447,11 +447,8 @@ LEFT   JOIN sys.resource_governor_external_resource_pools ep
 // and then group name. An empty result means the login cannot see the
 // catalog, since internal and default always exist.
 func (s *Server) WorkloadGroups(ctx context.Context) ([]*WorkloadGroup, error) {
-	rows, err := s.query(ctx, s.workloadGroupSelect()+`
-ORDER  BY p.name, g.name`)
-	return scanRows(rows, err, "list workload groups", func(scan func(...any) error) (*WorkloadGroup, error) {
-		return scanWorkloadGroup(s, scan)
-	})
+	return readAll(ctx, s, scanWorkloadGroup, s.workloadGroupSelect()+`
+ORDER  BY p.name, g.name`, nil, "list workload groups")
 }
 
 // WorkloadGroups returns the workload groups that use this pool, ordered by

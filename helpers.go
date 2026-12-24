@@ -99,6 +99,15 @@ func readByName[O rowQuerier, T any](ctx context.Context, o O, scan func(O, func
 	return foundRow(v, err, notFound, what)
 }
 
+// readAll is readByName's list counterpart: q runs on o and the family's
+// scanX(o, scan) builds each row, as scanRows wraps it.
+func readAll[O interface {
+	query(ctx context.Context, q string, args ...any) (*dbRows, error)
+}, T any](ctx context.Context, o O, scan func(O, func(...any) error) (T, error), q string, args []any, what string) ([]T, error) {
+	rows, err := o.query(ctx, q, args...)
+	return scanRows(rows, err, what, func(row func(...any) error) (T, error) { return scan(o, row) })
+}
+
 // createdObject is the tail of every Create*: it returns what was created.
 // Under Scripting(ctx) the statement was only collected, so there is nothing
 // to read and handle — the family's name-only Ref form — is the answer.

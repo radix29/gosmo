@@ -92,11 +92,8 @@ LEFT   JOIN sys.server_file_audits f ON f.audit_id = a.audit_id`
 
 // ServerAudits returns every server audit.
 func (s *Server) ServerAudits(ctx context.Context) ([]*ServerAudit, error) {
-	rows, err := s.query(ctx, serverAuditSelect+`
-ORDER  BY a.name`)
-	return scanRows(rows, err, "list server audits", func(scan func(...any) error) (*ServerAudit, error) {
-		return scanServerAudit(s, scan)
-	})
+	return readAll(ctx, s, scanServerAudit, serverAuditSelect+`
+ORDER  BY a.name`, nil, "list server audits")
 }
 
 // ServerAuditByName returns one server audit with every field populated, or a

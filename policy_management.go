@@ -173,10 +173,7 @@ func scanPolicy(s *Server, scan func(...any) error) (*Policy, error) {
 // Policies returns every policy, system policies included, by name.
 func (pm Policies) Policies(ctx context.Context) ([]*Policy, error) {
 	s := pm.server
-	rows, err := s.query(ctx, policyQuery+" ORDER BY p.name")
-	return scanRows(rows, err, "list policies", func(scan func(...any) error) (*Policy, error) {
-		return scanPolicy(s, scan)
-	})
+	return readAll(ctx, s, scanPolicy, policyQuery+" ORDER BY p.name", nil, "list policies")
 }
 
 // PolicyByName returns one policy; a missing one is an error wrapping
@@ -247,10 +244,7 @@ func scanPolicyCondition(s *Server, scan func(...any) error) (*PolicyCondition, 
 // Conditions returns every condition, system conditions included, by name.
 func (pm Policies) Conditions(ctx context.Context) ([]*PolicyCondition, error) {
 	s := pm.server
-	rows, err := s.query(ctx, policyConditionQuery+" ORDER BY c.name")
-	return scanRows(rows, err, "list policy conditions", func(scan func(...any) error) (*PolicyCondition, error) {
-		return scanPolicyCondition(s, scan)
-	})
+	return readAll(ctx, s, scanPolicyCondition, policyConditionQuery+" ORDER BY c.name", nil, "list policy conditions")
 }
 
 // ConditionByName returns one condition; a missing one is an error wrapping
@@ -270,16 +264,13 @@ func (c *PolicyCondition) DependentPolicies(ctx context.Context) ([]*Policy, err
 	if err := requireID(what, c.ID != 0); err != nil {
 		return nil, err
 	}
-	rows, err := s.query(ctx, policyQuery+`
+	return readAll(ctx, s, scanPolicy, policyQuery+`
 WHERE  p.condition_id = @p1 OR p.root_condition_id = @p1
    OR  EXISTS (SELECT 1
                FROM   msdb.dbo.syspolicy_target_sets ts
                JOIN   msdb.dbo.syspolicy_target_set_levels l ON l.target_set_id = ts.target_set_id
                WHERE  ts.object_set_id = p.object_set_id AND l.condition_id = @p1)
-ORDER  BY p.name`, c.ID)
-	return scanRows(rows, err, what, func(scan func(...any) error) (*Policy, error) {
-		return scanPolicy(s, scan)
-	})
+ORDER  BY p.name`, []any{c.ID}, what)
 }
 
 // ============================================================
@@ -352,10 +343,7 @@ func scanPolicyCategory(s *Server, scan func(...any) error) (*PolicyCategory, er
 // which SSMS lists as <Default>, has no row and is not among them.
 func (pm Policies) Categories(ctx context.Context) ([]*PolicyCategory, error) {
 	s := pm.server
-	rows, err := s.query(ctx, policyCategoryQuery+" ORDER BY name")
-	return scanRows(rows, err, "list policy categories", func(scan func(...any) error) (*PolicyCategory, error) {
-		return scanPolicyCategory(s, scan)
-	})
+	return readAll(ctx, s, scanPolicyCategory, policyCategoryQuery+" ORDER BY name", nil, "list policy categories")
 }
 
 // CategoryByName returns one policy category; a missing one is an error

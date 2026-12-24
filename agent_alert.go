@@ -135,10 +135,7 @@ func scanAlert(s *Server, scan func(dest ...any) error) (*Alert, error) {
 func (s *Server) Alerts(ctx context.Context) ([]*Alert, error) {
 	q := "SELECT " + alertColumns + " " + alertFrom + " ORDER BY a.name"
 
-	rows, err := s.query(ctx, q)
-	return scanRows(rows, err, "list alerts", func(scan func(...any) error) (*Alert, error) {
-		return scanAlert(s, scan)
-	})
+	return readAll(ctx, s, scanAlert, q, nil, "list alerts")
 }
 
 // EventAlerts returns only plain SQL Server event alerts — the SQL-only

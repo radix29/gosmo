@@ -154,10 +154,7 @@ func scanSchedule(s *Server, scan func(dest ...any) error) (*Schedule, error) {
 func (s *Server) Schedules(ctx context.Context) ([]*Schedule, error) {
 	q := scheduleRead("SELECT "+scheduleColumns, " ORDER BY sch.name")
 
-	rows, err := s.query(ctx, q)
-	return scanRows(rows, err, "list schedules", func(scan func(...any) error) (*Schedule, error) {
-		return scanSchedule(s, scan)
-	})
+	return readAll(ctx, s, scanSchedule, q, nil, "list schedules")
 }
 
 // ScheduleByName returns the schedule named name.
@@ -171,10 +168,7 @@ func (s *Server) Schedules(ctx context.Context) ([]*Schedule, error) {
 func (s *Server) ScheduleByName(ctx context.Context, name string) (*Schedule, error) {
 	q := scheduleRead("SELECT TOP (2) "+scheduleColumns, " WHERE sch.name = @p1 ORDER BY sch.schedule_id")
 
-	rows, err := s.query(ctx, q, name)
-	found, err := scanRows(rows, err, "schedule by name", func(scan func(...any) error) (*Schedule, error) {
-		return scanSchedule(s, scan)
-	})
+	found, err := readAll(ctx, s, scanSchedule, q, []any{name}, "schedule by name")
 	switch {
 	case err != nil:
 		return nil, err

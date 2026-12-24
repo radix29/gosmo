@@ -55,11 +55,8 @@ FROM   sys.database_scoped_credentials c`
 // DatabaseScopedCredentials returns every database-scoped credential in the
 // database.
 func (d *Database) DatabaseScopedCredentials(ctx context.Context) ([]*DatabaseScopedCredential, error) {
-	rows, err := d.query(ctx, databaseScopedCredentialSelect+`
-ORDER  BY c.name`)
-	return scanRows(rows, err, fmt.Sprintf("list database scoped credentials in %q", d.Name), func(scan func(...any) error) (*DatabaseScopedCredential, error) {
-		return scanDatabaseScopedCredential(d, scan)
-	})
+	return readAll(ctx, d, scanDatabaseScopedCredential, databaseScopedCredentialSelect+`
+ORDER  BY c.name`, nil, fmt.Sprintf("list database scoped credentials in %q", d.Name))
 }
 
 // DatabaseScopedCredentialByName returns one credential with every field

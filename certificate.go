@@ -111,12 +111,9 @@ LEFT   JOIN sys.database_principals p ON p.principal_id = c.principal_id`
 // Certificates returns the database's certificates, excluding the internal
 // ones SQL Server creates for itself (named ##...##).
 func (d *Database) Certificates(ctx context.Context) ([]*Certificate, error) {
-	rows, err := d.query(ctx, certificateSelect+`
+	return readAll(ctx, d, scanCertificate, certificateSelect+`
 WHERE  c.name NOT LIKE '##%'
-ORDER  BY c.name`)
-	return scanRows(rows, err, fmt.Sprintf("list certificates in %q", d.Name), func(scan func(...any) error) (*Certificate, error) {
-		return scanCertificate(d, scan)
-	})
+ORDER  BY c.name`, nil, fmt.Sprintf("list certificates in %q", d.Name))
 }
 
 // CertificateByName returns one certificate, or an error wrapping

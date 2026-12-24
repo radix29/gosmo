@@ -61,11 +61,8 @@ LEFT   JOIN sys.cryptographic_providers p
 
 // Credentials returns every server-level credential.
 func (s *Server) Credentials(ctx context.Context) ([]*Credential, error) {
-	rows, err := s.query(ctx, credentialSelect+`
-ORDER  BY c.name`)
-	return scanRows(rows, err, "list credentials", func(scan func(...any) error) (*Credential, error) {
-		return scanCredential(s, scan)
-	})
+	return readAll(ctx, s, scanCredential, credentialSelect+`
+ORDER  BY c.name`, nil, "list credentials")
 }
 
 // CredentialByName returns one credential with every field populated, or a

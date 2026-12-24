@@ -267,11 +267,8 @@ LEFT JOIN sys.database_principals p ON p.principal_id = s.principal_id`
 
 // Schemas returns all schemas in the database.
 func (d *Database) Schemas(ctx context.Context) ([]*Schema, error) {
-	rows, err := d.query(ctx, schemaSelect+`
-ORDER  BY s.name`)
-	return scanRows(rows, err, fmt.Sprintf("list schemas in %q", d.Name), func(scan func(...any) error) (*Schema, error) {
-		return scanSchema(d, scan)
-	})
+	return readAll(ctx, d, scanSchema, schemaSelect+`
+ORDER  BY s.name`, nil, fmt.Sprintf("list schemas in %q", d.Name))
 }
 
 // SchemaByName returns one schema by name.
@@ -403,10 +400,7 @@ func (d *Database) tablesWhere(ctx context.Context, where string, args []any) ([
 WHERE  1 = 1 ` + where + `
 ORDER  BY SCHEMA_NAME(t.schema_id), t.name`
 
-	rows, err := d.query(ctx, q, args...)
-	return scanRows(rows, err, fmt.Sprintf("list tables in %q", d.Name), func(scan func(...any) error) (*Table, error) {
-		return scanTable(d, scan)
-	})
+	return readAll(ctx, d, scanTable, q, args, fmt.Sprintf("list tables in %q", d.Name))
 }
 
 // TableByName returns a single table by schema and name using a direct query.

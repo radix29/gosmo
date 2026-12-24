@@ -127,8 +127,8 @@ write, drop them; never mutate pre-existing objects.
 - **Row iteration.** Every `query` gets `defer rows.Close()` and a checked
   `rows.Err()`; it and every `rows.Scan` wrap with the *same* message as the
   query error (else a mid-iteration failure surfaces as a bare `context deadline
-  exceeded`). List reads use `scanRows` (`helpers.go`); a by-name read whose row
-  a family `scanX(owner, scan)` builds is `readByName`; any other single-row read
+  exceeded`). List reads use `scanRows` (`helpers.go`); where a family `scanX(owner, scan)`
+  builds the row, a list is `readAll` and a by-name read `readByName`; any other single-row read
   ends in `foundRow`, or `rowErr` when it fills in more after the row
   (`sql.ErrNoRows` → `notFoundf`). Hand-roll only where no row is not an error.
   Shared scan helpers (`scanColumns`, `scanExtProps`, `scanEffectivePermissions`,

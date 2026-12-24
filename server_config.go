@@ -754,10 +754,7 @@ SELECT ` + activeSessionColumns + `
 WHERE  s.session_id != @@SPID ` + sysFilter + `
 ORDER  BY s.session_id`
 
-	rows, err := s.query(ctx, q)
-	return scanRows(rows, err, "active sessions", func(scan func(...any) error) (*ActiveSession, error) {
-		return scanActiveSession(s, scan)
-	})
+	return readAll(ctx, s, scanActiveSession, q, nil, "active sessions")
 }
 
 // SessionByID reads one session — the caller's own included, unlike

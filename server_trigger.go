@@ -74,11 +74,8 @@ WHERE  tr.is_ms_shipped = 0`
 
 // ServerTriggers returns every server-scope DDL or logon trigger.
 func (s *Server) ServerTriggers(ctx context.Context) ([]*ServerTrigger, error) {
-	rows, err := s.query(ctx, serverTriggerSelect+`
-ORDER  BY tr.name`)
-	return scanRows(rows, err, "list server triggers", func(scan func(...any) error) (*ServerTrigger, error) {
-		return scanServerTrigger(s, scan)
-	})
+	return readAll(ctx, s, scanServerTrigger, serverTriggerSelect+`
+ORDER  BY tr.name`, nil, "list server triggers")
 }
 
 // ServerTriggerByName returns one server trigger with every field populated,
