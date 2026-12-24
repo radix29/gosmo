@@ -209,13 +209,8 @@ func readImpersonated(rows *dbRows) ([]*EffectivePermission, error) {
 // scanEffectivePermissions reads the three-column shape every
 // fn_my_permissions query above returns.
 func scanEffectivePermissions(rows rowSource) ([]*EffectivePermission, error) {
-	var perms []*EffectivePermission
-	for rows.Next() {
+	return collectRows(rows, func(scan func(...any) error) (*EffectivePermission, error) {
 		p := &EffectivePermission{}
-		if err := rows.Scan(&p.Entity, &p.Subentity, &p.Permission); err != nil {
-			return nil, err
-		}
-		perms = append(perms, p)
-	}
-	return perms, rows.Err()
+		return p, scan(&p.Entity, &p.Subentity, &p.Permission)
+	})
 }

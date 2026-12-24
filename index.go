@@ -351,20 +351,9 @@ func (t *Table) indexList(ctx context.Context, extra string, args ...any) ([]*In
 ORDER  BY i.index_id`
 
 	rows, err := t.db.query(ctx, q, append([]any{t.ObjectID}, args...)...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var indexes []*Index
-	for rows.Next() {
-		idx, err := scanIndex(rows.Scan, t)
-		if err != nil {
-			return nil, err
-		}
-		indexes = append(indexes, idx)
-	}
-	return indexes, rows.Err()
+	return scanRows(rows, err, "", func(scan func(...any) error) (*Index, error) {
+		return scanIndex(scan, t)
+	})
 }
 
 // scanIndex reads one row of indexListSelectWith(…); extra are the
@@ -468,21 +457,19 @@ func (t *Table) indexColumns(ctx context.Context, extra string, args ...any) (ma
 	q := t.indexColumnsSelect() + extra + indexColumnsTail
 
 	rows, err := t.db.query(ctx, q, append([]any{t.ObjectID}, args...)...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
 	cols := make(map[int][]IndexColumn)
-	for rows.Next() {
+	if err := readRows(rows, err, "", func(scan func(...any) error) error {
 		var indexID int
 		c := IndexColumn{}
-		if err := rows.Scan(&indexID, &c.Name, &c.Descending, &c.IsIncluded, &c.orderOrdinal); err != nil {
-			return nil, err
+		if err := scan(&indexID, &c.Name, &c.Descending, &c.IsIncluded, &c.orderOrdinal); err != nil {
+			return err
 		}
 		cols[indexID] = append(cols[indexID], c)
+		return nil
+	}); err != nil {
+		return nil, err
 	}
-	return cols, rows.Err()
+	return cols, nil
 }
 
 // indexColumnsTail ends indexColumns' query; see the comment there for the

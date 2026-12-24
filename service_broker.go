@@ -313,23 +313,18 @@ WHERE  u.service_contract_id = @p1`
 ORDER  BY u.service_contract_id, mt.name`
 
 	rows, err := d.query(ctx, q, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
 	out := make(map[int][]ContractMessage)
-	for rows.Next() {
+	if err := readRows(rows, err, "", func(scan func(...any) error) error {
 		var id int
 		var msg ContractMessage
 		var initiator, target bool
-		if err := rows.Scan(&id, &msg.MessageType, &initiator, &target); err != nil {
-			return nil, err
+		if err := scan(&id, &msg.MessageType, &initiator, &target); err != nil {
+			return err
 		}
 		msg.SentBy = decodeContractSender(initiator, target)
 		out[id] = append(out[id], msg)
-	}
-	if err := rows.Err(); err != nil {
+		return nil
+	}); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -343,21 +338,12 @@ func (d *Database) contractList(ctx context.Context) ([]*ServiceContract, error)
 ORDER  BY c.name`
 
 	rows, err := d.query(ctx, q)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var out []*ServiceContract
-	for rows.Next() {
+	return scanRows(rows, err, "", func(scan func(...any) error) (*ServiceContract, error) {
 		c := &ServiceContract{db: d}
-		if err := rows.Scan(&c.ContractID, &c.Name, &c.Owner); err != nil {
-			return nil, err
-		}
+		err := scan(&c.ContractID, &c.Name, &c.Owner)
 		c.IsSystemObject = c.ContractID < firstUserBrokerID
-		out = append(out, c)
-	}
-	return out, rows.Err()
+		return c, err
+	})
 }
 
 // Contracts returns the service contracts defined in the database, the ones
@@ -505,21 +491,16 @@ WHERE  u.service_id = @p1`
 ORDER  BY u.service_id, c.name`
 
 	rows, err := d.query(ctx, q, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
 	out := make(map[int][]string)
-	for rows.Next() {
+	if err := readRows(rows, err, "", func(scan func(...any) error) error {
 		var id int
 		var name string
-		if err := rows.Scan(&id, &name); err != nil {
-			return nil, err
+		if err := scan(&id, &name); err != nil {
+			return err
 		}
 		out[id] = append(out[id], name)
-	}
-	if err := rows.Err(); err != nil {
+		return nil
+	}); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -532,22 +513,12 @@ func (d *Database) brokerServiceList(ctx context.Context) ([]*BrokerService, err
 ORDER  BY s.name`
 
 	rows, err := d.query(ctx, q)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var out []*BrokerService
-	for rows.Next() {
+	return scanRows(rows, err, "", func(scan func(...any) error) (*BrokerService, error) {
 		s := &BrokerService{db: d}
-		if err := rows.Scan(&s.ServiceID, &s.Name, &s.Owner,
-			&s.QueueSchema, &s.QueueName); err != nil {
-			return nil, err
-		}
+		err := scan(&s.ServiceID, &s.Name, &s.Owner, &s.QueueSchema, &s.QueueName)
 		s.IsSystemObject = s.ServiceID < firstUserBrokerID
-		out = append(out, s)
-	}
-	return out, rows.Err()
+		return s, err
+	})
 }
 
 // Services returns the Service Broker services defined in the

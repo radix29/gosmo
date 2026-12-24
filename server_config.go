@@ -359,27 +359,20 @@ GROUP  BY cpu_id, parent_node_id
 ORDER  BY cpu_id`
 
 	rows, err := s.query(ctx, nq)
-	if err != nil {
-		return nil, fmt.Errorf("gosmo: processor NUMA map: %w", err)
-	}
-	defer rows.Close()
-
 	nodes := make(map[int]bool)
 	cpuNode := make(map[int]int)
 	maxCPU := -1
-	for rows.Next() {
+	if err := readRows(rows, err, "processor NUMA map", func(scan func(...any) error) error {
 		var cpu, node int
-		if err := rows.Scan(&cpu, &node); err != nil {
-			return nil, fmt.Errorf("gosmo: processor info: %w", err)
+		if err := scan(&cpu, &node); err != nil {
+			return err
 		}
 		cpuNode[cpu] = node
 		nodes[node] = true
-		if cpu > maxCPU {
-			maxCPU = cpu
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("gosmo: processor info: %w", err)
+		maxCPU = max(maxCPU, cpu)
+		return nil
+	}); err != nil {
+		return nil, err
 	}
 
 	info.CPUNUMANode = make([]int, maxCPU+1)

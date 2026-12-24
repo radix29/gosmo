@@ -121,29 +121,17 @@ func (s *Server) enumFileSystemDMF(ctx context.Context, path string) ([]*FileSys
 // immediate children.
 func (s *Server) enumFileSystemDirTree(ctx context.Context, path string) ([]*FileSystemEntry, error) {
 	rows, err := s.query(ctx, "EXEC master.dbo.xp_dirtree @p1, 1, 1", path)
-	if err != nil {
-		return nil, fmt.Errorf("gosmo: enumerate filesystem %q: %w", path, err)
-	}
-	defer rows.Close()
-
-	sep := serverPathSeparator(path)
-	var entries []*FileSystemEntry
-	for rows.Next() {
+	dir := strings.TrimRight(path, `/\`) + serverPathSeparator(path)
+	return scanRows(rows, err, fmt.Sprintf("enumerate filesystem %q", path), func(scan func(...any) error) (*FileSystemEntry, error) {
 		var name sql.NullString
 		var depth, isFile sql.NullInt64
-		if err := rows.Scan(&name, &depth, &isFile); err != nil {
-			return nil, fmt.Errorf("gosmo: enumerate filesystem %q: %w", path, err)
-		}
-		entries = append(entries, &FileSystemEntry{
+		err := scan(&name, &depth, &isFile)
+		return &FileSystemEntry{
 			Name:        name.String,
-			FullPath:    strings.TrimRight(path, `/\`) + sep + name.String,
+			FullPath:    dir + name.String,
 			IsDirectory: isFile.Int64 != 1,
-		})
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("gosmo: enumerate filesystem %q: %w", path, err)
-	}
-	return entries, nil
+		}, err
+	})
 }
 
 // FixedDrives returns the fixed drives visible to the SQL Server host.

@@ -53,21 +53,14 @@ LEFT   JOIN sys.database_principals pr ON pr.principal_id = dp.grantee_principal
 // it was reading. DatabasePermissions does its own scan because its
 // DatabasePermissionEntry keeps permission and state as plain strings.
 func scanPermissionEntries(rows rowSource) ([]*PermissionEntry, error) {
-	var grants []*PermissionEntry
-	for rows.Next() {
+	return collectRows(rows, func(scan func(...any) error) (*PermissionEntry, error) {
 		g := &PermissionEntry{}
 		var perm, state string
-		if err := rows.Scan(&g.Principal, &g.PrincipalType, &g.Grantor, &perm, &state); err != nil {
-			return nil, err
-		}
+		err := scan(&g.Principal, &g.PrincipalType, &g.Grantor, &perm, &state)
 		g.Permission = ObjectPermission(perm)
 		g.State = PermissionState(state)
-		grants = append(grants, g)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return grants, nil
+		return g, err
+	})
 }
 
 // Permissions returns the GRANT/DENY entries recorded for schema.name —

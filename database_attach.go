@@ -267,14 +267,10 @@ const detachedFileIsLog = 0x40
 // columns.
 func (s *Server) readDetachedProperties(ctx context.Context, path string, d *DetachedDatabase) error {
 	rows, err := s.query(ctx, fmt.Sprintf("DBCC CHECKPRIMARYFILE (%s, 2) WITH NO_INFOMSGS", QuoteLiteral(path)))
-	if err != nil {
-		return fmt.Errorf("gosmo: detached database info for %q: %w", path, err)
-	}
-	defer rows.Close()
-	for rows.Next() {
+	return readRows(rows, err, fmt.Sprintf("detached database info for %q", path), func(scan func(...any) error) error {
 		var property, value sql.NullString
-		if err := rows.Scan(&property, &value); err != nil {
-			return fmt.Errorf("gosmo: detached database info for %q: %w", path, err)
+		if err := scan(&property, &value); err != nil {
+			return err
 		}
 		switch strings.ToLower(strings.TrimSpace(property.String)) {
 		case "database name":
@@ -284,26 +280,19 @@ func (s *Server) readDetachedProperties(ctx context.Context, path string, d *Det
 		case "collation":
 			d.Collation = strings.TrimSpace(value.String)
 		}
-	}
-	if err := rows.Err(); err != nil {
-		return fmt.Errorf("gosmo: detached database info for %q: %w", path, err)
-	}
-	return nil
+		return nil
+	})
 }
 
 // readDetachedFiles fills Files from option 3: one row per file, as
 // status/fileid/name/filename.
 func (s *Server) readDetachedFiles(ctx context.Context, path string, d *DetachedDatabase) error {
 	rows, err := s.query(ctx, fmt.Sprintf("DBCC CHECKPRIMARYFILE (%s, 3) WITH NO_INFOMSGS", QuoteLiteral(path)))
-	if err != nil {
-		return fmt.Errorf("gosmo: detached database files for %q: %w", path, err)
-	}
-	defer rows.Close()
-	for rows.Next() {
+	if err := readRows(rows, err, fmt.Sprintf("detached database files for %q", path), func(scan func(...any) error) error {
 		var status, fileID sql.NullInt64
 		var name, filename sql.NullString
-		if err := rows.Scan(&status, &fileID, &name, &filename); err != nil {
-			return fmt.Errorf("gosmo: detached database files for %q: %w", path, err)
+		if err := scan(&status, &fileID, &name, &filename); err != nil {
+			return err
 		}
 		d.Files = append(d.Files, &DetachedFile{
 			FileID:       int(fileID.Int64),
@@ -311,9 +300,9 @@ func (s *Server) readDetachedFiles(ctx context.Context, path string, d *Detached
 			PhysicalName: strings.TrimSpace(filename.String),
 			IsLog:        status.Int64&detachedFileIsLog != 0,
 		})
-	}
-	if err := rows.Err(); err != nil {
-		return fmt.Errorf("gosmo: detached database files for %q: %w", path, err)
+		return nil
+	}); err != nil {
+		return err
 	}
 	markLogByExtension(d.Files)
 	return nil

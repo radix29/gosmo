@@ -142,13 +142,12 @@ type QSPlan struct {
 
 // scanQueryStats reads the column list every per-query report selects.
 func scanQueryStats(rows *dbRows) ([]*QSQueryStat, error) {
-	var out []*QSQueryStat
-	for rows.Next() {
+	return collectRows(rows, func(scan func(...any) error) (*QSQueryStat, error) {
 		st := &QSQueryStat{}
 		var value, baseline, regression, variation sql.NullFloat64
 		var last sql.NullTime
 		var forced sql.NullInt64
-		if err := rows.Scan(&st.QueryID, &st.QueryText, &st.ObjectName, &st.ExecCount,
+		if err := scan(&st.QueryID, &st.QueryText, &st.ObjectName, &st.ExecCount,
 			&st.PlanCount, &forced, &last, &value, &baseline, &st.BaselineExecCount,
 			&regression, &variation); err != nil {
 			return nil, err
@@ -159,9 +158,8 @@ func scanQueryStats(rows *dbRows) ([]*QSQueryStat, error) {
 		st.BaselineValue = baseline.Float64
 		st.Regression = regression.Float64
 		st.Variation = variation.Float64
-		out = append(out, st)
-	}
-	return out, rows.Err()
+		return st, nil
+	})
 }
 
 // qsQueryColumns is the per-query report column list, in scanQueryStats's

@@ -303,15 +303,7 @@ ORDER  BY c.column_id`
 
 // scanColumns reads the column shape columnSelect returns.
 func scanColumns(rows rowSource) ([]*Column, error) {
-	var cols []*Column
-	for rows.Next() {
-		col, err := scanColumn(rows.Scan)
-		if err != nil {
-			return nil, err
-		}
-		cols = append(cols, col)
-	}
-	return cols, rows.Err()
+	return collectRows(rows, func(scan func(...any) error) (*Column, error) { return scanColumn(scan) })
 }
 
 // scanColumn reads one row of columnSelectWith(…); extra are the destinations

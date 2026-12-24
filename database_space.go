@@ -417,7 +417,8 @@ GROUP  BY v.file_id`
 	rows, err := d.query(ctx, q)
 	floors, err := scanRows(rows, err, fmt.Sprintf("log shrink floors for %q", d.Name), func(scan func(...any) error) (floor, error) {
 		var f floor
-		return f, scan(&f.fileID, &f.kb)
+		err := scan(&f.fileID, &f.kb)
+		return f, err
 	})
 	if err != nil {
 		return nil, err

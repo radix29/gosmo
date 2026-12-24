@@ -236,24 +236,19 @@ GROUP  BY it.parent_object_id`
 // not been materialised has no row here.
 func (sb ServiceBroker) QueueMessageCounts(ctx context.Context) (map[int]int64, error) {
 	rows, err := sb.db.query(ctx, queueMessageCountSelect)
-	if err != nil {
-		return nil, fmt.Errorf("gosmo: read queue message counts in %q: %w", sb.db.Name, err)
-	}
-	defer rows.Close()
-
 	out := make(map[int]int64)
-	for rows.Next() {
+	if err := readRows(rows, err, fmt.Sprintf("read queue message counts in %q", sb.db.Name), func(scan func(...any) error) error {
 		var id int
 		var count sql.NullInt64
-		if err := rows.Scan(&id, &count); err != nil {
-			return nil, fmt.Errorf("gosmo: read queue message counts in %q: %w", sb.db.Name, err)
+		if err := scan(&id, &count); err != nil {
+			return err
 		}
 		if count.Valid {
 			out[id] = count.Int64
 		}
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("gosmo: read queue message counts in %q: %w", sb.db.Name, err)
+		return nil
+	}); err != nil {
+		return nil, err
 	}
 	return out, nil
 }

@@ -175,19 +175,13 @@ GROUP  BY a.type_desc
 ORDER  BY a.type_desc`
 	}
 	rows, err := db.query(ctx, allocQ, idx.Name, table)
-	if err != nil {
-		return nil, fmt.Errorf("gosmo: allocation units for index %q: %w", idx.Name, err)
-	}
-	defer rows.Close()
-	for rows.Next() {
+	info.Allocations, err = scanRows(rows, err, fmt.Sprintf("allocation units for index %q", idx.Name), func(scan func(...any) error) (IndexAllocationUnit, error) {
 		var au IndexAllocationUnit
-		if err := rows.Scan(&au.Type, &au.Pages, &au.UsedKB); err != nil {
-			return nil, fmt.Errorf("gosmo: storage info for index %q: %w", idx.Name, err)
-		}
-		info.Allocations = append(info.Allocations, au)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("gosmo: storage info for index %q: %w", idx.Name, err)
+		err := scan(&au.Type, &au.Pages, &au.UsedKB)
+		return au, err
+	})
+	if err != nil {
+		return nil, err
 	}
 	// An index known to be no columnstore has no such storage to read.
 	if idx.Type == "" || idx.Type.IsColumnStore() {

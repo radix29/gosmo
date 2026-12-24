@@ -30,28 +30,57 @@ type rowSource interface {
 // scan runs inside the rows.Next() loop, so it must not query: the
 // connection the read pinned is still held.
 func scanRows[T any, R rowSource](rows R, err error, what string, scan func(scan func(...any) error) (T, error)) ([]T, error) {
-	wrap := func(err error) error {
-		if what == "" {
-			return err
-		}
-		return fmt.Errorf("gosmo: %s: %w", what, err)
-	}
-	if err != nil {
-		return nil, wrap(err)
-	}
-	defer rows.Close()
 	var out []T
-	for rows.Next() {
-		v, err := scan(rows.Scan)
-		if err != nil {
-			return nil, wrap(err)
-		}
-		out = append(out, v)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, wrap(err)
+	if err := readRows(rows, err, what, appendRow(&out, scan)); err != nil {
+		return nil, err
 	}
 	return out, nil
+}
+
+// readRows is scanRows for a read whose rows do not map one to one onto a
+// slice: row is called once per row and keeps what it needs. Closing, error
+// wrapping and the no-query rule are scanRows'.
+func readRows[R rowSource](rows R, err error, what string, row func(scan func(...any) error) error) error {
+	if err == nil {
+		defer rows.Close()
+		err = eachRow(rows, row)
+	}
+	if err != nil && what != "" {
+		return fmt.Errorf("gosmo: %s: %w", what, err)
+	}
+	return err
+}
+
+// eachRow drains the current result set, calling row once per row. It leaves
+// rows open for a next result set and returns bare errors: its callers wrap.
+func eachRow(rows rowSource, row func(scan func(...any) error) error) error {
+	scan := rows.Scan
+	for rows.Next() {
+		if err := row(scan); err != nil {
+			return err
+		}
+	}
+	return rows.Err()
+}
+
+// collectRows is eachRow into a slice, one value per row.
+func collectRows[T any](rows rowSource, scan func(scan func(...any) error) (T, error)) ([]T, error) {
+	var out []T
+	if err := eachRow(rows, appendRow(&out, scan)); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// appendRow is the row function that appends what scan builds to out.
+func appendRow[T any](out *[]T, scan func(scan func(...any) error) (T, error)) func(func(...any) error) error {
+	return func(row func(...any) error) error {
+		v, err := scan(row)
+		if err == nil {
+			*out = append(*out, v)
+		}
+		return err
+	}
 }
 
 // foundRow is the tail of a single-row read by name: sql.ErrNoRows becomes

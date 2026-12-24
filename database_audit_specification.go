@@ -105,28 +105,14 @@ LEFT   JOIN sys.server_audits a ON a.audit_guid = s.audit_guid`
 // DatabaseAuditSpecifications returns every audit specification in the
 // database, with its action groups and actions.
 func (d *Database) DatabaseAuditSpecifications(ctx context.Context) ([]*DatabaseAuditSpecification, error) {
-	rows, err := d.query(ctx, databaseAuditSpecificationSelect+`
-ORDER  BY s.name`)
-	if err != nil {
-		return nil, fmt.Errorf("gosmo: list database audit specifications in %q: %w", d.Name, err)
+	out, err := readAll(ctx, d, scanDatabaseAuditSpecification, databaseAuditSpecificationSelect+`
+ORDER  BY s.name`, nil, fmt.Sprintf("list database audit specifications in %q", d.Name))
+	if err != nil || len(out) == 0 {
+		return nil, err
 	}
-	defer rows.Close()
-
-	byID := map[int]*DatabaseAuditSpecification{}
-	var out []*DatabaseAuditSpecification
-	for rows.Next() {
-		spec, err := scanDatabaseAuditSpecification(d, rows.Scan)
-		if err != nil {
-			return nil, fmt.Errorf("gosmo: list database audit specifications in %q: %w", d.Name, err)
-		}
+	byID := make(map[int]*DatabaseAuditSpecification, len(out))
+	for _, spec := range out {
 		byID[spec.SpecificationID] = spec
-		out = append(out, spec)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("gosmo: list database audit specifications in %q: %w", d.Name, err)
-	}
-	if len(out) == 0 {
-		return out, nil
 	}
 	// One details query for every specification, grouped in Go — never one
 	// per row inside the loop above.
@@ -214,26 +200,21 @@ func (d *Database) loadAuditSpecificationDetails(ctx context.Context, byID map[i
 	}
 	rows, err := d.query(ctx, databaseAuditDetailSelect+where+`
 ORDER  BY d.database_specification_id, d.audit_action_name`, args...)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-
-	for rows.Next() {
+	return readRows(rows, err, "", func(scan func(...any) error) error {
 		var id int
 		var action, class string
 		var isGroup bool
 		var result, schema, object, principal sql.NullString
-		if err := rows.Scan(&id, &action, &class, &isGroup, &result, &schema, &object, &principal); err != nil {
+		if err := scan(&id, &action, &class, &isGroup, &result, &schema, &object, &principal); err != nil {
 			return err
 		}
 		spec, ok := byID[id]
 		if !ok {
-			continue
+			return nil
 		}
 		if isGroup {
 			spec.ActionGroups = append(spec.ActionGroups, action)
-			continue
+			return nil
 		}
 		spec.Actions = append(spec.Actions, DatabaseAuditAction{
 			ActionName:    action,
@@ -243,8 +224,8 @@ ORDER  BY d.database_specification_id, d.audit_action_name`, args...)
 			Principal:     principal.String,
 			AuditedResult: result.String,
 		})
-	}
-	return rows.Err()
+		return nil
+	})
 }
 
 // -- The action pick lists -------------------------------------------------------

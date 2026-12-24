@@ -215,26 +215,22 @@ ORDER  BY i.index_id`
 // for ALTER INDEX ALL.
 func (t *Table) allIndexTargets(ctx context.Context) ([]allIndexTarget, error) {
 	rows, err := t.db.query(ctx, allIndexTargetsQuery, t.ObjectID, t.FullName())
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
 	var out []allIndexTarget
 	found := false
-	for rows.Next() {
+	if err := readRows(rows, err, "", func(scan func(...any) error) error {
 		var oid sql.NullInt64
 		var name sql.NullString
 		var x allIndexTarget
-		if err := rows.Scan(&oid, &name, &x.disabled, &x.hypothetical); err != nil {
-			return nil, err
+		if err := scan(&oid, &name, &x.disabled, &x.hypothetical); err != nil {
+			return err
 		}
 		found = found || oid.Valid
 		if name.Valid {
 			x.name = name.String
 			out = append(out, x)
 		}
-	}
-	if err := rows.Err(); err != nil {
+		return nil
+	}); err != nil {
 		return nil, err
 	}
 	if !found {

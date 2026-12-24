@@ -146,18 +146,13 @@ func (r *AvailabilityReplica) ReadOnlyRoutingList(ctx context.Context) ([][]stri
 	ORDER BY rl.routing_priority, tgt.replica_server_name`
 
 	rows, err := r.server.query(ctx, q, r.ReplicaID)
-	if err != nil {
-		return nil, fmt.Errorf("gosmo: read read-only routing list of replica %q: %w", r.ReplicaServerName, err)
-	}
-	defer rows.Close()
-
 	var list [][]string
 	lastPriority := -1
-	for rows.Next() {
+	if err := readRows(rows, err, fmt.Sprintf("read read-only routing list of replica %q", r.ReplicaServerName), func(scan func(...any) error) error {
 		var priority int
 		var name string
-		if err := rows.Scan(&priority, &name); err != nil {
-			return nil, fmt.Errorf("gosmo: read read-only routing list of replica %q: %w", r.ReplicaServerName, err)
+		if err := scan(&priority, &name); err != nil {
+			return err
 		}
 		// Equal priorities are one load-balanced set, so a new group starts only
 		// when the priority changes — the rows are ordered by it above.
@@ -166,9 +161,9 @@ func (r *AvailabilityReplica) ReadOnlyRoutingList(ctx context.Context) ([][]stri
 			lastPriority = priority
 		}
 		list[len(list)-1] = append(list[len(list)-1], name)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("gosmo: read read-only routing list of replica %q: %w", r.ReplicaServerName, err)
+		return nil
+	}); err != nil {
+		return nil, err
 	}
 	return list, nil
 }

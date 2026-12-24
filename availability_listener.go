@@ -67,30 +67,17 @@ func (ag *AvailabilityGroup) Listeners(ctx context.Context) ([]*AvailabilityGrou
 	}
 	s := ag.server
 
-	rows, err := s.query(ctx, s.listenerSelect(), ag.ID)
-	if err != nil {
-		return nil, fmt.Errorf("gosmo: list listeners of availability group %q: %w", ag.Name, err)
-	}
-	defer rows.Close()
-
-	var listeners []*AvailabilityGroupListener
 	byID := map[string]*AvailabilityGroupListener{}
-	for rows.Next() {
+	rows, err := s.query(ctx, s.listenerSelect(), ag.ID)
+	listeners, err := scanRows(rows, err, fmt.Sprintf("list listeners of availability group %q", ag.Name), func(scan func(...any) error) (*AvailabilityGroupListener, error) {
 		l := &AvailabilityGroupListener{}
-		if err := rows.Scan(
-			&l.GroupID, &l.ListenerID, &l.DNSName, &l.Port, &l.IsConformant,
-			&l.IPConfigurationString, &l.IsDistributedNetworkName,
-		); err != nil {
-			return nil, fmt.Errorf("gosmo: list listeners of availability group %q: %w", ag.Name, err)
-		}
-		listeners = append(listeners, l)
+		err := scan(&l.GroupID, &l.ListenerID, &l.DNSName, &l.Port, &l.IsConformant,
+			&l.IPConfigurationString, &l.IsDistributedNetworkName)
 		byID[strings.ToLower(l.ListenerID)] = l
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("gosmo: list listeners of availability group %q: %w", ag.Name, err)
-	}
-	if len(listeners) == 0 {
-		return nil, nil
+		return l, err
+	})
+	if err != nil || len(listeners) == 0 {
+		return nil, err
 	}
 
 	if err := ag.attachListenerIPs(ctx, byID); err != nil {
@@ -111,25 +98,17 @@ func (ag *AvailabilityGroup) attachListenerIPs(ctx context.Context, byID map[str
 	WHERE l.group_id = @p1`
 
 	rows, err := ag.server.query(ctx, q, ag.ID)
-	if err != nil {
-		return fmt.Errorf("gosmo: list listener addresses of availability group %q: %w", ag.Name, err)
-	}
-	defer rows.Close()
-
-	for rows.Next() {
+	return readRows(rows, err, fmt.Sprintf("list listener addresses of availability group %q", ag.Name), func(scan func(...any) error) error {
 		var listenerID string
 		var ip AvailabilityListenerIP
-		if err := rows.Scan(&listenerID, &ip.IPAddress, &ip.SubnetMask, &ip.IsDHCP, &ip.State); err != nil {
-			return fmt.Errorf("gosmo: list listener addresses of availability group %q: %w", ag.Name, err)
+		if err := scan(&listenerID, &ip.IPAddress, &ip.SubnetMask, &ip.IsDHCP, &ip.State); err != nil {
+			return err
 		}
 		if l := byID[strings.ToLower(listenerID)]; l != nil {
 			l.IPAddresses = append(l.IPAddresses, ip)
 		}
-	}
-	if err := rows.Err(); err != nil {
-		return fmt.Errorf("gosmo: list listener addresses of availability group %q: %w", ag.Name, err)
-	}
-	return nil
+		return nil
+	})
 }
 
 // -- Listener operations -------------------------------------------------------------

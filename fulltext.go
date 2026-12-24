@@ -141,7 +141,8 @@ SELECT CAST(FULLTEXTSERVICEPROPERTY('IsFullTextInstalled') AS int),
 	rows, err := s.query(ctx, `SELECT lcid, name FROM sys.fulltext_languages ORDER BY name`)
 	info.Languages, err = scanRows(rows, err, what, func(scan func(...any) error) (FullTextLanguage, error) {
 		var l FullTextLanguage
-		return l, scan(&l.LCID, &l.Name)
+		err := scan(&l.LCID, &l.Name)
+		return l, err
 	})
 	if err != nil {
 		return nil, err
@@ -153,7 +154,8 @@ FROM   sys.fulltext_document_types
 ORDER  BY document_type`)
 	info.DocumentTypes, err = scanRows(rows, err, what, func(scan func(...any) error) (FullTextDocumentType, error) {
 		var d FullTextDocumentType
-		return d, scan(&d.Extension, &d.ClassID, &d.Path, &d.Version, &d.Manufacturer)
+		err := scan(&d.Extension, &d.ClassID, &d.Path, &d.Version, &d.Manufacturer)
+		return d, err
 	})
 	if err != nil {
 		return nil, err
@@ -353,7 +355,8 @@ WHERE  stoplist_id = @p1
 ORDER  BY language, stopword`, l.ID)
 	return scanRows(rows, err, what, func(scan func(...any) error) (FullTextStopword, error) {
 		var w FullTextStopword
-		return w, scan(&w.Word, &w.Language, &w.LanguageID)
+		err := scan(&w.Word, &w.Language, &w.LanguageID)
+		return w, err
 	})
 }
 
@@ -427,7 +430,8 @@ WHERE  property_list_id = @p1
 ORDER  BY property_name`, p.ID)
 	return scanRows(rows, err, what, func(scan func(...any) error) (SearchProperty, error) {
 		var sp SearchProperty
-		return sp, scan(&sp.Name, &sp.SetGUID, &sp.IntID, &sp.Description, &sp.ID)
+		err := scan(&sp.Name, &sp.SetGUID, &sp.IntID, &sp.Description, &sp.ID)
+		return sp, err
 	})
 }
 
@@ -656,7 +660,8 @@ LEFT   JOIN sys.fulltext_languages l ON l.lcid = ic.language_id
 ORDER  BY ic.object_id, ic.column_id`, colArgs...)
 	cols, err := scanRows(rows, err, what, func(scan func(...any) error) (col, error) {
 		var c col
-		return c, scan(&c.objectID, &c.c.Name, &c.c.TypeColumn, &c.c.LanguageID, &c.c.Language, &c.c.StatisticalSemantics)
+		err := scan(&c.objectID, &c.c.Name, &c.c.TypeColumn, &c.c.LanguageID, &c.c.Language, &c.c.StatisticalSemantics)
+		return c, err
 	})
 	if err != nil {
 		return nil, err

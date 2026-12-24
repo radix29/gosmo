@@ -123,47 +123,52 @@ func tablePrefetchQuery(d *Database, probe *Table, withStats, withEdges, withExt
 	return q
 }
 
+// byTableID reads one result set whose last column is the table's object_id,
+// grouping what scan builds from the other columns by it.
+func byTableID[T any](rows rowSource, into map[int][]T, scan func(scan func(...any) error, extra ...any) (T, error)) func() error {
+	return func() error {
+		return eachRow(rows, func(row func(...any) error) error {
+			var id int
+			v, err := scan(row, &id)
+			if err == nil {
+				into[id] = append(into[id], v)
+			}
+			return err
+		})
+	}
+}
+
 // resultReaders reads each of the batch's result sets into p, in
 // tablePrefetchQuery's order. Index columns go to idxCols, to be distributed
 // once the indexes are read.
 func (p *tablePrefetch) resultReaders(rows *dbRows, byID map[int]*Table, idxCols map[int]map[int][]IndexColumn, withStats, withEdges, withExtProps bool) []func() error {
 	reads := []func() error{
 		func() error {
-			for rows.Next() {
+			return eachRow(rows, func(scan func(...any) error) error {
 				var id int
 				// The scan needs the table's kind flags to start from; they
 				// come from the object_id, which is the last column.
 				o := tableScriptOptions{}
-				if err := scanTableScriptOptions(rows.Scan, &o, &id); err != nil {
+				if err := scanTableScriptOptions(scan, &o, &id); err != nil {
 					return err
 				}
 				t := byID[id]
 				if t == nil {
-					continue
+					return nil
 				}
 				o.IsNode, o.IsEdge, o.IsMemoryOptimized = t.IsNode, t.IsEdge, t.IsMemoryOptimized
 				o.IsFileTable, o.IsExternal = t.IsFileTable, t.IsExternal
 				p.options[id] = o
-			}
-			return rows.Err()
+				return nil
+			})
 		},
+		byTableID(rows, p.cols, scanColumn),
 		func() error {
-			for rows.Next() {
-				var id int
-				c, err := scanColumn(rows.Scan, &id)
-				if err != nil {
-					return err
-				}
-				p.cols[id] = append(p.cols[id], c)
-			}
-			return rows.Err()
-		},
-		func() error {
-			for rows.Next() {
+			return eachRow(rows, func(scan func(...any) error) error {
 				var id int
 				// The owner is not known until the row is read, and the
 				// Index wants it for its back-pointer: set it afterwards.
-				idx, err := scanIndex(rows.Scan, nil, &id)
+				idx, err := scanIndex(scan, nil, &id)
 				if err != nil {
 					return err
 				}
@@ -171,55 +176,35 @@ func (p *tablePrefetch) resultReaders(rows *dbRows, byID map[int]*Table, idxCols
 					idx.table = t
 					p.indexes[id] = append(p.indexes[id], idx)
 				}
-			}
-			return rows.Err()
+				return nil
+			})
 		},
 		func() error {
-			for rows.Next() {
+			return eachRow(rows, func(scan func(...any) error) error {
 				var id, indexID int
 				c := IndexColumn{}
-				if err := rows.Scan(&indexID, &c.Name, &c.Descending, &c.IsIncluded, &c.orderOrdinal, &id); err != nil {
+				if err := scan(&indexID, &c.Name, &c.Descending, &c.IsIncluded, &c.orderOrdinal, &id); err != nil {
 					return err
 				}
 				if idxCols[id] == nil {
 					idxCols[id] = map[int][]IndexColumn{}
 				}
 				idxCols[id][indexID] = append(idxCols[id][indexID], c)
-			}
-			return rows.Err()
+				return nil
+			})
 		},
+		byTableID(rows, p.fks, scanForeignKey),
+		byTableID(rows, p.checks, scanCheckConstraint),
 		func() error {
-			for rows.Next() {
-				var id int
-				fk, err := scanForeignKey(rows.Scan, &id)
-				if err != nil {
-					return err
-				}
-				p.fks[id] = append(p.fks[id], fk)
-			}
-			return rows.Err()
-		},
-		func() error {
-			for rows.Next() {
-				var id int
-				cc, err := scanCheckConstraint(rows.Scan, &id)
-				if err != nil {
-					return err
-				}
-				p.checks[id] = append(p.checks[id], cc)
-			}
-			return rows.Err()
-		},
-		func() error {
-			for rows.Next() {
+			return eachRow(rows, func(scan func(...any) error) error {
 				var ds DataSpace
 				var id int
-				if err := rows.Scan(&ds.Name, &ds.IsPartitionScheme, &ds.IsDefaultFileGroup, &ds.PartitionColumn, &id); err != nil {
+				if err := scan(&ds.Name, &ds.IsPartitionScheme, &ds.IsDefaultFileGroup, &ds.PartitionColumn, &id); err != nil {
 					return err
 				}
 				p.ds[id] = ds
-			}
-			return rows.Err()
+				return nil
+			})
 		},
 	}
 	if withStats {
@@ -230,30 +215,10 @@ func (p *tablePrefetch) resultReaders(rows *dbRows, byID map[int]*Table, idxCols
 		})
 	}
 	if withEdges {
-		reads = append(reads, func() error {
-			for rows.Next() {
-				var id int
-				ec, err := scanEdgeConstraint(rows.Scan, &id)
-				if err != nil {
-					return err
-				}
-				p.ecs[id] = append(p.ecs[id], ec)
-			}
-			return rows.Err()
-		})
+		reads = append(reads, byTableID(rows, p.ecs, scanEdgeConstraint))
 	}
 	if withExtProps {
-		reads = append(reads, func() error {
-			for rows.Next() {
-				var id int
-				ep, err := scanScriptedExtProp(rows.Scan, &id)
-				if err != nil {
-					return err
-				}
-				p.extProps[id] = append(p.extProps[id], ep)
-			}
-			return rows.Err()
-		})
+		reads = append(reads, byTableID(rows, p.extProps, scanScriptedExtProp))
 	}
 	return reads
 }

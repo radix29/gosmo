@@ -716,22 +716,17 @@ WHERE  p.index_id IN (0, 1)
 GROUP  BY p.object_id`
 
 	rows, err := d.query(ctx, q)
-	if err != nil {
-		return nil, fmt.Errorf("gosmo: table row counts on %q: %w", d.Name, err)
-	}
-	defer rows.Close()
-
 	out := make(map[int]int64)
-	for rows.Next() {
+	if err := readRows(rows, err, fmt.Sprintf("table row counts on %q", d.Name), func(scan func(...any) error) error {
 		var objectID int
 		var n int64
-		if err := rows.Scan(&objectID, &n); err != nil {
-			return nil, fmt.Errorf("gosmo: table row counts on %q: %w", d.Name, err)
+		if err := scan(&objectID, &n); err != nil {
+			return err
 		}
 		out[objectID] = n
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("gosmo: table row counts on %q: %w", d.Name, err)
+		return nil
+	}); err != nil {
+		return nil, err
 	}
 	return out, nil
 }

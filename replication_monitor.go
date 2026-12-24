@@ -132,25 +132,18 @@ func monitorPublicationType(code int) PublicationType {
 
 // scanNamed reads a procedure's result set by column name — see namedRow.
 func scanNamed[T any](rows *dbRows, err error, what string, scan func(*namedRow) T) ([]T, error) {
-	if err != nil {
-		return nil, fmt.Errorf("gosmo: %s: %w", what, err)
+	var nr *namedRow
+	if err == nil {
+		defer rows.Close()
+		nr, err = newNamedRow(rows.Rows)
 	}
-	defer rows.Close()
-	nr, err := newNamedRow(rows.Rows)
-	if err != nil {
-		return nil, fmt.Errorf("gosmo: %s: %w", what, err)
-	}
-	var out []T
-	for rows.Next() {
+	return scanRows(rows, err, what, func(func(...any) error) (T, error) {
 		if err := nr.scan(); err != nil {
-			return nil, fmt.Errorf("gosmo: %s: %w", what, err)
+			var zero T
+			return zero, err
 		}
-		out = append(out, scan(nr))
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("gosmo: %s: %w", what, err)
-	}
-	return out, nil
+		return scan(nr), nil
+	})
 }
 
 // -- Access --------------------------------------------------------------------

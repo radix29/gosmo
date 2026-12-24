@@ -190,13 +190,8 @@ func (d *Database) symmetricKeys(ctx context.Context, where string, args ...any)
 // stays one round trip. An empty extraColumn adds nothing and extra is unused.
 func (d *Database) readSymmetricKeys(ctx context.Context, extraColumn string, extra any, where string, args ...any) ([]*SymmetricKey, error) {
 	rows, err := d.query(ctx, symmetricKeyColumns+extraColumn+symmetricKeyFrom+where+symmetricKeyOrder, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
 	var out []*SymmetricKey
-	for rows.Next() {
+	if err := readRows(rows, err, "", func(scan func(...any) error) error {
 		var (
 			k          = &SymmetricKey{db: d}
 			desc, name sql.NullString
@@ -209,8 +204,8 @@ func (d *Database) readSymmetricKeys(ctx context.Context, extraColumn string, ex
 		if extraColumn != "" {
 			dest = append(dest, extra)
 		}
-		if err := rows.Scan(dest...); err != nil {
-			return nil, err
+		if err := scan(dest...); err != nil {
+			return err
 		}
 		// Rows arrive ordered by key, so a key's later rows follow its first.
 		if n := len(out); n > 0 && out[n-1].KeyID == k.KeyID {
@@ -226,8 +221,8 @@ func (d *Database) readSymmetricKeys(ctx context.Context, extraColumn string, ex
 				Thumbprint:    thumbprint,
 			})
 		}
-	}
-	if err := rows.Err(); err != nil {
+		return nil
+	}); err != nil {
 		return nil, err
 	}
 	for _, k := range out {

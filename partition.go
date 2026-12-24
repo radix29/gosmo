@@ -488,25 +488,20 @@ LEFT   JOIN sys.filegroups fg ON fg.data_space_id = base.data_space_id
 GROUP  BY p.object_id`
 
 	rows, err := d.query(ctx, q)
-	if err != nil {
-		return nil, fmt.Errorf("gosmo: table space used on %q: %w", d.Name, err)
-	}
-	defer rows.Close()
-
 	out := make(map[int]*TableSpaceInfo)
-	for rows.Next() {
+	if err := readRows(rows, err, fmt.Sprintf("table space used on %q", d.Name), func(scan func(...any) error) error {
 		var objectID int
 		var fg sql.NullString
 		info := &TableSpaceInfo{}
-		if err := rows.Scan(&objectID, &info.ReservedKB, &info.DataKB,
+		if err := scan(&objectID, &info.ReservedKB, &info.DataKB,
 			&info.IndexKB, &info.LOBKB, &info.UnusedKB, &fg); err != nil {
-			return nil, fmt.Errorf("gosmo: table space used on %q: %w", d.Name, err)
+			return err
 		}
 		info.FileGroup = fg.String
 		out[objectID] = info
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("gosmo: table space used on %q: %w", d.Name, err)
+		return nil
+	}); err != nil {
+		return nil, err
 	}
 	units, err := d.columnstoreUnits(ctx, columnstoreUnitsAll)
 	if err != nil {

@@ -110,7 +110,8 @@ ORDER  BY n.index_id, n.is_default_uri DESC, n.prefix`, t.ObjectID)
 	}
 	namespaces, err := scanRows(rows, err, what, func(scan func(...any) error) (nsRow, error) {
 		var r nsRow
-		return r, scan(&r.indexID, &r.ns.Prefix, &r.ns.URI)
+		err := scan(&r.indexID, &r.ns.Prefix, &r.ns.URI)
+		return r, err
 	})
 	if err != nil {
 		return err
