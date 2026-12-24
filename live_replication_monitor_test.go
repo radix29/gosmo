@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // fixtureDistribution is the fixture's distribution database, read the way
@@ -305,5 +306,126 @@ func TestLiveReplicationMonitorAccess(t *testing.T) {
 	}
 	if _, err := dd.Agents(ctx); err != nil {
 		t.Errorf("Agents as replmonitor: %v", err)
+	}
+}
+
+// Two publishers on one distributor: each publication names only its own
+// publisher's agents. The fixture has one publisher, so this needs a
+// distributor serving two, with a database of the same name published by both
+// (gossms docs/replication-fix-plan.md § Verification), and skips elsewhere.
+func TestLiveReplicationMonitorTwoPublishers(t *testing.T) {
+	db, ctx, done := liveDB(t)
+	defer done()
+	srv := liveServer(t, db, ctx)
+	info, err := srv.ReplicationInfo(ctx)
+	if err != nil {
+		t.Fatalf("ReplicationInfo: %v", err)
+	}
+	publishers := map[string]bool{}
+	for i := range info.DistributionDatabases {
+		dd := &info.DistributionDatabases[i]
+		pubs, err := dd.MonitorPublications(ctx)
+		if err != nil {
+			t.Fatalf("MonitorPublications: %v", err)
+		}
+		subs, err := dd.MonitorSubscriptions(ctx)
+		if err != nil {
+			t.Fatalf("MonitorSubscriptions: %v", err)
+		}
+		for _, p := range pubs {
+			publishers[strings.ToUpper(p.Publisher)] = true
+			t.Logf("%s %s.%s: %d subscriptions, %q, %q", p.Publisher, p.PublisherDB, p.Publication,
+				p.SubscriptionCount, p.SnapshotAgent, p.LogReaderAgent)
+			for _, agent := range []string{p.SnapshotAgent, p.LogReaderAgent} {
+				if agent != "" && !strings.HasPrefix(strings.ToUpper(agent), strings.ToUpper(p.Publisher)+"-") {
+					t.Errorf("%s's %s.%s names %q, another publisher's agent", p.Publisher, p.PublisherDB, p.Publication, agent)
+				}
+			}
+			own := 0
+			for _, s := range subs {
+				if strings.EqualFold(s.Publisher, p.Publisher) && strings.EqualFold(s.PublisherDB, p.PublisherDB) &&
+					strings.EqualFold(s.Publication, p.Publication) {
+					own++
+				}
+			}
+			if own != p.SubscriptionCount {
+				t.Errorf("%s's %s.%s: SubscriptionCount %d, %d listed", p.Publisher, p.PublisherDB, p.Publication, p.SubscriptionCount, own)
+			}
+		}
+	}
+	if len(publishers) < 2 {
+		t.Skip("needs a distributor serving two publishers")
+	}
+}
+
+// Every merge subscription's expiration against its publication's retention:
+// last synchronization plus the retention in its own unit. It reads whatever
+// merge publications the distributor has, and skips with none.
+func TestLiveReplicationMonitorMergeExpiration(t *testing.T) {
+	db, ctx, done := liveDB(t)
+	defer done()
+	srv := liveServer(t, db, ctx)
+	info, err := srv.ReplicationInfo(ctx)
+	if err != nil {
+		t.Fatalf("ReplicationInfo: %v", err)
+	}
+	checked := 0
+	for i := range info.DistributionDatabases {
+		dd := &info.DistributionDatabases[i]
+		pubs, err := dd.MonitorPublications(ctx)
+		if err != nil {
+			t.Fatalf("MonitorPublications: %v", err)
+		}
+		subs, err := dd.MonitorSubscriptions(ctx)
+		if err != nil {
+			t.Fatalf("MonitorSubscriptions: %v", err)
+		}
+		var now time.Time
+		if err := db.QueryRowContext(ctx, `SELECT GETDATE()`).Scan(&now); err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range subs {
+			if s.PublicationType != PublicationMerge || s.LastDistSync.IsZero() {
+				continue
+			}
+			i := slices.IndexFunc(pubs, func(p MonitorPublication) bool {
+				return p.Publisher == s.Publisher && p.PublisherDB == s.PublisherDB && p.Publication == s.Publication
+			})
+			if i < 0 {
+				t.Errorf("subscription to unlisted publication %s", s.Publication)
+				continue
+			}
+			p := pubs[i]
+			checked++
+			if p.Retention == 0 {
+				if s.TimeToExpiration != nil {
+					t.Errorf("%s never expires, TimeToExpiration = %d", p.Publication, *s.TimeToExpiration)
+				}
+				continue
+			}
+			var end time.Time
+			switch p.RetentionUnit {
+			case "day":
+				end = s.LastDistSync.AddDate(0, 0, p.Retention)
+			case "week":
+				end = s.LastDistSync.AddDate(0, 0, 7*p.Retention)
+			case "month":
+				end = s.LastDistSync.AddDate(0, p.Retention, 0)
+			case "year":
+				end = s.LastDistSync.AddDate(p.Retention, 0, 0)
+			default:
+				t.Errorf("%s: RetentionUnit %q", p.Publication, p.RetentionUnit)
+				continue
+			}
+			want := int(end.Sub(now).Hours())
+			if s.TimeToExpiration == nil || *s.TimeToExpiration < want-1 || *s.TimeToExpiration > want+1 {
+				t.Errorf("%s (%d %s): TimeToExpiration = %v, want about %d", p.Publication, p.Retention, p.RetentionUnit, s.TimeToExpiration, want)
+				continue
+			}
+			t.Logf("%s (%d %s): %d h", p.Publication, p.Retention, p.RetentionUnit, *s.TimeToExpiration)
+		}
+	}
+	if checked == 0 {
+		t.Skip("needs a synchronized merge subscription")
 	}
 }

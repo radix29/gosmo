@@ -240,7 +240,11 @@ type MonitorPublication struct {
 	AverageLatency *int
 	// LastDistSync is when a Distribution or Merge Agent last ran for it.
 	LastDistSync time.Time
-	// Retention is the subscription expiration, in RetentionUnit.
+	// Retention is the subscription expiration, in RetentionUnit; 0 for a
+	// merge publication is no expiration. RetentionUnit is "hour" but for
+	// merge, whose unit the procedure does not report: it is read from the
+	// distribution database's MSpublications, and empty when the login may not
+	// read that (replmonitor may not).
 	Retention     int
 	RetentionUnit string
 
@@ -255,6 +259,11 @@ type MonitorPublication struct {
 	RunningDistAgentCount int
 
 	// The publication's own agents, by name — ReplicationAgent.Name.
+	// LogReaderAgent is empty for a snapshot or merge publication, which no
+	// Log Reader serves. The procedure carries a name over from the row before
+	// when a publication has no such agent, so SnapshotAgent, LogReaderAgent
+	// and QueueReaderAgent can name another publication's: check the agent's
+	// Publisher, PublisherDB and Publication (Agents) before relying on one.
 	SnapshotAgent    string
 	LogReaderAgent   string
 	QueueReaderAgent string
@@ -267,9 +276,93 @@ type MonitorPublication struct {
 
 // MonitorPublications returns every publication dd distributes, of every
 // publisher, in the procedure's order.
+//
+// The procedure fills a row's agents, status and figures by publisher database
+// and publication name, never by publisher (seen on 2025), so with two
+// publishers one's row shows the other's Log Reader, or its subscriptions.
+// Asked for one publisher it reads only that one's data, so when it lists more
+// than one it is called again for each.
 func (dd *DistributionDatabase) MonitorPublications(ctx context.Context) ([]MonitorPublication, error) {
+	all, err := dd.monitorPublicationsByPublisher(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !slices.ContainsFunc(all, func(p MonitorPublication) bool { return p.Type == PublicationMerge }) {
+		return all, nil
+	}
+	units := map[int]string{}
+	err = dd.readMergeRetentions(ctx, `
+SELECT publication_id, ISNULL(retention_period_unit, 0)
+FROM   dbo.MSpublications
+WHERE  publication_type = 2`, func(scan func(...any) error) error {
+		var id, unit int
+		if err := scan(&id, &unit); err != nil {
+			return err
+		}
+		units[id] = mergeRetentionUnits[unit]
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	for i := range all {
+		if all[i].Type == PublicationMerge {
+			all[i].RetentionUnit = units[all[i].PublicationID]
+		}
+	}
+	return all, nil
+}
+
+// readMergeRetentions runs sel, a SELECT on MSpublications and MSmerge_agents,
+// in dd and calls row for each row. A login that may not read both tables, as
+// replmonitor may not, gets no rows, not an error.
+func (dd *DistributionDatabase) readMergeRetentions(ctx context.Context, sel string, row func(scan func(...any) error) error) error {
+	rows, err := dd.database().query(ctx, `
+IF HAS_PERMS_BY_NAME(N'dbo.MSpublications', N'OBJECT', N'SELECT') = 1
+AND HAS_PERMS_BY_NAME(N'dbo.MSmerge_agents', N'OBJECT', N'SELECT') = 1`+sel)
+	return readRows(rows, err, fmt.Sprintf("read merge publication retentions in %q", dd.Name), row)
+}
+
+// monitorPublicationsByPublisher is MonitorPublications before the merge
+// retention units.
+func (dd *DistributionDatabase) monitorPublicationsByPublisher(ctx context.Context) ([]MonitorPublication, error) {
+	all, err := dd.monitorPublications(ctx, "")
+	if err != nil {
+		return nil, err
+	}
+	// The procedure compares publishers without regard to case.
+	var publishers []string
+	for _, p := range all {
+		if !slices.ContainsFunc(publishers, func(n string) bool { return strings.EqualFold(n, p.Publisher) }) {
+			publishers = append(publishers, p.Publisher)
+		}
+	}
+	if len(publishers) < 2 {
+		return all, nil
+	}
+	out := make([]MonitorPublication, 0, len(all))
+	for _, name := range publishers {
+		pubs, err := dd.monitorPublications(ctx, name)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, pubs...)
+	}
+	return out, nil
+}
+
+// monitorPublications is one sp_replmonitorhelppublication call, for one
+// publisher or, with an empty name, for all of them.
+func (dd *DistributionDatabase) monitorPublications(ctx context.Context, publisher string) ([]MonitorPublication, error) {
 	what := fmt.Sprintf("read replication monitor publications in %q", dd.Name)
-	rows, err := dd.srv.query(ctx, "EXEC "+QuoteName(dd.Name)+".dbo.sp_replmonitorhelppublication")
+	q := "EXEC " + QuoteName(dd.Name) + ".dbo.sp_replmonitorhelppublication"
+	var args []any
+	if publisher != "" {
+		what = fmt.Sprintf("read replication monitor publications of %q in %q", publisher, dd.Name)
+		q += " @publisher = @p1"
+		args = []any{publisher}
+	}
+	rows, err := dd.srv.query(ctx, q, args...)
 	return scanNamed(rows, err, what, func(r *namedRow) MonitorPublication {
 		p := MonitorPublication{
 			Publisher:                r.str("publisher"),
@@ -296,11 +389,16 @@ func (dd *DistributionDatabase) MonitorPublications(ctx context.Context) ([]Moni
 			BestRunSpeedPerf:         r.intp("best_runspeedPerf"),
 			AverageRunSpeedPerf:      r.intp("average_runspeedPerf"),
 		}
-		// retention_period_unit is merge's (and NULL until set, meaning
-		// days); a transactional retention is always hours.
-		p.RetentionUnit = "hour"
-		if p.Type == PublicationMerge {
-			p.RetentionUnit = mergeRetentionUnits[r.intv("retention_period_unit")]
+		// A transactional or snapshot retention is always hours. The result's
+		// retention_period_unit is no use for merge: the procedure never fills
+		// it (seen on 2025). MonitorPublications reads it.
+		if p.Type != PublicationMerge {
+			p.RetentionUnit = "hour"
+		}
+		// The procedure looks the Log Reader up for every type, and keeps the
+		// previous row's when the database has none (seen on 2025).
+		if p.Type != PublicationTransactional {
+			p.LogReaderAgent = ""
 		}
 		return p
 	})
@@ -329,7 +427,11 @@ type MonitorSubscription struct {
 	AgentNotRunning          *int
 	AgentNotRunningThreshold *int
 	// TimeToExpiration is hours until the subscription expires unless it
-	// synchronizes; ExpirationThreshold is the warning's percentage.
+	// synchronizes; ExpirationThreshold is the warning's percentage. It is nil
+	// for a merge subscription that never expires, and for every merge
+	// subscription when the login may not read the retention's unit
+	// (MonitorPublication.RetentionUnit): the procedure counts a retention in
+	// days as hours.
 	TimeToExpiration    *int
 	ExpirationThreshold *int
 	LastDistSync        time.Time
@@ -403,7 +505,58 @@ func (dd *DistributionDatabase) MonitorSubscriptions(ctx context.Context) ([]Mon
 		}
 		out = append(out, subs...)
 	}
+	if err := dd.fixMergeExpirations(ctx, out); err != nil {
+		return nil, err
+	}
 	return out, nil
+}
+
+// fixMergeExpirations corrects TimeToExpiration on the merge subscriptions
+// among subs. sp_replmonitorhelpsubscription adds a retention in days to the
+// last synchronization as hours, so 14 days reads as 14 hours, and a retention
+// of 0, which is no expiration, as expired since then. Other units it adds
+// correctly (seen on 2025).
+func (dd *DistributionDatabase) fixMergeExpirations(ctx context.Context, subs []MonitorSubscription) error {
+	expires := func(s MonitorSubscription) bool {
+		return s.PublicationType == PublicationMerge && s.TimeToExpiration != nil
+	}
+	if !slices.ContainsFunc(subs, expires) {
+		return nil
+	}
+	type retention struct{ period, unit int }
+	byAgent := map[string]retention{}
+	// By agent name, as the procedure itself joins MSmerge_agents.
+	err := dd.readMergeRetentions(ctx, `
+SELECT a.name, ISNULL(p.retention, 0), ISNULL(p.retention_period_unit, 0)
+FROM   dbo.MSmerge_agents a
+JOIN   dbo.MSpublications p ON p.publisher_id = a.publisher_id AND p.publisher_db = a.publisher_db
+                           AND p.publication = a.publication
+WHERE  p.publication_type = 2`, func(scan func(...any) error) error {
+		var name string
+		var r retention
+		if err := scan(&name, &r.period, &r.unit); err != nil {
+			return err
+		}
+		byAgent[name] = r
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	for i := range subs {
+		s := &subs[i]
+		if !expires(*s) {
+			continue
+		}
+		switch r, ok := byAgent[s.MergeAgent]; {
+		case !ok || r.period == 0:
+			s.TimeToExpiration = nil
+		case mergeRetentionUnits[r.unit] == "day":
+			// The procedure's figure counts period hours of the period days.
+			s.TimeToExpiration = new(*s.TimeToExpiration + r.period*23)
+		}
+	}
+	return nil
 }
 
 // -- Agents --------------------------------------------------------------------
