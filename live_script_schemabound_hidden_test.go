@@ -56,8 +56,8 @@ func TestLiveTableDropSaysWhenDependentsAreHidden(t *testing.T) {
 		return s
 	}
 	const hiddenNote = "-- Could not check what is schema-bound to [dbo].[T]: without VIEW DEFINITION on\n" +
-		"-- the database, sys.sql_expression_dependencies lists nothing. A module\n" +
-		"-- schema-bound to it makes this DROP fail with Msg 3729.\n"
+		"-- the database and SELECT on sys.sql_expression_dependencies it is not\n" +
+		"-- listed. A module schema-bound to it makes this DROP fail with Msg 3729.\n"
 	const boundNote = "-- This DROP fails with Msg 3729 while these are schema-bound to [dbo].[T]:\n" +
 		"--   [dbo].[V] (VIEW)\n" +
 		"-- Drop them first, or ALTER them without SCHEMABINDING.\n"

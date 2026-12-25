@@ -69,8 +69,8 @@ func TestTableDropNamesWhatIsSchemaBoundToIt(t *testing.T) {
 		opts.Verb = verb
 		got := buildTableScript("dbo", "T", "db", hidden, opts)
 		if !strings.HasPrefix(got, "-- Could not check what is schema-bound to [dbo].[T]: without VIEW DEFINITION on\n"+
-			"-- the database, sys.sql_expression_dependencies lists nothing. A module\n"+
-			"-- schema-bound to it makes this DROP fail with Msg 3729.\n") {
+			"-- the database and SELECT on sys.sql_expression_dependencies it is not\n"+
+			"-- listed. A module schema-bound to it makes this DROP fail with Msg 3729.\n") {
 			t.Errorf("verb %d: want the could-not-check note first:\n%s", verb, got)
 		}
 		if strings.Contains(got, "while these are schema-bound") {
