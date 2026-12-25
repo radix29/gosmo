@@ -26,10 +26,11 @@ func QualifiedName(schema, name string) string {
 	return tsql.QualifiedName(schema, name)
 }
 
-// sqlText is SQL the caller wrote (a filter predicate) as a statement embeds
-// it: as given, with a newline after a trailing -- comment, which would
-// otherwise swallow the clauses that follow without an error — an index's
-// WITH options and filegroup. A comment elsewhere ends at its own line.
+// sqlText is SQL the caller wrote (a filter predicate, a column default) as a
+// statement embeds it: as given, with a newline after a trailing -- comment,
+// which would otherwise swallow what follows — an index's WITH options and
+// filegroup, without an error, or the bracket closing a default. A comment
+// elsewhere ends at its own line.
 func sqlText(sql string) string {
 	var last tsql.Span
 	for sp := range tsql.Spans(sql) {

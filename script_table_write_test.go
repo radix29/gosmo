@@ -382,3 +382,23 @@ func TestTriggerRefSetEnabledLooksUpTheParent(t *testing.T) {
 		t.Error("a write was sent for a trigger the lookup did not find")
 	}
 }
+
+// A default ending in a -- comment does not swallow the bracket CreateTable
+// closes it with; one with no trailing comment is written as given.
+func TestScriptColumnDefaultTrailingComment(t *testing.T) {
+	create := func(def string) func(context.Context) error {
+		return func(c context.Context) error {
+			return errOnly(scriptTestDB().CreateTable(c, CreateTableRequest{Schema: "dbo", Name: "t", Columns: []ColumnDefinition{
+				{Name: "a", DataType: DataTypeInt, DefaultValue: def},
+				{Name: "b", DataType: DataTypeInt, IsNullable: true},
+			}}))
+		}
+	}
+	const head = scriptUsePrefix + "CREATE TABLE [dbo].[t] (\n    [a] int NOT NULL DEFAULT ("
+	const tail = "),\n    [b] int NULL\n)"
+	runScriptCases(t, []scriptCase{
+		{"trailing comment", create("7 -- lucky"), head + "7 -- lucky\n" + tail},
+		{"no comment", create("7"), head + "7" + tail},
+		{"dashes in a string", create("'-- 7'"), head + "'-- 7'" + tail},
+	})
+}
