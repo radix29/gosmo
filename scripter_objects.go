@@ -18,8 +18,26 @@ import (
 // sequence, synonym)
 // ============================================================
 
+// indexedByName is the table or indexed view schema.name, as the Table its
+// index and statistic scripts are built from (View.carrier). A name that is
+// neither answers TableByName's error.
+func (sc *Scripter) indexedByName(ctx context.Context, schema, name string) (*Table, error) {
+	t, err := sc.db.TableByName(ctx, schema, name)
+	if !errors.Is(err, ErrNotFound) {
+		return t, err
+	}
+	v, verr := sc.db.ViewByName(ctx, schema, name)
+	if errors.Is(verr, ErrNotFound) {
+		return nil, err
+	}
+	if verr != nil {
+		return nil, verr
+	}
+	return v.carrier(), nil
+}
+
 // ScriptIndex generates the CREATE (or DROP) script for one index on a
-// table. An index backing a primary key or unique constraint is scripted as
+// table or an indexed view, which table then names. An index backing a primary key or unique constraint is scripted as
 // the ALTER TABLE ... ADD CONSTRAINT it really is — CREATE INDEX cannot
 // recreate it. The index's extended properties follow, and a constraint's
 // own with them (ScriptOptions.ExtendedProperties).
@@ -36,7 +54,7 @@ func (sc *Scripter) ScriptIndex(ctx context.Context, schema, table, name string)
 	if err := requireSchema("script index", schema, table); err != nil {
 		return "", err
 	}
-	t, err := sc.db.TableByName(ctx, schema, table)
+	t, err := sc.indexedByName(ctx, schema, table)
 	if err != nil {
 		return "", err
 	}
@@ -257,7 +275,7 @@ func scriptCheckConstraint(ck *CheckConstraint, tableName string, opts ScriptOpt
 }
 
 // ScriptStatistic generates the CREATE (or DROP) script for one statistics
-// object on a table.
+// object on a table or an indexed view, which table then names.
 //
 // A statistic an index maintains is refused: it is created and dropped with
 // its index, so CREATE STATISTICS under its name collides with the index and
@@ -266,7 +284,7 @@ func (sc *Scripter) ScriptStatistic(ctx context.Context, schema, table, name str
 	if err := requireSchema("script statistic", schema, table); err != nil {
 		return "", err
 	}
-	t, err := sc.db.TableByName(ctx, schema, table)
+	t, err := sc.indexedByName(ctx, schema, table)
 	if err != nil {
 		return "", err
 	}

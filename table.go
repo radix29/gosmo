@@ -538,7 +538,7 @@ func (d *Database) CreateTable(ctx context.Context, req CreateTableRequest) (*Ta
 			sb.WriteString(" NULL")
 		}
 		if col.DefaultValue != "" {
-			fmt.Fprintf(&sb, " DEFAULT (%s)", col.DefaultValue)
+			fmt.Fprintf(&sb, " DEFAULT (%s)", sqlText(col.DefaultValue))
 		}
 		if col.IsPrimaryKey {
 			pkCols = append(pkCols, QuoteName(col.Name))

@@ -166,6 +166,9 @@ func checkReplicas(t *testing.T, ctx context.Context, ag *AvailabilityGroup) map
 			wantLocalPrimary = true
 		}
 	}
+	if ag.IsDistributed {
+		wantLocalPrimary = false // the role is the local group's, not this instance's
+	}
 	if got := ag.IsLocalPrimary(); got != wantLocalPrimary {
 		t.Errorf("IsLocalPrimary()=%v, but the local replica's role says %v "+
 			"(primary_replica=%q, server name=%q)",

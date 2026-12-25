@@ -70,9 +70,9 @@ type schemaBoundDependent struct {
 //
 // hidden reports that the login could not read them: without VIEW DEFINITION
 // on the database the view returns no rows at all (Database.HasPermission),
-// so an empty list is then no answer. Without SELECT on the view, which
-// public lacks and db_datareader has, the read is refused outright (Msg 229),
-// and that error is returned. The probe runs only when the list is empty: a
+// so an empty list is then no answer, and without SELECT on the view, which
+// public lacks and db_datareader has, the read is refused outright (Msg 229).
+// Neither fails the script: the list is only a comment in it. The probe runs only when the list is empty: a
 // row at all means the permission is held.
 func (t *Table) schemaBoundDependents(ctx context.Context) (deps []schemaBoundDependent, hidden bool, err error) {
 	const q = `
@@ -90,6 +90,9 @@ ORDER  BY 1, 2`
 		err := scan(&d.schema, &d.name, &d.typeDesc, &d.native)
 		return d, err
 	})
+	if IsPermissionDenied(err) {
+		return nil, true, nil
+	}
 	if err != nil || len(deps) > 0 {
 		return deps, false, err
 	}
@@ -116,8 +119,8 @@ ORDER  BY 1, 2`
 func schemaBoundNote(fullName string, deps []schemaBoundDependent, hidden bool) string {
 	if hidden {
 		return fmt.Sprintf("-- Could not check what is schema-bound to %s: without VIEW DEFINITION on\n"+
-			"-- the database, sys.sql_expression_dependencies lists nothing. A module\n"+
-			"-- schema-bound to it makes this DROP fail with Msg 3729.\n", tsql.CommentSafe(fullName))
+			"-- the database and SELECT on sys.sql_expression_dependencies it is not\n"+
+			"-- listed. A module schema-bound to it makes this DROP fail with Msg 3729.\n", tsql.CommentSafe(fullName))
 	}
 	if len(deps) == 0 {
 		return ""

@@ -34,3 +34,23 @@ func TestLiveFilterTrailingCommentKeepsOptions(t *testing.T) {
 		t.Errorf("statistic = %s, want 1|([b]>(1))", got)
 	}
 }
+
+// A default ending in a -- comment still creates the table: unclosed, its
+// bracket makes the server refuse the statement.
+func TestLiveDefaultTrailingComment(t *testing.T) {
+	db, ctx, done := liveDB(t)
+	t.Cleanup(done)
+
+	d, drop := liveScratchDB(t, db, ctx, "gosmo_trailcmt_def")
+	t.Cleanup(drop)
+	if _, err := d.CreateTable(ctx, CreateTableRequest{Schema: "dbo", Name: "t", Columns: []ColumnDefinition{
+		{Name: "a", DataType: DataTypeInt, DefaultValue: "7 -- lucky"},
+		{Name: "b", DataType: DataTypeInt, IsNullable: true},
+	}}); err != nil {
+		t.Fatalf("CreateTable: %v", err)
+	}
+	liveExecIn(t, d, ctx, `INSERT dbo.t (b) VALUES (1)`)
+	if got := liveScalar(t, d, ctx, `SELECT CONCAT(a, '|', b) FROM dbo.t`); got != "7|1" {
+		t.Errorf("row = %s, want 7|1", got)
+	}
+}

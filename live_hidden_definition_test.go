@@ -68,13 +68,14 @@ func TestLiveHiddenDefinition(t *testing.T) {
 			if !errors.Is(err, ErrDefinitionHidden) || !errors.Is(err, ErrUnsupported) || !strings.Contains(err.Error(), tc.names) {
 				t.Errorf("CREATE as %s = %v, want ErrDefinitionHidden naming %s", login, err, tc.names)
 			}
-			// DROP reads the schema-bound dependents first, which
-			// sys.sql_expression_dependencies refuses this login outright
-			// (Msg 229): a permission error, never a broken script.
-			for _, v := range []ScriptVerb{ScriptDrop, ScriptDropAndCreate} {
-				if _, err := scripter(ld, v).ScriptTable(ctx, "dbo", tc.table); !IsPermissionDenied(err) {
-					t.Errorf("verb %v as %s = %v, want a permission error", v, login, err)
-				}
+			if _, err := scripter(ld, ScriptDropAndCreate).ScriptTable(ctx, "dbo", tc.table); !errors.Is(err, ErrDefinitionHidden) {
+				t.Errorf("DROP And CREATE as %s = %v, want ErrDefinitionHidden", login, err)
+			}
+			// sys.sql_expression_dependencies refuses this login outright (Msg
+			// 229): a note in the DROP, which needs only the name.
+			if s, err := scripter(ld, ScriptDrop).ScriptTable(ctx, "dbo", tc.table); err != nil ||
+				!strings.HasPrefix(s, "-- Could not check what is schema-bound to") {
+				t.Errorf("DROP as %s = %q, %v, want the script under a note", login, s, err)
 			}
 			if _, err := scripter(d, ScriptCreate).ScriptTable(ctx, "dbo", tc.table); err != nil {
 				t.Errorf("CREATE as sa = %v", err)
