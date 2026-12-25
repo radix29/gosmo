@@ -58,7 +58,7 @@ var gatedColumns = []gatedColumn{
 	// 2016 flags are at gosmo's floor and carry no gate.
 	{"availability_groups", "cluster_type_desc", "UPPER(ISNULL(ag.cluster_type_desc,''))", SQLServer2017, false, ""},
 	{"availability_groups", "required_synchronized_secondaries_to_commit", "ag.required_synchronized_secondaries_to_commit", SQLServer2017, false, ""},
-	{"availability_groups", "is_contained", "ag.is_contained", SQLServer2022, false, ""},
+	{"availability_groups", "is_contained", "ISNULL(ag.is_contained, 0)", SQLServer2022, false, ""},
 
 	// sys.availability_group_listeners — distributed network name, 2019.
 	{"availability_group_listeners", "is_distributed_network_name", "ISNULL(l.is_distributed_network_name, 0)", SQLServer2019, false,

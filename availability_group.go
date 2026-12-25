@@ -63,6 +63,12 @@ type AvailabilityGroup struct {
 	BasicFeatures bool
 	DTCSupport    bool
 	DBFailover    bool
+
+	// IsDistributed reports a distributed availability group, which joins two
+	// availability groups rather than instances: its replicas' names and
+	// PrimaryReplicaServerName are *group* names, not servers to connect to. The
+	// settings it has none of (FailureConditionLevel, HealthCheckTimeout,
+	// Version, AutomatedBackupPreference and the flags here) are zero.
 	IsDistributed bool
 
 	// RequiredSynchronizedSecondariesToCommit is SQL Server 2017+; it is 0 on
@@ -83,8 +89,11 @@ type AvailabilityGroup struct {
 // currently the group's primary replica. False when the primary is elsewhere
 // *or* unknown from here, so it is safe to branch on but not to invert:
 // !IsLocalPrimary() does not prove a remote primary exists.
+//
+// Always false on a distributed group, whose primary is a group and not an
+// instance, even if that group is named like this server.
 func (ag *AvailabilityGroup) IsLocalPrimary() bool {
-	if ag.PrimaryReplicaServerName == "" || ag.server == nil {
+	if ag.IsDistributed || ag.PrimaryReplicaServerName == "" || ag.server == nil {
 		return false
 	}
 	return strings.EqualFold(ag.PrimaryReplicaServerName, ag.server.Name())
@@ -114,7 +123,7 @@ func (s *Server) agColumns() string {
 	requiredSync := colSince(major, SQLServer2017, "ag.required_synchronized_secondaries_to_commit", "CAST(0 AS int)")
 
 	// 2022 added contained availability groups.
-	isContained := bitSince(major, SQLServer2022, "ag.is_contained")
+	isContained := bitSince(major, SQLServer2022, "ISNULL(ag.is_contained, 0)")
 
 	return strings.Join([]string{
 		"CONVERT(varchar(36), ag.group_id)",
@@ -123,10 +132,13 @@ func (s *Server) agColumns() string {
 		"ISNULL(CONVERT(varchar(36), ag.resource_group_id),'')",
 		clusterType,
 		"UPPER(ISNULL(ag.automated_backup_preference_desc,''))", // lower case as reported — see clusterType above
-		"ag.failure_condition_level",
-		"ag.health_check_timeout",
-		"ag.version",
-		"ag.basic_features", "ag.dtc_support", "ag.db_failover", "ag.is_distributed",
+		// NULL on a distributed group, which has none of these settings of its own;
+		// unwrapped, one such group failed the read of every group.
+		"ISNULL(ag.failure_condition_level, 0)",
+		"ISNULL(ag.health_check_timeout, 0)",
+		"ISNULL(ag.version, 0)",
+		"ISNULL(ag.basic_features, 0)", "ISNULL(ag.dtc_support, 0)", "ISNULL(ag.db_failover, 0)",
+		"ag.is_distributed",
 		requiredSync, isContained,
 		"ISNULL(gs.primary_replica,'')",
 		"ISNULL(gs.primary_recovery_health_desc,'')",
