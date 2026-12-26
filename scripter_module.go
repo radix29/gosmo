@@ -78,8 +78,9 @@ WHERE  SCHEMA_NAME(o.schema_id) COLLATE DATABASE_DEFAULT = @p1 AND tr.name = @p2
 // options: they govern T-SQL compilation, and a CLR module has none.
 //
 // then, when not nil, writes what follows the definition (a view's indexes)
-// from the module's object_id; the module's extended properties come last,
-// after anything then created that they sit on.
+// from the module's object_id; the module's extended properties follow, after
+// anything then created that they sit on, and last what running the script
+// loses (moduleState).
 func (sc *Scripter) scriptModule(ctx context.Context, k moduleKind, schema, name string,
 	then func(sb *strings.Builder, objectID int) error) (string, error) {
 	drop := fmt.Sprintf("DROP %s IF EXISTS %s;\nGO\n", k.keyword, qualifiedName(schema, name))
@@ -116,6 +117,11 @@ func (sc *Scripter) scriptModule(ctx context.Context, k moduleKind, schema, name
 			return fmt.Errorf("gosmo: script %s %s: %w", k.noun, qualifiedName(schema, name), err)
 		}
 		sb.WriteString(props)
+		state, err := sc.moduleState(ctx, k, schema, name, objectID)
+		if err != nil {
+			return fmt.Errorf("gosmo: script %s %s: %w", k.noun, qualifiedName(schema, name), err)
+		}
+		sb.WriteString(state)
 		return nil
 	})
 }

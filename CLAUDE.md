@@ -175,6 +175,7 @@ write, drop them; never mutate pre-existing objects.
   pooled connection (`dbRows`), so per-row lookups hold the outer connection
   while acquiring more — pool exhaustion. Fetch children in one query ordered by
   parent id and group in Go (`Table.Indexes`: 42 round trips → 2).
+  `TestNoQueryInsideARowScan` enforces it.
 - **A per-database batch names `sp_executesql` through a variable**
   (`perDatabaseExec`): a literal `EXEC [db].sys.sp_executesql` resolves at
   compile, so one database that cannot be entered (Msg 924) fails the whole
@@ -195,7 +196,12 @@ write, drop them; never mutate pre-existing objects.
   cross-file helpers, `types.go` for shared enums. Over ~900 lines is a prompt to
   split along existing section banners: extract by exact line range, diff
   byte-for-byte, then delete the source.
-- **Script mode.** `WithScript` collects statements instead of executing;
+- **A new exported read is swept**: `TestSweepCoversEveryRead` fails until
+  reflection reaches it, or `live_versionsweep_reads_test.go` calls it and
+  `sweepMustCall` lists it, or `sweepElsewhere` names the live test that does.
+- **Script mode.** `TestEveryWriteHasAScriptChange` calls every exported write
+  under it; one needing real arguments gets them in `scriptChangeArgs`.
+  `WithScript` collects statements instead of executing;
   `Scripting(ctx)` detects it. A path that *reads* to decide what to write breaks
   under it:
   - A `Create*` reading its object back returns a name-only handle under
@@ -244,7 +250,8 @@ write, drop them; never mutate pre-existing objects.
   the singleton), Backup (operations, not a family) and `Server.FullTextInfo`
   (a one-method facet adds nothing) — decided 2026-11-12. A facet type
   holding a `ctx`-only read is pointed at by `reflectSweep` in
-  `live_versionsweep_test.go`; its `ctx`-only writes go in `sweepSkip`.
+  `live_versionsweep_test.go` and listed in `sweptTypes`; its `ctx`-only writes
+  go in `sweepSkip`.
 - **Every type holding a parent exposes it** as `Database() *Database` or
   `Server() *Server` — one line, no context, never another name (`Server.DB()` is
   the `*sql.DB` pool). `parent_accessor_wiring_test.go` enforces it; deliberate

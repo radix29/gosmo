@@ -23,12 +23,12 @@ nothing. Its reflective half (`versionsweep_reflect_test.go`) runs each call
 under `WithScript`, so a ctx-only write missing from `sweepSkip` fails as
 "wrote under the sweep" instead of running against the instance.
 
-A sweep of 0 failures is not proof on its own — it passes just as happily if a
-read was never reached. When re-verifying, confirm the reads were actually
-*called*: the sweep's `call` helper takes a label, and logging it lists every
-method swept. Refusals are gates working, not defects: every on-premises major
-refuses the Azure-only DMV reads, and major 13 additionally refuses the 2017+
-reads outright with `ErrUnsupportedVersion`.
+The sweep fails if a read in `sweepMustCall` was never called, and
+`TestSweepCoversEveryRead` (offline) fails if a read is neither swept nor in
+`sweepElsewhere`, which names the live test covering it: run those too.
+Refusals are gates working, not defects: every on-premises major refuses
+the Azure-only DMV reads, and major 13 additionally refuses the 2017+ reads
+outright with `ErrUnsupportedVersion`.
 
 The gates, recorded because the next audit will otherwise re-derive them:
 

@@ -2,13 +2,11 @@ package gosmo
 
 import (
 	"go/ast"
-	"go/parser"
 	"go/token"
 	"go/types"
 	"path/filepath"
 	"regexp"
 	"strconv"
-	"strings"
 	"testing"
 )
 
@@ -25,73 +23,14 @@ import (
 // read's own scratch, gone with the connection — so INSERT/UPDATE/DELETE on a
 // #name or @name are not counted.
 //
-// Identifiers resolve through go/types over this package's own declarations:
-// every import is an empty stub, so nothing waits on type-checking the
-// driver, and the type errors that leaves are ignored. A const, var or local
-// holding SQL is declared here, so it resolves all the same.
+// Identifiers resolve as packageSource's do: a const, var or local holding SQL
+// is declared here.
 func TestNoWriteGoesThroughARetryingRead(t *testing.T) {
-	write := regexp.MustCompile(`(?i)\bEXEC(?:UTE)?\s+(?:\S+\.)?sp_(?:send|add|update|delete)\w*` +
-		`|\bINSERT\s+[^\s#@(]` +
-		`|\bUPDATE\s+[^\s#@]\S*\s+SET\b` +
-		`|\bDELETE\s+[^\s#@]`)
-	// INTO/FROM are optional, and RE2 can't look past them to the target, so
-	// they are dropped first: "INSERT INTO @t" then reads as "INSERT @t".
-	noise := regexp.MustCompile(`(?i)\b(INSERT|DELETE)\s+(?:INTO|FROM)\s+`)
-
 	// The SQL argument's index for each read helper.
 	sqlArg := map[string]int{"query": 1, "queryRow": 2, "queryRowScan": 1, "readByName": 3, "readAll": 3}
 
-	files, err := filepath.Glob("*.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	fset := token.NewFileSet()
-	var parsed []*ast.File
-	for _, name := range files {
-		if strings.HasSuffix(name, "_test.go") {
-			continue
-		}
-		f, err := parser.ParseFile(fset, name, nil, parser.SkipObjectResolution)
-		if err != nil {
-			t.Fatalf("parse %s: %v", name, err)
-		}
-		parsed = append(parsed, f)
-	}
-	if len(parsed) == 0 {
-		t.Fatal("no source files checked; the glob is wrong and this test proves nothing")
-	}
-
-	info := &types.Info{Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{}}
-	conf := types.Config{Importer: stubImporter{}, Error: func(error) {}}
-	conf.Check("github.com/radix29/gosmo", fset, parsed, info)
-
-	// The value each const, var or := local was declared with, package-level
-	// or local, by object.
-	values := map[types.Object]ast.Expr{}
-	for _, f := range parsed {
-		ast.Inspect(f, func(n ast.Node) bool {
-			switch d := n.(type) {
-			case *ast.ValueSpec:
-				for i, name := range d.Names {
-					if o := info.Defs[name]; o != nil && i < len(d.Values) {
-						values[o] = d.Values[i]
-					}
-				}
-			case *ast.AssignStmt:
-				if d.Tok != token.DEFINE || len(d.Lhs) != len(d.Rhs) {
-					return true
-				}
-				for i, lhs := range d.Lhs {
-					if id, ok := lhs.(*ast.Ident); ok {
-						if o := info.Defs[id]; o != nil {
-							values[o] = d.Rhs[i]
-						}
-					}
-				}
-			}
-			return true
-		})
-	}
+	p := parsePackageSource(t)
+	fset, info, values := p.fset, p.info, p.values()
 
 	// literals collects the string literals expr is built from.
 	var literals func(expr ast.Node, seen map[types.Object]bool) []string
@@ -121,7 +60,7 @@ func TestNoWriteGoesThroughARetryingRead(t *testing.T) {
 	}
 
 	calls := 0
-	for _, f := range parsed {
+	for _, f := range p.files {
 		ast.Inspect(f, func(n ast.Node) bool {
 			call, ok := n.(*ast.CallExpr)
 			if !ok {
@@ -140,7 +79,7 @@ func TestNoWriteGoesThroughARetryingRead(t *testing.T) {
 			}
 			calls++
 			for _, lit := range literals(call.Args[i], map[types.Object]bool{}) {
-				if m := write.FindString(noise.ReplaceAllString(lit, "$1 ")); m != "" {
+				if m := writeIn(lit); m != "" {
 					t.Errorf("%s: %s is handed SQL containing %q — a retried read runs a write twice; use exec, or execScan for a write that reads a value back",
 						fset.Position(call.Pos()), name, m)
 				}
@@ -151,6 +90,21 @@ func TestNoWriteGoesThroughARetryingRead(t *testing.T) {
 	if calls == 0 {
 		t.Fatal("no read-helper calls found; the helper names are wrong and this test proves nothing")
 	}
+}
+
+var (
+	sqlWrite = regexp.MustCompile(`(?i)\bEXEC(?:UTE)?\s+(?:\S+\.)?sp_(?:send|add|update|delete)\w*` +
+		`|\bINSERT\s+[^\s#@(]` +
+		`|\bUPDATE\s+[^\s#@]\S*\s+SET\b` +
+		`|\bDELETE\s+[^\s#@]`)
+	// INTO/FROM are optional, and RE2 can't look past them to the target, so
+	// they are dropped first: "INSERT INTO @t" then reads as "INSERT @t".
+	sqlWriteNoise = regexp.MustCompile(`(?i)\b(INSERT|DELETE)\s+(?:INTO|FROM)\s+`)
+)
+
+// writeIn is the first write in sql, "" when it has none.
+func writeIn(sql string) string {
+	return sqlWrite.FindString(sqlWriteNoise.ReplaceAllString(sql, "$1 "))
 }
 
 // stubImporter hands back an empty package for every import: the check needs

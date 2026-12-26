@@ -197,7 +197,7 @@ func (d *Database) execShown(ctx context.Context, q, shown string, args ...any) 
 	var res sql.Result
 	err := d.execIn(ctx, q, args, func(ctx context.Context, c sqlConn, q string, args []any) error {
 		var e error
-		res, e = c.ExecContext(ctx, q, args...)
+		res, e = execMessages(ctx, c, q, args...)
 		return e
 	})
 	if err == nil && observerFrom(ctx) != nil {

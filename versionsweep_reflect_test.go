@@ -1,6 +1,7 @@
 // The reflective half of the live version sweep (live_versionsweep_test.go),
 // kept out of the livedb build so its write guard is tested offline by
-// TestReflectSweepRefusesWrites.
+// TestReflectSweepRefusesWrites. What the sweep must reach is in
+// versionsweep_coverage_test.go.
 package gosmo
 
 import (
@@ -28,6 +29,7 @@ var sweepSkip = map[string]string{
 	"Database.SetOffline":           "takes the database offline",
 	"Database.SetOnline":            "brings the database online",
 	"Database.RecoverFromRestoring": "runs recovery on a RESTORING database",
+	"Schema.Drop":                   "drops the schema",
 	"Table.Truncate":                "deletes every row",
 	"Statistic.Drop":                "drops the statistic",
 	"Index.Disable":                 "disables the index",
@@ -35,6 +37,8 @@ var sweepSkip = map[string]string{
 	"Index.Enable":                  "rebuilds the index",
 	"Index.Reorganize":              "reorganizes the index",
 	"Table.ReorganizeAllIndexes":    "reorganizes every index on the table",
+	"View.Drop":                     "drops the view",
+	"View.ReorganizeAllIndexes":     "reorganizes every index on the view",
 	"Login.Drop":                    "drops the login",
 	"Job.Drop":                      "drops the job",
 	"Job.Stop":                      "stops a running job",
@@ -116,28 +120,18 @@ func (sw *sweep) call(label string, fn func() error) {
 // a Database.Checkpoint, a Table.Rebuild — would otherwise run the first
 // time the sweep met a real server, which may be the AG cluster.
 func (sw *sweep) reflectSweep(typeName, instance string, recv any) {
-	ctxT := reflect.TypeFor[context.Context]()
-	errT := reflect.TypeFor[error]()
 	rv := reflect.ValueOf(recv)
-	rt := rv.Type()
+	if sweptTypes[typeName] != rv.Type() {
+		sw.t.Errorf("reflectSweep of a %s as %q, which sweptTypes does not have", rv.Type(), typeName)
+	}
 
-	for m := range rt.Methods() {
-		ft := m.Type
-		if ft.NumIn() < 2 || ft.In(1) != ctxT {
+	for m := range rv.Type().Methods() {
+		extra, ok := sweepArgs(m.Type)
+		if !ok {
 			continue
 		}
 		wctx, capture := WithScript(sw.ctx)
-		args := []reflect.Value{rv, reflect.ValueOf(wctx)}
-		if ft.NumIn() == 3 && slices.Contains(sweepZeroQueries, ft.In(2)) {
-			args = append(args, reflect.Zero(ft.In(2)))
-		} else if ft.NumIn() == 3 && ft.IsVariadic() && slices.Contains(sweepEmptyVariadics, ft.In(2)) {
-			// Called with no arguments: none means "all", like a zero query.
-		} else if ft.NumIn() != 2 {
-			continue
-		}
-		if ft.NumOut() == 0 || ft.Out(ft.NumOut()-1) != errT {
-			continue
-		}
+		args := append([]reflect.Value{rv, reflect.ValueOf(wctx)}, extra...)
 		if _, skip := sweepSkip[typeName+"."+m.Name]; skip {
 			continue
 		}
@@ -172,27 +166,52 @@ var sweepEmptyVariadics = []reflect.Type{
 	reflect.TypeFor[[]PrincipalKind](),
 }
 
-// checkSkipList fails on an entry naming a method that no longer exists, so
-// the exclusions cannot rot into a list of names that skip nothing.
-func checkSkipList(t *testing.T) {
-	t.Helper()
-	types := map[string]reflect.Type{
-		"Server":     reflect.TypeFor[*Server](),
-		"Database":   reflect.TypeFor[*Database](),
-		"Table":      reflect.TypeFor[*Table](),
-		"Index":      reflect.TypeFor[*Index](),
-		"Statistic":  reflect.TypeFor[*Statistic](),
-		"Login":      reflect.TypeFor[*Login](),
-		"Job":        reflect.TypeFor[*Job](),
-		"QueryStore": reflect.TypeFor[QueryStore](),
-		"Mail":       reflect.TypeFor[Mail](),
-		"Policies":   reflect.TypeFor[Policies](),
-
-		"ResourcePool": reflect.TypeFor[*ResourcePool](),
+// sweepArgs reports whether reflectSweep can call a method of type ft, its
+// receiver first, and what it passes after the context.
+func sweepArgs(ft reflect.Type) (extra []reflect.Value, ok bool) {
+	if ft.NumIn() < 2 || ft.In(1) != reflect.TypeFor[context.Context]() ||
+		ft.NumOut() == 0 || ft.Out(ft.NumOut()-1) != reflect.TypeFor[error]() {
+		return nil, false
 	}
+	switch {
+	case ft.NumIn() == 2:
+		return nil, true
+	case ft.NumIn() == 3 && slices.Contains(sweepZeroQueries, ft.In(2)):
+		return []reflect.Value{reflect.Zero(ft.In(2))}, true
+	case ft.NumIn() == 3 && ft.IsVariadic() && slices.Contains(sweepEmptyVariadics, ft.In(2)):
+		return nil, true // none means "all", like a zero query
+	}
+	return nil, false
+}
+
+// sweptTypes are the receivers TestLiveVersionSweep points reflectSweep at, by
+// the name its labels use. reflectSweep refuses any other.
+var sweptTypes = map[string]reflect.Type{
+	"Server":        reflect.TypeFor[*Server](),
+	"Database":      reflect.TypeFor[*Database](),
+	"Schema":        reflect.TypeFor[*Schema](),
+	"Table":         reflect.TypeFor[*Table](),
+	"View":          reflect.TypeFor[*View](),
+	"Index":         reflect.TypeFor[*Index](),
+	"Statistic":     reflect.TypeFor[*Statistic](),
+	"Login":         reflect.TypeFor[*Login](),
+	"Job":           reflect.TypeFor[*Job](),
+	"QueryStore":    reflect.TypeFor[QueryStore](),
+	"ServiceBroker": reflect.TypeFor[ServiceBroker](),
+	"FullText":      reflect.TypeFor[FullText](),
+	"Mail":          reflect.TypeFor[Mail](),
+	"Policies":      reflect.TypeFor[Policies](),
+	"XEvents":       reflect.TypeFor[XEvents](),
+	"ResourcePool":  reflect.TypeFor[*ResourcePool](),
+}
+
+// TestSweepSkipNamesRealMethods fails on an entry naming a method that no
+// longer exists, so the exclusions cannot rot into a list of names that skip
+// nothing.
+func TestSweepSkipNamesRealMethods(t *testing.T) {
 	for key := range sweepSkip {
 		typeName, method, ok := strings.Cut(key, ".")
-		rt := types[typeName]
+		rt := sweptTypes[typeName]
 		if !ok || rt == nil {
 			t.Errorf("sweepSkip key %q names no swept type", key)
 			continue
@@ -201,13 +220,6 @@ func checkSkipList(t *testing.T) {
 			t.Errorf("sweepSkip names %s, which %s does not have — stale exclusion", key, rt)
 		}
 	}
-}
-
-// TestSweepSkipNamesRealMethods runs the sweep's stale-entry check offline,
-// so a rename that orphans a sweepSkip entry fails go test ./... rather than
-// waiting for the next live run.
-func TestSweepSkipNamesRealMethods(t *testing.T) {
-	checkSkipList(t)
 }
 
 // sweepWriter has the shape of a write added later without a sweepSkip
@@ -227,6 +239,8 @@ func (w sweepWriter) Answer(ctx context.Context) (int, error) { return 42, nil }
 // fails the sweep, while a read beside it still runs and passes.
 func TestReflectSweepRefusesWrites(t *testing.T) {
 	s := captureServer(t, 13)
+	sweptTypes["sweepWriter"] = reflect.TypeFor[sweepWriter]()
+	t.Cleanup(func() { delete(sweptTypes, "sweepWriter") })
 
 	sw := &sweep{t: t, ctx: t.Context()}
 	sw.reflectSweep("sweepWriter", "fake", sweepWriter{s})

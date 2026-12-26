@@ -898,7 +898,7 @@ func TestProgressErrorKeepsEveryMessage(t *testing.T) {
 		{Number: 3201, Class: 16, Message: "Cannot open backup device 'X:\\nope.bak'."},
 		{Number: 3013, Class: 16, Message: "BACKUP DATABASE is terminating abnormally."},
 	}
-	err := progressError(msgs, nil, nil)
+	err := streamError(msgs, nil, nil)
 	for _, m := range msgs {
 		if !strings.Contains(err.Error(), m.Message) {
 			t.Errorf("error %q does not carry %q", err, m.Message)
@@ -907,7 +907,7 @@ func TestProgressErrorKeepsEveryMessage(t *testing.T) {
 	if se, ok := AsSQLError(err); !ok || se.Number != 3013 {
 		t.Errorf("AsSQLError = %+v, %v; want the last message, 3013, as the headline", se, ok)
 	}
-	if err := progressError(nil, nil, nil); err != nil {
+	if err := streamError(nil, nil, nil); err != nil {
 		t.Errorf("no messages: %v, want nil", err)
 	}
 }

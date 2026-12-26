@@ -1295,6 +1295,11 @@ named, not dropped.
 `live_script_fidelity_test.go` and `live_script_facets_test.go` replay a
 script into a second database and compare the catalogs.
 
+A module's script ends with what running it loses (`scripter_module_state.go`):
+`sp_procoption` for a startup procedure in `master`, which `ALTER` keeps, and a
+comment naming each signature, which `DROP` and `ALTER` both drop, with the
+`ADD SIGNATURE` that puts it back — signing needs the signer's private key.
+
 `ScriptOptions.ExtendedProperties` (on in `DefaultScriptOptions`, as SSMS's
 "Script extended properties" is) appends one `EXEC
 sys.sp_addextendedproperty` per property, each its own batch, to
@@ -1410,6 +1415,12 @@ chokepoints: `fn` receives the `ScriptEntry` of every statement a write ran
 *successfully*, so a caller running several writes in a row learns which of
 them reached the server before one failed. It never fires under `WithScript`,
 nor for a failed statement, and runs on the goroutine that issued the write.
+
+`WithMessages(ctx, fn)` (`messages.go`), hooked where a write executes
+(`execMessages`), hands `fn` the informational messages the server sent with it:
+CREATE INDEX on too wide a key succeeds with a warning alone. The driver delivers
+messages for a query only, so such a write is sent as one and its message stream
+drained while its rows advance; without a handler it stays a plain Exec.
 
 **Secrets are redacted from both.** A password, credential secret, key
 source or identity value a write sends reaches the server and nothing else:

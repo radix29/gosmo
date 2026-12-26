@@ -4,12 +4,10 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"strconv"
 	"strings"
 
-	"github.com/golang-sql/sqlexp"
 	mssql "github.com/microsoft/go-mssqldb"
 )
 
@@ -235,18 +233,15 @@ func backupFileSpec(verb string, files, fileGroups []string) (string, error) {
 	return strings.Join(parts, ", "), nil
 }
 
-// execWithProgress runs sqlText on a dedicated connection, draining the
-// driver's message stream and forwarding each notice to progress — this is
-// how BACKUP/RESTORE's WITH STATS = N percentage messages reach the caller.
+// execWithProgress runs sqlText on a dedicated connection, forwarding each
+// notice to progress as it arrives — this is how BACKUP/RESTORE's WITH STATS = N
+// percentage messages reach the caller.
 //
-// The message stream delivers each error message on its own, so the stream
-// is drained to the end and every one is kept: a failed BACKUP sends the
-// cause first ("Cannot open backup device ...") and "BACKUP DATABASE is
-// terminating abnormally" after it, and returning at the first — or keeping
-// only the last — told the caller half of it. The collected messages are
-// combined the way exec's are, by withAllMessages. Never run under
-// WithScript: Backup and Restore take exec's path there. Its callers report
-// a success to the statement observer themselves, as exec does.
+// A failed BACKUP sends the cause first ("Cannot open backup device ...") and
+// "BACKUP DATABASE is terminating abnormally" after it, each a message of its
+// own; the error carries them all, as exec's does. Never run under WithScript:
+// Backup and Restore take exec's path there. Its callers report a success to
+// the statement observer themselves, as exec does.
 func (s *Server) execWithProgress(ctx context.Context, sqlText string, progress func(pct int, message string)) error {
 	ctx, release := s.bound(ctx)
 	defer release()
@@ -255,42 +250,17 @@ func (s *Server) execWithProgress(ctx context.Context, sqlText string, progress 
 		return err
 	}
 	defer conn.Close()
-
-	retmsg := &sqlexp.ReturnMessage{}
-	rows, err := conn.QueryContext(ctx, sqlText, retmsg)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-
-	var msgs []mssql.Error
-	var other error
-	for active := true; active; {
-		switch m := retmsg.Message(ctx).(type) {
-		case sqlexp.MsgNotice:
-			text := m.Message.String()
-			progress(noticePercent(m.Message), text)
-		case sqlexp.MsgError:
-			if me, ok := errors.AsType[mssql.Error](m.Error); ok {
-				msgs = append(msgs, me)
-			} else if other == nil {
-				other = m.Error
-			}
-		case sqlexp.MsgNext:
-			for rows.Next() {
-			}
-		case sqlexp.MsgNextResultSet:
-			active = rows.NextResultSet()
-		}
-	}
-	return progressError(msgs, other, rows.Err())
+	_, err = runStream(ctx, conn, sqlText, nil, func(m fmt.Stringer) {
+		progress(noticePercent(m), m.String())
+	})
+	return err
 }
 
-// progressError is execWithProgress's result from what the stream carried:
+// streamError is runStream's result from what the stream carried:
 // the server's error messages as one mssql.Error — the last as its headline,
 // as database/sql reports a failed exec, with every one in All — then any
 // other error the stream or the rows reported.
-func progressError(msgs []mssql.Error, other, rowsErr error) error {
+func streamError(msgs []mssql.Error, other, rowsErr error) error {
 	if len(msgs) > 0 {
 		last := msgs[len(msgs)-1]
 		last.All = msgs
