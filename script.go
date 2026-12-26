@@ -356,7 +356,7 @@ func (s *Server) execShown(ctx context.Context, q, shown string, args ...any) (s
 		}
 		conn = c
 	}
-	res, err := conn.ExecContext(ctx, q, args...)
+	res, err := execMessages(ctx, conn, q, args...)
 	if err != nil {
 		return nil, withAllMessages(err)
 	}

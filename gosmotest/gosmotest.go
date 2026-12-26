@@ -36,9 +36,10 @@
 // for columnstore storage: a database with none.
 //
 // A query sent with a sqlexp.ReturnMessage — gosmo's BACKUP and RESTORE,
-// which read the server's progress messages — is a write as an Exec is
-// (Query.Messages; no rule needed), and gets its rule's answer as that
-// message stream, as go-mssqldb delivers it: the result sets in turn, or a
+// which read the server's progress messages, and any write under
+// gosmo.WithMessages — is a write as an Exec is
+// (Query.Messages; no rule needed), and gets its rule's answer
+// as that message stream, as go-mssqldb delivers it: the result sets in turn, or a
 // rule's Err as the stream's error messages (an mssql.Error's All one
 // message each) rather than the query's error.
 //
@@ -76,6 +77,7 @@ import (
 	"github.com/golang-sql/sqlexp"
 	mssql "github.com/microsoft/go-mssqldb"
 	"github.com/radix29/gosmo"
+	"github.com/radix29/gosmo/internal/streamwrite"
 )
 
 // Info is the server metadata a Fake reports on connect: what
@@ -118,9 +120,10 @@ type Query struct {
 	Database string
 	Text     string // the statement, the transport stripped
 	Args     []any  // its parameters' values, @p1 first: an int as int64, as database/sql converts it
-	Exec     bool   // sent through Exec, not Query
+	Exec     bool   // sent through Exec, or a write gosmo sent as a query for its messages
 	// Messages is a query sent with a sqlexp.ReturnMessage, reading the
-	// server's messages as it runs: a BACKUP or RESTORE with progress.
+	// server's messages as it runs: a BACKUP or RESTORE with progress, or a
+	// write under gosmo.WithMessages, which is an Exec too.
 	Messages bool
 	// Ctx is the context the statement was issued under: a test asserting
 	// that a caller cancelled a read, or a Responder holding the query until
@@ -199,6 +202,10 @@ type Set struct {
 type Result struct {
 	Sets []Set
 	Err  error
+	// Notices are the informational messages the server sends ahead of the
+	// rest: what gosmo.WithMessages and a BACKUP's Progress receive. A
+	// statement not reading messages (Query.Messages) drops them.
+	Notices []mssql.Error
 	// DropConn, with Err, leaves the connection the statement ran on invalid
 	// (driver.Validator), as go-mssqldb reports a session killed or a link
 	// dropped mid-statement: database/sql discards it, and a caller holding
@@ -312,7 +319,7 @@ func (f *Fake) On(match string, r Responder) *Fake {
 	return f.OnFunc(contains(match), r)
 }
 
-// OnExec is On for a statement sent through Exec only: a write. A rule that
+// OnExec is On for a statement gosmo sent as an Exec only (Query.Exec): a write. A rule that
 // fails or holds a write this way is not consulted for a read that happens to
 // contain the same text.
 func (f *Fake) OnExec(match string, r Responder) *Fake {
@@ -507,10 +514,11 @@ func (c *conn) QueryContext(ctx context.Context, q string, args []driver.NamedVa
 	if !ok {
 		return &rows{}, nil // a bare USE
 	}
-	query.Messages = msgq != nil
+	query.Messages, query.Exec = msgq != nil, streamwrite.Marked(ctx)
 	query.Ctx, query.Tx = ctx, c.tx
 	res, found := c.f.answer(query)
 	if msgq != nil {
+		c.lost = res.Err != nil && res.DropConn
 		return messages(msgq, res)
 	}
 	if !found {
@@ -604,7 +612,9 @@ func (s stmt) Query(args []driver.Value) (driver.Rows, error) {
 // announced (MsgNext) and closed (MsgNextResultSet), or the error as a
 // MsgError and the close — the last close is the one after which
 // rows.NextResultSet reports no more. The queue is bounded, so a reader
-// that drains it as it goes is fed from a goroutine.
+// that drains it as it goes is fed from a goroutine, until it closes the rows.
+// As in the driver, NextResultSet waits for the messages ahead of it, so the
+// rows never end before a notice or error is queued.
 func messages(m *sqlexp.ReturnMessage, res Result) (driver.Rows, error) {
 	sets := res.Sets
 	if res.Err != nil {
@@ -614,11 +624,16 @@ func messages(m *sqlexp.ReturnMessage, res Result) (driver.Rows, error) {
 	if err != nil {
 		return nil, err
 	}
+	ctx, cancel := context.WithCancel(context.Background())
+	queued := make(chan struct{})
 	go func() {
-		ctx := context.Background()
+		for _, n := range res.Notices {
+			_ = sqlexp.ReturnMessageEnqueue(ctx, m, sqlexp.MsgNotice{Message: n})
+		}
 		for _, err := range streamErrors(res.Err) {
 			_ = sqlexp.ReturnMessageEnqueue(ctx, m, sqlexp.MsgError{Error: err})
 		}
+		close(queued)
 		for range sets {
 			_ = sqlexp.ReturnMessageEnqueue(ctx, m, sqlexp.MsgNext{})
 			_ = sqlexp.ReturnMessageEnqueue(ctx, m, sqlexp.MsgNextResultSet{})
@@ -627,7 +642,41 @@ func messages(m *sqlexp.ReturnMessage, res Result) (driver.Rows, error) {
 			_ = sqlexp.ReturnMessageEnqueue(ctx, m, sqlexp.MsgNextResultSet{})
 		}
 	}()
-	return r, nil
+	return &streamRows{rows: r, queued: queued, cancel: cancel}, nil
+}
+
+// streamRows is the rows of a statement whose messages go to a stream.
+type streamRows struct {
+	*rows
+	queued <-chan struct{} // closed once every notice and error is in the stream
+	cancel func()
+	// started: the first set has been reached. As in the driver, the rows begin
+	// ahead of it, and Next or NextResultSet moves onto it.
+	started bool
+}
+
+func (r *streamRows) Next(dest []driver.Value) error {
+	r.started = true
+	return r.rows.Next(dest)
+}
+
+// HasNextResultSet is always true, as in the driver: were it false on the last
+// set, database/sql would close the rows, and with them the stream, before the
+// reader took the set's MsgNextResultSet.
+func (r *streamRows) HasNextResultSet() bool { return true }
+
+func (r *streamRows) NextResultSet() error {
+	<-r.queued
+	if !r.started && len(r.rows.sets) > 0 {
+		r.started = true
+		return nil
+	}
+	return r.rows.NextResultSet()
+}
+
+func (r *streamRows) Close() error {
+	r.cancel()
+	return r.rows.Close()
 }
 
 // streamErrors is err as the message stream carries it: a server error

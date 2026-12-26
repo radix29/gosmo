@@ -1411,6 +1411,12 @@ chokepoints: `fn` receives the `ScriptEntry` of every statement a write ran
 them reached the server before one failed. It never fires under `WithScript`,
 nor for a failed statement, and runs on the goroutine that issued the write.
 
+`WithMessages(ctx, fn)` (`messages.go`), hooked where a write executes
+(`execMessages`), hands `fn` the informational messages the server sent with it:
+CREATE INDEX on too wide a key succeeds with a warning alone. The driver delivers
+messages for a query only, so such a write is sent as one and its message stream
+drained while its rows advance; without a handler it stays a plain Exec.
+
 **Secrets are redacted from both.** A password, credential secret, key
 source or identity value a write sends reaches the server and nothing else:
 the captured and observed copies carry `gosmo.PasswordPlaceholder` (`<insert
