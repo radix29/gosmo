@@ -105,6 +105,9 @@ func TestScriptCommentsContainHostileNames(t *testing.T) {
 		"float16 parameter note": func(n string) string {
 			return float16Note([]string{tsql.CommentSafe(n)}) // as float16Parameters scans it
 		},
+		"module signature note": func(n string) string {
+			return strings.ReplaceAll(signatureNote(n, n, []*ModuleSignature{{Kind: SignerCertificate, Signer: n}, {CryptTypeDesc: n}}), "\nGO\n", "\n")
+		},
 		"extended property with no literal form": func(n string) string {
 			return extendedPropertyStatement(scriptedExtProp{name: n, baseType: n, value: sql.NullString{String: "v", Valid: true},
 				level: ExtendedPropertyLevel{Level0Name: n, Level1Type: "TABLE", Level1Name: n, Level2Type: "COLUMN", Level2Name: n}}, false)

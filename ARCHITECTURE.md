@@ -1295,6 +1295,11 @@ named, not dropped.
 `live_script_fidelity_test.go` and `live_script_facets_test.go` replay a
 script into a second database and compare the catalogs.
 
+A module's script ends with what running it loses (`scripter_module_state.go`):
+`sp_procoption` for a startup procedure in `master`, which `ALTER` keeps, and a
+comment naming each signature, which `DROP` and `ALTER` both drop, with the
+`ADD SIGNATURE` that puts it back — signing needs the signer's private key.
+
 `ScriptOptions.ExtendedProperties` (on in `DefaultScriptOptions`, as SSMS's
 "Script extended properties" is) appends one `EXEC
 sys.sp_addextendedproperty` per property, each its own batch, to
