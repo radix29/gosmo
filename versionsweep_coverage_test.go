@@ -268,11 +268,12 @@ var sweepMustCall = []string{
 	"Table.FullTextIndex",
 
 	// The command line's discovery reads (gossms review 2026-11-04 V1). Each
-	// takes a pattern, a name or a collation, so all six are driven by hand
+	// takes a pattern, a name or a collation, so all seven are driven by hand
 	// in sweepDiscoveryReads.
 	"Database.Search",
 	"Database.SearchDefinitions",
 	"Database.SearchColumns",
+	"Database.SearchObjects",
 	"Database.ObjectByName",
 	"Database.ObjectsNamed",
 	"Server.CollationCodePage",
