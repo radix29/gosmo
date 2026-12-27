@@ -37,9 +37,10 @@ func TestScalarReadsCancellationAfterScanIsNotSuccessful(t *testing.T) {
 						defer cancel()
 						match := "HAS_PERMS_BY_NAME"
 						var value driver.Value = true
-						if method == "server database" {
+						switch method {
+						case "server database":
 							match, value = "SELECT DB_NAME()", "testdb"
-						} else if method == "server login" {
+						case "server login":
 							match, value = "SELECT SUSER_NAME()", "app"
 						}
 						connector := &mappingCompletionConnector{match: match, closeErr: tc.closeErr, allowTx: transactional}

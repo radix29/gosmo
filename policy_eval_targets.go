@@ -303,7 +303,8 @@ func (c *policyColumns) add(info *PolicyFacetInfo, name string, p policyProp) {
 func (c *policyColumns) list() string {
 	var b strings.Builder
 	for i, p := range c.props {
-		b.WriteString(",\n       " + policySelect(p.expr, c.types[i]))
+		b.WriteString(",\n       ")
+		b.WriteString(policySelect(p.expr, c.types[i]))
 	}
 	return b.String()
 }

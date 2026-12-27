@@ -78,21 +78,37 @@ func variantExprs(q string) []string {
 		return " THEN CONVERT(nvarchar(max), CONVERT(" + typ + ", " + q + ")" + style + ")"
 	}
 	var sb strings.Builder
-	sb.WriteString("CONVERT(varbinary(max), CASE CONVERT(sysname, SQL_VARIANT_PROPERTY(" + q + ", 'BaseType'))")
+	sb.WriteString("CONVERT(varbinary(max), CASE CONVERT(sysname, SQL_VARIANT_PROPERTY(")
+	sb.WriteString(q)
+	sb.WriteString(", 'BaseType'))")
 	for _, t := range []string{"date", "time", "datetime", "smalldatetime", "datetime2", "datetimeoffset"} {
-		sb.WriteString(" WHEN '" + t + "'" + text(t, ", 126"))
+		sb.WriteString(" WHEN '")
+		sb.WriteString(t)
+		sb.WriteString("'")
+		sb.WriteString(text(t, ", 126"))
 	}
 	for _, t := range []string{"money", "smallmoney"} {
-		sb.WriteString(" WHEN '" + t + "'" + text(t, ", 2"))
+		sb.WriteString(" WHEN '")
+		sb.WriteString(t)
+		sb.WriteString("'")
+		sb.WriteString(text(t, ", 2"))
 	}
 	// Style 3 is 17 digits, enough for any float; a real is widened first.
 	for _, t := range []string{"float", "real"} {
-		sb.WriteString(" WHEN '" + t + "'" + text("float", ", 3"))
+		sb.WriteString(" WHEN '")
+		sb.WriteString(t)
+		sb.WriteString("'")
+		sb.WriteString(text("float", ", 3"))
 	}
 	for _, t := range []string{"binary", "varbinary"} {
-		sb.WriteString(" WHEN '" + t + "'" + text("varbinary(8000)", ", 1"))
+		sb.WriteString(" WHEN '")
+		sb.WriteString(t)
+		sb.WriteString("'")
+		sb.WriteString(text("varbinary(8000)", ", 1"))
 	}
-	sb.WriteString(" ELSE CONVERT(nvarchar(max), " + q + ") END)")
+	sb.WriteString(" ELSE CONVERT(nvarchar(max), ")
+	sb.WriteString(q)
+	sb.WriteString(") END)")
 	return []string{
 		"CONVERT(nvarchar(128), SQL_VARIANT_PROPERTY(" + q + ", 'BaseType'))",
 		prop("Precision"), prop("Scale"), prop("MaxLength"),

@@ -32,7 +32,8 @@ func policyScriptBatch(sb *strings.Builder, opts ScriptOptions, guard, batch str
 	if opts.IncludeIfNotExists {
 		batch = guard + "BEGIN\n" + batch + "\nEND"
 	}
-	sb.WriteString(batch + "\nGO\n")
+	sb.WriteString(batch)
+	sb.WriteString("\nGO\n")
 }
 
 // ScriptPolicyCondition generates the CREATE (or DROP) script for one
@@ -56,7 +57,8 @@ func buildPolicyConditionScript(c *PolicyCondition, opts ScriptOptions) string {
 		a.str("@description", c.Description)
 		a.str("@facet", c.Facet)
 		a.policyExprXML(c.Expression, c.NameConditionType, c.ObjectName)
-		sb.WriteString(a.exec("sp_syspolicy_add_condition") + ";\nGO\n")
+		sb.WriteString(a.exec("sp_syspolicy_add_condition"))
+		sb.WriteString(";\nGO\n")
 	})
 }
 

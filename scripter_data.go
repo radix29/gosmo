@@ -636,7 +636,9 @@ func (d *Database) writeRows(ctx context.Context, w *bufio.Writer, t *dataTable,
 		}
 		line.Reset()
 		if defaults {
-			line.WriteString("INSERT INTO " + t.fullName() + " DEFAULT VALUES;\n")
+			line.WriteString("INSERT INTO ")
+			line.WriteString(t.fullName())
+			line.WriteString(" DEFAULT VALUES;\n")
 		} else {
 			line.WriteByte('(')
 			at := 0

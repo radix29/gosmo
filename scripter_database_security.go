@@ -525,7 +525,8 @@ func buildDatabaseSecurityParts(dbName string, sec *databaseSecurity, scope *gra
 				notScripted(&sb, stmt, userOn(s.Owner))
 				continue
 			}
-			sb.WriteString(stmt + ";\n")
+			sb.WriteString(stmt)
+			sb.WriteString(";\n")
 			owned = true
 		}
 	}
@@ -536,7 +537,8 @@ func buildDatabaseSecurityParts(dbName string, sec *databaseSecurity, scope *gra
 				notScripted(&sb, stmt, userOn(r.Owner))
 				continue
 			}
-			sb.WriteString(stmt + ";\n")
+			sb.WriteString(stmt)
+			sb.WriteString(";\n")
 			owned = true
 		}
 	}

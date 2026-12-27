@@ -516,16 +516,27 @@ func writePolicyExpr(b *strings.Builder, e PolicyExpr, indent string) error {
 	var name string
 	var operands []PolicyExpr
 	field := func(name, value string) {
-		b.WriteString(indent + "  ")
+		b.WriteString(indent)
+		b.WriteString("  ")
 		if value == "" {
-			b.WriteString("<" + name + " />\r\n") // <Value></Value> makes the library fail
+			b.WriteString("<")
+			b.WriteString(name)
+			b.WriteString(" />\r\n") // <Value></Value> makes the library fail
 			return
 		}
-		b.WriteString("<" + name + ">" + policyXMLText.Replace(value) + "</" + name + ">\r\n")
+		b.WriteString("<")
+		b.WriteString(name)
+		b.WriteString(">")
+		b.WriteString(policyXMLText.Replace(value))
+		b.WriteString("</")
+		b.WriteString(name)
+		b.WriteString(">\r\n")
 	}
 	start := func(element, class string) {
 		name = element
-		b.WriteString("<" + name + ">\r\n")
+		b.WriteString("<")
+		b.WriteString(name)
+		b.WriteString(">\r\n")
 		field("TypeClass", class)
 	}
 	switch e := e.(type) {
@@ -571,7 +582,10 @@ func writePolicyExpr(b *strings.Builder, e PolicyExpr, indent string) error {
 		}
 		b.WriteString("\r\n")
 	}
-	b.WriteString(indent + "</" + name + ">")
+	b.WriteString(indent)
+	b.WriteString("</")
+	b.WriteString(name)
+	b.WriteString(">")
 	return nil
 }
 
