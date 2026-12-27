@@ -588,11 +588,21 @@ func (w *policyFileWriter) object(class, uri string, fill func()) {
 	if !slices.Contains(w.classes, class) {
 		w.classes = append(w.classes, class)
 	}
-	w.WriteString(`<document><docinfo><aliases><alias>` + policyFileURIText.Replace(encodePolicyChars(uri)) +
-		`</alias></aliases><sfc:version DomainVersion="` + policyFileVersion + `" /></docinfo><data><DMF:` + class +
-		policyFileNSDMF + policyFileNSSFC + policyFileNSSML + policyFileNSXS + `>`)
+	w.WriteString(`<document><docinfo><aliases><alias>`)
+	w.WriteString(policyFileURIText.Replace(encodePolicyChars(uri)))
+	w.WriteString(`</alias></aliases><sfc:version DomainVersion="`)
+	w.WriteString(policyFileVersion)
+	w.WriteString(`" /></docinfo><data><DMF:`)
+	w.WriteString(class)
+	w.WriteString(policyFileNSDMF)
+	w.WriteString(policyFileNSSFC)
+	w.WriteString(policyFileNSSML)
+	w.WriteString(policyFileNSXS)
+	w.WriteString(`>`)
 	fill()
-	w.WriteString(`</DMF:` + class + `></data></document>`)
+	w.WriteString(`</DMF:`)
+	w.WriteString(class)
+	w.WriteString(`></data></document>`)
 }
 
 func policyFileReference(uri string) string {
@@ -600,24 +610,42 @@ func policyFileReference(uri string) string {
 }
 
 func (w *policyFileWriter) relation(name, uri string) {
-	w.WriteString(`<DMF:` + name + `>` + policyFileReference(uri) + `</DMF:` + name + `>`)
+	w.WriteString(`<DMF:`)
+	w.WriteString(name)
+	w.WriteString(`>`)
+	w.WriteString(policyFileReference(uri))
+	w.WriteString(`</DMF:`)
+	w.WriteString(name)
+	w.WriteString(`>`)
 }
 
 func (w *policyFileWriter) collection(name string, uris []string) {
-	w.WriteString(`<DMF:` + name + `><sfc:Collection>`)
+	w.WriteString(`<DMF:`)
+	w.WriteString(name)
+	w.WriteString(`><sfc:Collection>`)
 	for _, u := range uris {
 		w.WriteString(policyFileReference(u))
 	}
-	w.WriteString(`</sfc:Collection></DMF:` + name + `>`)
+	w.WriteString(`</sfc:Collection></DMF:`)
+	w.WriteString(name)
+	w.WriteString(`>`)
 }
 
 func (w *policyFileWriter) field(name, typ, value string) {
-	w.WriteString(`<DMF:` + name + ` type="` + typ + `"`)
+	w.WriteString(`<DMF:`)
+	w.WriteString(name)
+	w.WriteString(` type="`)
+	w.WriteString(typ)
+	w.WriteString(`"`)
 	if value == "" {
 		w.WriteString(` />`)
 		return
 	}
-	w.WriteString(`>` + policyXMLText.Replace(value) + `</DMF:` + name + `>`)
+	w.WriteString(`>`)
+	w.WriteString(policyXMLText.Replace(value))
+	w.WriteString(`</DMF:`)
+	w.WriteString(name)
+	w.WriteString(`>`)
 }
 
 func (w *policyFileWriter) str(name, value string) {
@@ -797,7 +825,9 @@ func FormatPolicyFile(f *PolicyFile) ([]byte, error) {
 	for _, c := range w.classes {
 		fmt.Fprintf(&out, policyFileType, c)
 	}
-	out.WriteString(`<DMF:bufferData` + policyFileNSDMF + `><instances` + policyFileNSSFC + `>` + w.String() + policyFileTail)
+	out.WriteString(`<DMF:bufferData` + policyFileNSDMF + `><instances` + policyFileNSSFC + `>`)
+	out.WriteString(w.String())
+	out.WriteString(policyFileTail)
 	return out.Bytes(), nil
 }
 

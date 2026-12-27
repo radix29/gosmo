@@ -46,7 +46,10 @@ func TestEveryArgumentRefusalWrapsErrInvalidRequest(t *testing.T) {
 		"policy_eval_expr.go":     {"%s has no value here"},
 		"policy_eval_targets.go":  {"read the server's properties: no row"},
 		"policy_facet_catalog.go": {"%s.%s has undescribed type %q"}, // the embedded file
-		"scripter_index.go":       {"partition scheme %s has no partitioning column"},
+		// A value the driver or the server returned in a form no column's select
+		// asks for.
+		"scripter_data_literals.go": {"unexpected %T value for a", "unexpected %T value for binary", "unexpected number", "unexpected binary", "unexpected collation"},
+		"scripter_index.go":         {"partition scheme %s has no partitioning column"},
 		"scripter_database_objects_order.go": {
 			"gosmo: script database objects: duplicate object key %q",
 			"gosmo: script database objects: a cycle of schema-bound references among %s",

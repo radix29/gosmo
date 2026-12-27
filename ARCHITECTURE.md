@@ -1209,6 +1209,9 @@ ddl, _ := sc.ScriptSearchPropertyList(ctx, "DocProps")   // CREATE + one ADD per
 ddl, _ := sc.ScriptFullTextIndex(ctx, "dbo", "Docs")     // + DISABLE when the index is disabled
 ddl, _ := sc.ScriptDatabase(ctx)                         // files, filegroups, log, options; reads through USE
 all, _ := sc.ScriptDatabaseObjects(ctx, gosmo.ObjectScriptOptions{}) // every object, dependency-ordered; FKs deferred; cycles reported
+objs, _ := sc.ListDatabaseObjects(ctx, gosmo.ObjectScriptOptions{})  // the same objects, not scripted; pick some with ObjectScriptOptions.Select
+res, _ := sc.WriteTableData(ctx, w, gosmo.DataScriptOptions{})       // rows as INSERTs, streamed; tables in foreign key order
+_, res, _ = sc.WriteDatabaseObjectsWithData(ctx, w, gosmo.ObjectScriptOptions{}, gosmo.DataScriptOptions{}) // both; rows before the foreign keys and triggers
 
 // Logins and server roles belong to no database, so they have their own
 // scripter.

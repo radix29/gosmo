@@ -5,6 +5,7 @@ import (
 	"database/sql/driver"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -55,7 +56,11 @@ func TestPolicyObjectSetsGroupTheirLevels(t *testing.T) {
 			}},
 		}},
 	}
-	if !reflect.DeepEqual(got, want) {
+	// Field by field: DeepEqual on the whole set would walk into its *Server.
+	if !slices.EqualFunc(got, want, func(g, w *PolicyObjectSet) bool {
+		return g.server == w.server && g.ID == w.ID && g.Name == w.Name && g.Facet == w.Facet &&
+			g.IsSystem == w.IsSystem && reflect.DeepEqual(g.TargetSets, w.TargetSets)
+	}) {
 		t.Errorf("ObjectSets: got %+v, want %+v", got, want)
 	}
 }

@@ -1,6 +1,7 @@
 package gosmo
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -68,6 +69,15 @@ type ObjectScriptOptions struct {
 	// mapped to a certificate or asymmetric key is a comment, as is every
 	// statement naming it: the script creates no certificate or key.
 	IncludePermissions bool
+	// Select, when set, picks the objects among those Kinds lets through: it
+	// is asked once for each, with SQL and Note empty, and false leaves the
+	// object out. The principals and permissions blocks are
+	// IncludePermissions' and are not asked about. A foreign key, edge
+	// constraint or trigger is asked about on its own, with Table set, and
+	// does not follow its table. An object left out still takes part in the
+	// ordering of the others, a GRANT on it becomes a comment, and each
+	// selected object that needs or names it gets a Warning.
+	Select func(ScriptedObject) bool
 	// Progress, when set, is called once every list has been read, with done
 	// 0 and the number of ScriptedObjects the script will hold, then after
 	// each one is scripted, ending at done == total. Every list is read
@@ -89,7 +99,10 @@ type DatabaseObjectScript struct {
 	// function or synonym naming an object the script leaves out, which SQL
 	// Server resolves only when it runs ("… references …, which is not
 	// scripted"), and last each table statistic whose filter the login
-	// cannot see ("statistic … is not scripted"). Each is comment-safe (tsql.CommentSafe; built by
+	// cannot see ("statistic … is not scripted"). With
+	// ObjectScriptOptions.Select, each reference from a selected object to
+	// one that was not follows the cycles ("… needs …, which is not
+	// selected"); a database trigger's are not known. Each is comment-safe (tsql.CommentSafe; built by
 	// warningf): it carries object names, which may hold a CR or LF, and
 	// String writes it into a -- comment, where a line break would end the
 	// comment and run the rest of the name as T-SQL.
@@ -166,13 +179,7 @@ func (sc *Scripter) ScriptDatabaseObjectList(ctx context.Context, o ObjectScript
 	if sc.opts.verb() != ScriptCreate {
 		return nil, invalidf("gosmo: script database objects: only the CREATE verb is supported")
 	}
-	opts := sc.opts
-	opts.DeferReferences = true
-	b := &objectListBuild{
-		ctx: ctx, o: o, d: sc.db,
-		s:     &Scripter{db: sc.db, opts: opts},
-		items: map[string]orderedObject{},
-	}
+	b := sc.newObjectListBuild(ctx, o)
 
 	// Every list is read first and every object queued in script order, so
 	// the total is known before the first object is scripted (Progress).
@@ -194,6 +201,12 @@ func (sc *Scripter) ScriptDatabaseObjectList(ctx context.Context, o ObjectScript
 		return nil, err
 	}
 
+	selectWarnings, err := b.applySelection()
+	if err != nil {
+		return nil, err
+	}
+	res.Warnings = append(res.Warnings, selectWarnings...)
+
 	var lateWarnings []string
 	if res.Objects, lateWarnings, err = scriptQueue(ctx, b.queue, b.missing, o.Progress); err != nil {
 		return nil, err
@@ -201,6 +214,58 @@ func (sc *Scripter) ScriptDatabaseObjectList(ctx context.Context, o ObjectScript
 	res.Warnings = append(res.Warnings, lateWarnings...)
 	res.Warnings = append(res.Warnings, statWarnings...)
 	return res, nil
+}
+
+// ListDatabaseObjects lists what ScriptDatabaseObjectList would script under
+// the same options, without scripting it: one ScriptedObject each, SQL and
+// Note empty. The order is by kind, then schema and name, not the script's
+// dependency order. An object that will turn out to be a note (an encrypted
+// module) is listed like any other. It is a fixed number of reads, whatever
+// the database holds; with neither ScriptedForeignKey nor
+// ScriptedEdgeConstraint in o.Kinds it does not read the tables' columns
+// either. o.Progress is not called.
+func (sc *Scripter) ListDatabaseObjects(ctx context.Context, o ObjectScriptOptions) ([]ScriptedObject, error) {
+	b := sc.newObjectListBuild(ctx, o)
+	b.listing = true
+	if err := b.queuePrincipalsAndPartitioning(); err != nil {
+		return nil, err
+	}
+	if err := b.collectOrderedObjects(); err != nil {
+		return nil, err
+	}
+	nodes := slices.Clone(b.nodes)
+	slices.SortFunc(nodes, func(x, y orderNode) int {
+		return cmp.Or(cmp.Compare(x.rank, y.rank), cmp.Compare(x.schema, y.schema), cmp.Compare(x.name, y.name))
+	})
+	for _, n := range nodes {
+		if it := b.items[n.key]; b.want(it.kind) {
+			b.queue = append(b.queue, pendingObject{obj: ScriptedObject{Kind: it.kind, Schema: n.schema, Name: n.name}})
+		}
+	}
+	if err := b.queueTableDependents(); err != nil {
+		return nil, err
+	}
+	if err := b.queuePermissionsAndDatabaseTriggers(); err != nil {
+		return nil, err
+	}
+	out := make([]ScriptedObject, 0, len(b.queue))
+	for _, p := range b.queue {
+		if b.selected(p.obj) {
+			out = append(out, p.obj)
+		}
+	}
+	return out, nil
+}
+
+// newObjectListBuild is a build with nothing read yet.
+func (sc *Scripter) newObjectListBuild(ctx context.Context, o ObjectScriptOptions) *objectListBuild {
+	opts := sc.opts
+	opts.DeferReferences = true
+	return &objectListBuild{
+		ctx: ctx, o: o, d: sc.db,
+		s:     &Scripter{db: sc.db, opts: opts},
+		items: map[string]orderedObject{},
+	}
 }
 
 // objectListBuild is one ScriptDatabaseObjectList call's state, filled by its
@@ -213,6 +278,8 @@ type objectListBuild struct {
 	// DeferReferences, and the table prefetch.
 	s     *Scripter
 	queue []pendingObject
+	// listing is ListDatabaseObjects: nothing queued will be scripted.
+	listing bool
 
 	// sec is the database's principals and permissions, read only with
 	// IncludePermissions.
@@ -230,6 +297,11 @@ type objectListBuild struct {
 	// missing is every object the script leaves out, by objectKey: the
 	// dropped ledger objects nothing creates, then whatever scriptQueue notes.
 	missing map[string]bool
+	// listed is every object the script lists and what their CREATE TABLEs
+	// create, by objectKey, less what Select left out.
+	listed map[string]bool
+	// edges is stage 2's dependencies.
+	edges []orderEdge
 }
 
 // orderedObject is one dependency-ordered object of stage 2.
@@ -386,7 +458,9 @@ func (b *objectListBuild) collectOrderedObjects() error {
 		b.scriptedTables = append(b.scriptedTables, t)
 		b.put('o', 4, ScriptedTable, t.Schema, t.Name, func() (string, error) { return s.scriptTable(ctx, t) })
 	}
-	if s.tables, err = d.prefetchTables(ctx, b.scriptedTables, s.opts.Statistics && s.opts.verb() != ScriptDrop,
+	if b.listing && !b.want(ScriptedForeignKey) && !b.want(ScriptedEdgeConstraint) {
+		// Nothing reads the prefetch.
+	} else if s.tables, err = d.prefetchTables(ctx, b.scriptedTables, s.opts.Statistics && s.opts.verb() != ScriptDrop,
 		s.wantsExtendedProperties()); err != nil {
 		return err
 	}
@@ -456,6 +530,7 @@ func (b *objectListBuild) queueOrderedObjects() (*DatabaseObjectScript, error) {
 	if err != nil {
 		return nil, err
 	}
+	b.edges = edges
 	order, warnings, err := orderObjects(b.nodes, edges)
 	if err != nil {
 		return nil, err
@@ -557,8 +632,6 @@ func (b *objectListBuild) queueTableDependents() error {
 // queuePermissionsAndDatabaseTriggers is stages 4 and 5, and sets missing.
 func (b *objectListBuild) queuePermissionsAndDatabaseTriggers() error {
 	ctx, d, s := b.ctx, b.d, b.s
-	// listed is every object the script lists, and what their CREATE TABLEs
-	// create.
 	missing, listed := map[string]bool{}, make(map[string]bool, len(b.items)+len(b.byParent))
 	for k, dropped := range b.byParent {
 		listed[k] = true
@@ -569,7 +642,7 @@ func (b *objectListBuild) queuePermissionsAndDatabaseTriggers() error {
 	for k := range b.items {
 		listed[k] = true
 	}
-	b.missing = missing
+	b.missing, b.listed = missing, listed
 
 	// 4. permissions, built at their turn: a GRANT on a securable the script
 	// does not create would fail the replay (Msg 15151), so it becomes a
