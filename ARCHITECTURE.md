@@ -811,7 +811,7 @@ two halves cannot disagree on a name.
 | --------------------------- | ---------------------------------------------------------- |
 | Object dependencies (uses)  | `db.Dependencies(ctx, schema, name)` — an unqualified (caller-dependent) reference is resolved by name and flagged `IsCallerDependent` |
 | Object dependencies (used by) | `db.Dependents(ctx, schema, name)`                            |
-| Object search                | `db.Search(ctx, pattern)` (names) / `db.SearchDefinitions(ctx, pattern)` (module text) / `db.SearchColumns(ctx, pattern)` (table and view columns) |
+| Object search                | `db.Search(ctx, pattern)` (names) / `db.SearchDefinitions(ctx, pattern)` (module text) / `db.SearchColumns(ctx, pattern)` (table and view columns) / `db.SearchObjects(ctx, gosmo.ObjectSearch{Text, In, Limit})` (names, columns or module text over every listed family: also sequences, synonyms, types, CLR modules, a trigger's parent and a table's `TableKind`) |
 | Object of any kind by name   | `db.ObjectByName(ctx, schema, name)` → `*ObjectInfo` (`sys.objects`: id, type, parent) / `db.ObjectsNamed(ctx, name)` (every schema) |
 | Securable search (for a permissions picker) | `db.FindSecurables(ctx, gosmo.SecurableSearch{Name: ..., Limit: ...})` → `[]Securable` (`Columns` nil) (schemas, objects, types, certificates) |
 | Object permissions           | `db.Permissions(ctx, schema, name)`                            |

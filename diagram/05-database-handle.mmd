@@ -214,6 +214,7 @@ classDiagram
         +Search(pattern) []*SearchResult
         +SearchDefinitions(pattern) []*SearchResult
         +SearchColumns(pattern) []*ColumnSearchResult
+        +SearchObjects(search) []*ObjectMatch
         +ObjectByName(schema, name) *ObjectInfo
         +ObjectsNamed(name) []*ObjectInfo
         +FindSecurables(search) []Securable

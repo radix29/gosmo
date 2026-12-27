@@ -378,6 +378,25 @@ func sweepDiscoveryReads(sw *sweep, d *Database) {
 		}
 		return err
 	})
+	sw.call("Database.SearchObjects", func() error {
+		for _, s := range []ObjectSearch{
+			{Text: "dbo.SWEEP_PAR", Limit: 5},
+			{Text: "parent_id", In: SearchColumnNames, Limit: 500},
+			{Text: "FROM dbo.sweep_parent", In: SearchModuleText, Limit: 500},
+		} {
+			want := map[ObjectSearchScope]string{
+				SearchObjectNames: "sweep_parent", SearchColumnNames: "sweep_child", SearchModuleText: "sweep_view",
+			}[s.In]
+			got, err := d.SearchObjects(sw.ctx, s)
+			if err != nil {
+				return err
+			}
+			if !slices.ContainsFunc(got, func(m *ObjectMatch) bool { return m.Schema == "dbo" && m.Name == want }) {
+				return fmt.Errorf("no dbo.%s among %d results", want, len(got))
+			}
+		}
+		return nil
+	})
 	sw.call("Database.ObjectByName", func() error {
 		got, err := d.ObjectByName(sw.ctx, "dbo", "sweep_child")
 		if err == nil && got.Type != "U" {

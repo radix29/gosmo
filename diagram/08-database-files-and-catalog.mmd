@@ -217,6 +217,24 @@ classDiagram
         +TypeDesc string
     }
 
+    class ObjectSearch {
+        +Text string
+        +In ObjectSearchScope
+        +Limit int
+    }
+
+    class ObjectMatch {
+        +Schema string
+        +Name string
+        +Type string
+        +TypeDesc string
+        +TableKind TableKind
+        +ParentSchema string
+        +ParentName string
+        +ParentTypeDesc string
+        +Column string
+    }
+
     %% =========================================================
     %% Relationships
     %% =========================================================
@@ -234,3 +252,5 @@ classDiagram
     Database "1" --> "*" DatabaseScopedConfig : lists
     Database "1" --> "*" Dependency : dependencies of
     Database "1" --> "*" SearchResult : search() returns
+    Database ..> ObjectSearch : SearchObjects() takes
+    Database "1" --> "*" ObjectMatch : SearchObjects() returns

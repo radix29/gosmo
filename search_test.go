@@ -2,6 +2,7 @@ package gosmo
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 )
@@ -89,5 +90,61 @@ func TestSearchVariantsFollowSearchsMatchingRule(t *testing.T) {
 				t.Errorf("statement:\n%s\nwant it to contain:\n%s", q, tc.want)
 			}
 		})
+	}
+}
+
+// SearchObjects is one statement in three shapes; each is pinned whole enough
+// that dropping a side's LOWER, the ESCAPE, the cap or a family fails.
+func TestSearchObjectsStatements(t *testing.T) {
+	cases := []struct {
+		name      string
+		search    ObjectSearch
+		want, bad []string
+	}{
+		{"names", ObjectSearch{Text: "Cust"}, []string{
+			`LOWER(o.name) LIKE '%' + LOWER(@p1) + '%' ESCAPE '\'`,
+			`LOWER(t.name) LIKE '%' + LOWER(@p1) + '%' ESCAPE '\'`,
+			`LOWER(x.name) = LOWER(@p2)`, `sys.types`, `o.type IN ('U','SO','SN')`,
+			`'PC'`, `'TA'`, `'FS'`, `'FT'`, `o.type = 'D' AND o.parent_object_id = 0`,
+		}, []string{"TOP (", "SCHEMA_NAME(o.schema_id) COLLATE"}},
+		{"qualified, capped", ObjectSearch{Text: "dbo.Cust", Limit: 7}, []string{
+			`LOWER(SCHEMA_NAME(o.schema_id) COLLATE DATABASE_DEFAULT + N'.' + o.name) LIKE`,
+			`LOWER(SCHEMA_NAME(t.schema_id) COLLATE DATABASE_DEFAULT + N'.' + t.name) LIKE`,
+			`TOP (@p3)`,
+		}, nil},
+		{"columns", ObjectSearch{Text: "id", In: SearchColumnNames, Limit: 7}, []string{
+			`o.type IN ('U','V') AND LOWER(c.name) LIKE '%' + LOWER(@p1) + '%' ESCAPE '\'`, `TOP (@p2)`,
+		}, []string{"sys.types", "sys.sql_modules"}},
+		{"module text", ObjectSearch{Text: "id", In: SearchModuleText, Limit: 7}, []string{
+			`LOWER(m.definition) COLLATE Latin1_General_100_BIN2 LIKE '%' + LOWER(@p1) + '%' ESCAPE '\'`, `TOP (@p2)`,
+		}, []string{"sys.types", "sys.columns"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			d := captureDatabase(t)
+			if _, err := d.SearchObjects(context.Background(), tc.search); err != nil {
+				t.Fatal(err)
+			}
+			q := captured.find("sys.objects")
+			for _, w := range tc.want {
+				if !strings.Contains(q, w) {
+					t.Errorf("statement lacks %s:\n%s", w, q)
+				}
+			}
+			for _, b := range tc.bad {
+				if strings.Contains(q, b) {
+					t.Errorf("statement has %s:\n%s", b, q)
+				}
+			}
+		})
+	}
+}
+
+func TestSearchObjectsRefusesABadRequest(t *testing.T) {
+	d := captureDatabase(t)
+	for _, s := range []ObjectSearch{{Limit: -1}, {In: 99}} {
+		if _, err := d.SearchObjects(context.Background(), s); !errors.Is(err, ErrInvalidRequest) {
+			t.Errorf("SearchObjects(%+v) err = %v, want ErrInvalidRequest", s, err)
+		}
 	}
 }
