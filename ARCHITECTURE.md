@@ -780,7 +780,7 @@ tables, _ := db.Tables(ctx, gosmo.TableQuery{Filter: gosmo.ObjectFilter{
 | ---------------------- | ----------------------------------------- |
 | Tables                 | `db.Tables(ctx, gosmo.TableQuery{Filter: f})` |
 | Views                  | `db.Views(ctx, f)` / `db.SystemViews(ctx, f)` / `db.ViewsInSchema(ctx, schema)` |
-| Stored procedures      | `db.StoredProcedures(ctx, f)` / `db.SystemStoredProcedures(ctx, f)` |
+| Stored procedures      | `db.StoredProcedures(ctx, f)` / `db.SystemStoredProcedures(ctx, f)` (SQL and CLR) / `db.SystemExecutableProcedures(ctx, f)` (system SQL, CLR and extended procedures) |
 | Functions              | `db.UserDefinedFunctions(ctx, f)` / `db.SystemFunctions(ctx, f)` |
 
 Criteria are AND-ed, never OR-ed, and a zero `ObjectFilter` narrows nothing —
