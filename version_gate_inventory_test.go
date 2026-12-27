@@ -78,14 +78,18 @@ var gatedColumns = []gatedColumn{
 	{"tables", "ledger_type_desc", "t.ledger_type_desc", SQLServer2022, false, ""},
 	{"tables", "ledger_type", "t.ledger_type", SQLServer2022, false, ""},
 	{"tables", "is_dropped_ledger_table", "t.is_dropped_ledger_table", SQLServer2022, false, ""},
+	{"tables", "is_dropped_ledger_table", "t.is_dropped_ledger_table", SQLServer2022, false, ""},
+	{"tables", "ledger_type", "ISNULL(t.ledger_type, 0)", SQLServer2022, false, ""},
 	{"tables", "ledger_view_id", "ISNULL(OBJECT_SCHEMA_NAME(t.ledger_view_id), '')", SQLServer2022, false, ""},
 	{"tables", "ledger_view_id", "ISNULL(OBJECT_NAME(t.ledger_view_id), '')", SQLServer2022, false, ""},
 	{"tables", "ledger_view_id", "(SELECT TOP (4) lv.name AS v FROM sys.columns lv WHERE lv.object_id = t.ledger_view_id ORDER BY lv.column_id DESC FOR JSON PATH)", SQLServer2022, false, ""},
+	{"columns", "is_dropped_ledger_column", "c.is_dropped_ledger_column", SQLServer2022, false, ""},
 	{"columns", "is_dropped_ledger_column", "c.is_dropped_ledger_column", SQLServer2022, false, ""},
 
 	// sys.tables and sys.views — what a ledger table's CREATE creates
 	// (createdByParentSelect), 2022.
 	{"tables", "ledger_type", "t.ledger_type", SQLServer2022, false, ""},
+	{"tables", "ledger_view_id", "t.ledger_view_id", SQLServer2022, false, ""},
 	{"tables", "ledger_view_id", "t.ledger_view_id", SQLServer2022, false, ""},
 	{"views", "is_dropped_ledger_view", "v.is_dropped_ledger_view", SQLServer2022, false, ""},
 	{"tables", "is_dropped_ledger_table", "p.is_dropped_ledger_table", SQLServer2022, false, ""},
@@ -111,11 +115,14 @@ var gatedColumns = []gatedColumn{
 	// neither column in sys.tables, 14.0.2130.4 has both.
 	{"tables", "is_node", "t.is_node", SQLServer2017, false, ""},
 	{"tables", "is_node", "t.is_node", SQLServer2017, false, ""},
+	{"tables", "is_node", "t.is_node", SQLServer2017, false, ""},
+	{"tables", "is_edge", "t.is_edge", SQLServer2017, false, ""},
 	{"tables", "is_edge", "t.is_edge", SQLServer2017, false, ""},
 	{"tables", "is_edge", "t.is_edge", SQLServer2017, false, ""},
 
 	// sys.columns — graph_type, 2017, with graph tables: the column listing and
 	// the bulk catalog.
+	{"columns", "graph_type", "ISNULL(c.graph_type, 0)", SQLServer2017, false, ""},
 	{"columns", "graph_type", "ISNULL(c.graph_type, 0)", SQLServer2017, false, ""},
 	{"columns", "graph_type", "ISNULL(c.graph_type, 0)", SQLServer2017, false, ""},
 
@@ -125,6 +132,7 @@ var gatedColumns = []gatedColumn{
 	{"server_event_sessions", "max_duration", "s.max_duration", SQLServer2025, false, ""},
 
 	{"columns", "vector_dimensions", "ISNULL(c.vector_dimensions, 0)", SQLServer2025, false, ""},
+	{"columns", "vector_base_type_desc", "ISNULL(c.vector_base_type_desc, '')", SQLServer2025, false, ""},
 	{"columns", "vector_base_type_desc", "ISNULL(c.vector_base_type_desc, '')", SQLServer2025, false, ""},
 	{"parameters", "vector_dimensions", "ISNULL(p.vector_dimensions, 0)", SQLServer2025, false, ""},
 	{"parameters", "vector_base_type_desc", "ISNULL(p.vector_base_type_desc, '')", SQLServer2025, false, ""},

@@ -4,6 +4,7 @@ package gosmo
 
 import (
 	"errors"
+	"io"
 )
 
 // The reads TestSweepCoversEveryRead found the sweep missing (2026-12-26):
@@ -130,6 +131,12 @@ func sweepDatabaseReads(sw *sweep, d *Database) {
 		return errOnly(sc.ScriptDatabaseObjects(ctx, ObjectScriptOptions{IncludePermissions: true}))
 	})
 	sw.call("Scripter.ScriptDatabaseObjectList", func() error { return errOnly(sc.ScriptDatabaseObjectList(ctx, ObjectScriptOptions{})) })
+	sw.call("Scripter.ListDatabaseObjects", func() error { return errOnly(sc.ListDatabaseObjects(ctx, ObjectScriptOptions{})) })
+	sw.call("Scripter.WriteTableData", func() error { return errOnly(sc.WriteTableData(ctx, io.Discard, DataScriptOptions{})) })
+	sw.call("Scripter.WriteDatabaseObjectsWithData", func() error {
+		_, _, err := sc.WriteDatabaseObjectsWithData(ctx, io.Discard, ObjectScriptOptions{}, DataScriptOptions{})
+		return err
+	})
 	sw.call("Scripter.ScriptDatabaseTrigger", func() error { return errOnly(sc.ScriptDatabaseTrigger(ctx, "trg_sweep_ddl")) })
 	sw.call("Scripter.ScriptStatistic", func() error { return errOnly(sc.ScriptStatistic(ctx, "dbo", parent, "ST_sweep_parent_name")) })
 	sw.absent("Scripter.ScriptDatabaseAuditSpecification", func() error { return errOnly(sc.ScriptDatabaseAuditSpecification(ctx, sweepAbsent)) })
