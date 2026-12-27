@@ -56,6 +56,13 @@ func TestLiveDiscoveryReads(t *testing.T) {
 		if ps, err := d.Parameters(ctx, "Sales", "f_scalar"); err != nil || len(ps) != 1 || ps[0].Name != "@a" {
 			t.Errorf("Parameters(f_scalar) = %+v, %v; want only @a", ps, err)
 		}
+		// A shipped object's are in sys.all_parameters only.
+		if ps, err := d.Parameters(ctx, "sys", "sp_addlogin"); err != nil || len(ps) != 6 || ps[0].Name != "@loginame" {
+			t.Errorf("Parameters(sys.sp_addlogin) = %+v, %v; want 6 from @loginame", ps, err)
+		}
+		if rt, err := d.ReturnType(ctx, "sys", "fn_varbintohexstr"); err != nil || rt == nil || rt.TypeString() != "nvarchar(MAX)" {
+			t.Errorf("ReturnType(sys.fn_varbintohexstr) = %+v, %v; want nvarchar(MAX)", rt, err)
+		}
 	})
 
 	t.Run("ObjectByName", func(t *testing.T) {

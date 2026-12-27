@@ -114,6 +114,7 @@ var sweepMustCall = []string{
 	"Database.SystemViews",
 	"Database.StoredProcedures",
 	"Database.SystemStoredProcedures",
+	"Database.SystemExecutableProcedures",
 	"Database.UserDefinedFunctions",
 	"Database.SystemFunctions",
 

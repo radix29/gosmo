@@ -63,6 +63,8 @@ func TestModuleListingsReadTheirSource(t *testing.T) {
 			[]string{"FROM   sys.procedures o\nWHERE  o.is_ms_shipped = 0 ", userOrder}},
 		"SystemStoredProcedures": {func(d *Database) error { _, err := d.SystemStoredProcedures(ctx, ObjectFilter{}); return err },
 			[]string{"FROM   sys.all_objects o\nWHERE  o.type IN ('P','PC') AND o.is_ms_shipped = 1 AND o.schema_id = 4 ", systemOrder}},
+		"SystemExecutableProcedures": {func(d *Database) error { _, err := d.SystemExecutableProcedures(ctx, ObjectFilter{}); return err },
+			[]string{"FROM   sys.all_objects o\nWHERE  o.type IN ('P','PC','X') AND o.is_ms_shipped = 1 AND o.schema_id = 4 ", systemOrder}},
 		"UserDefinedFunctions": {func(d *Database) error { _, err := d.UserDefinedFunctions(ctx, ObjectFilter{}); return err },
 			[]string{"o.modify_date, o.type\nFROM   sys.objects o\nWHERE  o.type IN ('FN','TF','IF','FS','FT') AND o.is_ms_shipped = 0 ", userOrder}},
 		"SystemFunctions": {func(d *Database) error { _, err := d.SystemFunctions(ctx, ObjectFilter{}); return err },

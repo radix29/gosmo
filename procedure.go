@@ -294,9 +294,11 @@ func (d *Database) StoredProcedures(ctx context.Context, filter ObjectFilter) ([
 	return keepLocal(p, err, filter, moduleFilterColumns, procedureKey)
 }
 
+const systemProcedureScope = " AND o.is_ms_shipped = 1 AND o.schema_id = 4"
+
 var (
 	userProcedures   = moduleSource{from: "sys.procedures o", kind: "o.is_ms_shipped = 0"}
-	systemProcedures = moduleSource{from: "sys.all_objects o", kind: "o.type IN ('P','PC') AND o.is_ms_shipped = 1 AND o.schema_id = 4", system: true}
+	systemProcedures = moduleSource{from: "sys.all_objects o", kind: "o.type IN ('P','PC')" + systemProcedureScope, system: true}
 )
 
 func scanStoredProcedure(d *Database, scan func(...any) error) (*StoredProcedure, error) {
@@ -356,21 +358,33 @@ func (d *Database) CreateStoredProcedure(ctx context.Context, req CreateStoredPr
 	})
 }
 
-// SystemStoredProcedures returns every system stored procedure SQL Server
-// ships in the "sys" schema (sp_help, sp_who, ...) — see
-// SystemStoredProcedures.
+// SystemStoredProcedures returns the SQL and CLR stored procedures SQL Server
+// ships in the "sys" schema (sp_help, sp_who, ...).
 //
 // Reads sys.all_objects rather than sys.procedures for the same reason
 // SystemViews reads sys.all_objects instead of sys.views: shipped
 // objects are invisible through the non-"all_" catalog views. Restricted to
 // types 'P'/'PC' (SQL/CLR stored procedure), matching what sys.procedures
-// itself documents — extended stored procedures ('X', e.g. xp_cmdshell) are
-// a distinct object kind and excluded. The "sys" schema is identical in every
+// itself documents. Use SystemExecutableProcedures to also list extended
+// stored procedures ('X'). The "sys" schema is identical in every
 // database on a server, so this only needs loading once per connection. The
 // zero ObjectFilter returns every one.
 func (d *Database) SystemStoredProcedures(ctx context.Context, filter ObjectFilter) ([]*StoredProcedure, error) {
+	return d.listSystemProcedures(ctx, filter, systemProcedures)
+}
+
+// SystemExecutableProcedures lists the SQL, CLR and extended stored
+// procedures SQL Server ships in "sys", including sp_describe_first_result_set.
+// The zero ObjectFilter returns all visible matches.
+func (d *Database) SystemExecutableProcedures(ctx context.Context, filter ObjectFilter) ([]*StoredProcedure, error) {
+	src := systemProcedures
+	src.kind = "o.type IN ('P','PC','X')" + systemProcedureScope
+	return d.listSystemProcedures(ctx, filter, src)
+}
+
+func (d *Database) listSystemProcedures(ctx context.Context, filter ObjectFilter, src moduleSource) ([]*StoredProcedure, error) {
 	where, args := filter.clause(moduleFilterColumns)
-	p, err := moduleListWhere(ctx, d, "system stored procs", systemProcedures, "", where, args, scanStoredProcedure)
+	p, err := moduleListWhere(ctx, d, "system stored procs", src, "", where, args, scanStoredProcedure)
 	return keepLocal(p, err, filter, moduleFilterColumns, procedureKey)
 }
 
@@ -429,7 +443,7 @@ func (d *Database) Parameters(ctx context.Context, schema, name string) ([]*Para
 	if err := requireSchema("parameters", schema, name); err != nil {
 		return nil, err
 	}
-	rows, err := d.query(ctx, d.parameterSelect(), schema, name)
+	rows, err := d.query(ctx, d.parameterQuery(parameterView(schema), "p.parameter_id > 0"), schema, name)
 	return scanRows(rows, err, fmt.Sprintf("list parameters of %s", qualifiedName(schema, name)), scanParameter)
 }
 
@@ -442,7 +456,7 @@ func (d *Database) ReturnType(ctx context.Context, schema, name string) (*Parame
 	if err := requireSchema("return type", schema, name); err != nil {
 		return nil, err
 	}
-	rows, err := d.query(ctx, d.parameterQuery("p.parameter_id = 0"), schema, name)
+	rows, err := d.query(ctx, d.parameterQuery(parameterView(schema), "p.parameter_id = 0"), schema, name)
 	ps, err := scanRows(rows, err, fmt.Sprintf("read the return type of %s", qualifiedName(schema, name)), scanParameter)
 	if err != nil || len(ps) == 0 {
 		return nil, err
@@ -468,11 +482,23 @@ func scanParameter(scan func(...any) error) (*Parameter, error) {
 // parameterSelect is Parameters' query. The vector_* columns are SQL Server
 // 2025's, with the vector type; the typed-xml ones predate gosmo's floor.
 // https://learn.microsoft.com/sql/relational-databases/system-catalog-views/sys-parameters-transact-sql
-func (d *Database) parameterSelect() string { return d.parameterQuery("p.parameter_id > 0") }
+func (d *Database) parameterSelect() string {
+	return d.parameterQuery("sys.parameters", "p.parameter_id > 0")
+}
 
-// parameterQuery is the sys.parameters select of the object @p1.@p2,
-// narrowed by which (a predicate on parameter_id).
-func (d *Database) parameterQuery(which string) string {
+// parameterView is the catalog view listing schema's parameters: a shipped
+// object's (sys.sp_addlogin) are in sys.all_parameters only, the sys schema
+// holds nothing else, and a user object's stay on sys.parameters.
+func parameterView(schema string) string {
+	if strings.EqualFold(schema, "sys") {
+		return "sys.all_parameters"
+	}
+	return "sys.parameters"
+}
+
+// parameterQuery is view's (sys.parameters or sys.all_parameters) select of
+// the object @p1.@p2, narrowed by which (a predicate on parameter_id).
+func (d *Database) parameterQuery(view, which string) string {
 	major := d.serverMajorVersion()
 	return `
 SELECT p.name, p.parameter_id, ` + typeNameSQL("p") + `,
@@ -483,7 +509,7 @@ SELECT p.name, p.parameter_id, ` + typeNameSQL("p") + `,
        ` + colSince(major, SQLServer2025, "ISNULL(p.vector_dimensions, 0)", "CAST(0 AS int)") + `,
        ` + colSince(major, SQLServer2025, "ISNULL(p.vector_base_type_desc, '')", "CAST('' AS nvarchar(60))") + `,
        ` + typeHiddenSQL + `
-FROM   sys.parameters p
+FROM   ` + view + ` p
 LEFT   JOIN sys.types tp ON tp.user_type_id = p.user_type_id
 LEFT   JOIN sys.xml_schema_collections xsc
        ON  xsc.xml_collection_id = NULLIF(p.xml_collection_id, 0)
