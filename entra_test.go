@@ -55,13 +55,26 @@ type fakeCred struct {
 	calls   atomic.Int32
 	expires time.Duration // token lifetime; 0 means an hour
 	gate    chan struct{} // when non-nil, GetToken waits for it to close
+	// needSignIn makes GetToken fail as a person's credential does until
+	// Authenticate; signIns counts Authenticate calls.
+	needSignIn atomic.Bool
+	signIns    atomic.Int32
 
 	mu     sync.Mutex
 	scopes []string
 }
 
+func (f *fakeCred) Authenticate(context.Context, *policy.TokenRequestOptions) (azidentity.AuthenticationRecord, error) {
+	f.signIns.Add(1)
+	f.needSignIn.Store(false)
+	return azidentity.AuthenticationRecord{}, nil
+}
+
 func (f *fakeCred) GetToken(ctx context.Context, o policy.TokenRequestOptions) (azcore.AccessToken, error) {
 	f.calls.Add(1)
+	if f.needSignIn.Load() {
+		return azcore.AccessToken{}, &azidentity.AuthenticationRequiredError{}
+	}
 	f.mu.Lock()
 	f.scopes = append(f.scopes, o.Scopes...)
 	f.mu.Unlock()
@@ -717,5 +730,64 @@ func TestBuildConnectorEntraAccessToken(t *testing.T) {
 	}
 	if c := fc.constructions(); c != 0 {
 		t.Errorf("constructions = %d, want 0", c)
+	}
+}
+
+// TestEntraCacheCredentialSharesTheSignIn: the credential Credential returns
+// is the connection's — no second sign-in — and caches its own scope's token;
+// a method with no identity in the cache has none.
+func TestEntraCacheCredentialSharesTheSignIn(t *testing.T) {
+	fc := newFakeCache()
+	ctx := context.Background()
+	opts := ConnectionOptions{Server: "a.database.windows.net", Auth: AuthEntraInteractive, EntraCache: fc.EntraCache}
+	if err := fc.Warm(ctx, opts); err != nil {
+		t.Fatal(err)
+	}
+	cred, err := fc.Credential(ctx, opts)
+	if err != nil || cred == nil {
+		t.Fatalf("Credential = %v, %v", cred, err)
+	}
+	storage := policy.TokenRequestOptions{Scopes: []string{"https://storage.azure.com/.default"}}
+	for range 2 {
+		if tk, err := cred.GetToken(ctx, storage); err != nil || tk.Token != "tok" {
+			t.Fatalf("GetToken = %v, %v", tk, err)
+		}
+	}
+	if n, calls := fc.constructions(), fc.cred.calls.Load(); n != 1 || calls != 2 {
+		t.Errorf("credentials constructed %d, tokens fetched %d; want 1 and 2 (SQL, then storage once)", n, calls)
+	}
+	// A CAE claims challenge would let a person's credential sign in again.
+	if _, err := cred.GetToken(ctx, policy.TokenRequestOptions{Scopes: storage.Scopes, Claims: "c"}); err == nil || fc.cred.calls.Load() != 2 {
+		t.Errorf("claims GetToken = %v after %d fetches; want refused, 2", err, fc.cred.calls.Load())
+	}
+	if cred, err := fc.Credential(ctx, ConnectionOptions{Server: "a", Auth: AuthSQLServer, User: "u"}); cred != nil || err != nil {
+		t.Errorf("SQL auth Credential = %v, %v; want none", cred, err)
+	}
+	// A cleared sign-in is not restarted: no credential, no probe.
+	fc.Clear()
+	probes := len(fc.probed)
+	if cred, err := fc.Credential(ctx, opts); cred != nil || err != nil || fc.constructions() != 1 || len(fc.probed) != probes {
+		t.Errorf("after Clear: Credential = %v, %v; constructed %d, probed %d (was %d)", cred, err, fc.constructions(), len(fc.probed), probes)
+	}
+}
+
+// A person signs in only for a connection: a token for another resource that
+// needs one (consent, Conditional Access) fails instead of prompting.
+func TestEntraCacheSignsAPersonInOnlyToConnect(t *testing.T) {
+	fc := newFakeCache()
+	ctx := context.Background()
+	opts := ConnectionOptions{Server: "a.database.windows.net", Auth: AuthEntraInteractive, EntraCache: fc.EntraCache}
+	fc.cred.needSignIn.Store(true)
+	if err := fc.Warm(ctx, opts); err != nil || fc.cred.signIns.Load() != 1 {
+		t.Fatalf("Warm = %v after %d sign-ins; want one", err, fc.cred.signIns.Load())
+	}
+	cred, err := fc.Credential(ctx, opts)
+	if err != nil || cred == nil {
+		t.Fatalf("Credential = %v, %v", cred, err)
+	}
+	fc.cred.needSignIn.Store(true)
+	_, err = cred.GetToken(ctx, policy.TokenRequestOptions{Scopes: []string{"https://storage.azure.com/.default"}})
+	if _, ok := errors.AsType[*azidentity.AuthenticationRequiredError](err); !ok || fc.cred.signIns.Load() != 1 {
+		t.Errorf("storage GetToken = %v after %d sign-ins; want AuthenticationRequiredError, still one", err, fc.cred.signIns.Load())
 	}
 }
