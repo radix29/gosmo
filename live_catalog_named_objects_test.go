@@ -1,11 +1,11 @@
 //go:build livedb
 
-// Live verification of NamedObjects.
+// Live verification of NamedObjects and StatisticNames.
 //
-//	go test -tags livedb . -run TestLiveNamedObjects -v \
+//	go test -tags livedb . -run 'TestLiveNamedObjects|TestLiveStatisticNames' -v \
 //	  -livedb 'sqlserver://sa:PASS@host?TrustServerCertificate=true'
 //
-// Creates and drops its own throwaway database; touches nothing else.
+// Each creates and drops its own throwaway database; touches nothing else.
 package gosmo
 
 import (
@@ -44,5 +44,44 @@ func TestLiveNamedObjects(t *testing.T) {
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("got  %+v\nwant %+v", got, want)
+	}
+}
+
+// Index is read off auto_created and user_created: the server must agree, by
+// refusing to drop those and taking the rest.
+func TestLiveStatisticNames(t *testing.T) {
+	db, ctx, done := liveDB(t)
+	defer done()
+	d, drop := liveScratchDB(t, db, ctx, "gosmo_statistic_names_live")
+	defer drop()
+	liveExecIn(t, d, ctx, `CREATE SCHEMA s`,
+		`CREATE TABLE s.T (a int NOT NULL CONSTRAINT PK_T PRIMARY KEY, b int, c int, d int, INDEX IX_c (c))`,
+		`CREATE STATISTICS st_b ON s.T (b)`,
+		`INSERT s.T VALUES (1, 1, 1, 1), (2, 2, 2, 2)`,
+		`DECLARE @n int; SELECT @n = COUNT(*) FROM s.T WHERE d = 1 OPTION (RECOMPILE)`)
+	got, err := d.StatisticNames(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kinds := map[string]int{}
+	for _, st := range got {
+		if st.Schema != "s" || st.Parent != "T" {
+			t.Errorf("unexpected %+v", st)
+		}
+		switch {
+		case st.Index:
+			kinds["index"]++
+		case st.AutoCreated:
+			kinds["auto"]++
+		default:
+			kinds["user"]++
+		}
+		_, err := d.exec(ctx, "DROP STATISTICS s.T."+QuoteName(st.Name))
+		if (err != nil) != st.Index {
+			t.Errorf("%+v: DROP STATISTICS answered %v", st, err)
+		}
+	}
+	if kinds["index"] != 2 || kinds["auto"] != 1 || kinds["user"] != 1 {
+		t.Errorf("got %+v", got)
 	}
 }

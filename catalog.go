@@ -315,6 +315,38 @@ ORDER  BY schema_name, parent_name, object_name, kind`)
 	})
 }
 
+// CatalogStatistic is a statistic by name: what DROP STATISTICS and UPDATE
+// STATISTICS name. The full definition is Statistic.
+type CatalogStatistic struct {
+	// Schema and Parent are the table or view the statistic is on.
+	Schema string
+	Parent string
+	Name   string
+	// AutoCreated reports a _WA_Sys_ statistic the server made for a query.
+	AutoCreated bool
+	// Index reports an index's own statistic, which UPDATE STATISTICS takes
+	// and DROP STATISTICS refuses.
+	Index bool
+}
+
+// StatisticNames returns the name of every statistic on a user table or view
+// of the database that the login can see, in one read, sorted by schema, parent
+// and name.
+func (d *Database) StatisticNames(ctx context.Context) ([]CatalogStatistic, error) {
+	rows, err := d.query(ctx, `
+SELECT SCHEMA_NAME(o.schema_id), o.name, s.name, s.auto_created,
+       CAST(CASE WHEN s.auto_created = 0 AND s.user_created = 0 THEN 1 ELSE 0 END AS bit)
+FROM   sys.stats s
+JOIN   sys.objects o ON o.object_id = s.object_id
+WHERE  o.type IN ('U','V') AND o.is_ms_shipped = 0
+ORDER  BY SCHEMA_NAME(o.schema_id), o.name, s.name`)
+	return scanRows(rows, err, "list statistic names", func(scan func(...any) error) (CatalogStatistic, error) {
+		var st CatalogStatistic
+		err := scan(&st.Schema, &st.Parent, &st.Name, &st.AutoCreated, &st.Index)
+		return st, err
+	})
+}
+
 // SystemCatalog returns a bulk snapshot of every catalog view in the "sys"
 // schema (sys.tables, sys.columns, sys.objects, ...) and every view in
 // INFORMATION_SCHEMA (TABLES, COLUMNS, ...), and of every
