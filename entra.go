@@ -161,11 +161,69 @@ func (c *EntraCache) Warm(ctx context.Context, opts ConnectionOptions) error {
 	return nil
 }
 
+// Credential returns the credential opts' connections sign in with, for tokens
+// to another Azure resource as the same identity — Azure Storage, to list what
+// OPENROWSET and BULK INSERT read as that user. Its tokens are cached in c
+// alongside the connection's, per scope, and an interactive identity that has
+// signed in gets one silently.
+//
+// It is (nil, nil) for a method with no identity in c: a non-Entra method,
+// AccessTokenProvider, or AuthEntraServicePrincipalAccessToken — and for a
+// method that signs a person in (AuthEntraInteractive, AuthEntraDeviceCode)
+// until a connection has signed in through c: Credential never starts a
+// browser or device-code sign-in, and that person's credential refuses a
+// token only a new sign-in could give (a claims challenge). The other methods
+// sign in silently, so, like Warm, it may first ask opts' server for its
+// sign-in authority.
+func (c *EntraCache) Credential(ctx context.Context, opts ConnectionOptions) (azcore.TokenCredential, error) {
+	if !opts.Auth.isEntraMethod() || opts.AccessTokenProvider != nil ||
+		opts.Auth == AuthEntraServicePrincipalAccessToken {
+		return nil, nil
+	}
+	applyDefaults(&opts)
+	dsn, _, err := buildDSN(opts)
+	if err != nil {
+		return nil, err
+	}
+	cfg, err := parseEntraConfig(dsn, opts.DeviceCodePrompt)
+	if err != nil {
+		return nil, fmt.Errorf("gosmo: entra sign-in: %w", err)
+	}
+	if opts.Auth == AuthEntraInteractive || opts.Auth == AuthEntraDeviceCode {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		srv, ok := c.servers[serverKey(opts)]
+		if !ok {
+			return nil, nil
+		}
+		authority, serverTenant := splitSTSURL(srv.stsURL)
+		if ec, ok := c.creds[cfg.key(cfg.credentialSpec(authority, serverTenant), authority)]; ok {
+			return silentCredential{ec}, nil
+		}
+		return nil, nil
+	}
+	srv, err := c.askServer(ctx, opts, cfg)
+	if err != nil {
+		return nil, fmt.Errorf("gosmo: entra sign-in: asking %s for its sign-in authority: %w", opts.Server, err)
+	}
+	authority, serverTenant := splitSTSURL(srv.stsURL)
+	ec, err := c.credential(cfg, authority, serverTenant)
+	if err != nil {
+		return nil, err
+	}
+	return ec, nil
+}
+
+// serverKey is opts' server in c.servers. Port is part of the target: two
+// instances may share a Server string.
+func serverKey(opts ConnectionOptions) string {
+	return strings.ToLower(opts.Server) + "\x00" + strconv.Itoa(opts.Port)
+}
+
 // askServer returns what opts' server announces at an Entra login, probing
 // it the first time c is asked.
 func (c *EntraCache) askServer(ctx context.Context, opts ConnectionOptions, cfg *entraConfig) (serverSignIn, error) {
-	// Port is part of the target: two instances may share a Server string.
-	key := strings.ToLower(opts.Server) + "\x00" + strconv.Itoa(opts.Port)
+	key := serverKey(opts)
 	c.mu.Lock()
 	srv, ok := c.servers[key]
 	c.mu.Unlock()
@@ -462,12 +520,14 @@ func (cfg *entraConfig) credentialSpec(authority, serverTenant string) entraCred
 		s.kind, s.clientID, s.user = credInteractiveBrowser, cfg.appClientID, cfg.user
 		s.options = &azidentity.InteractiveBrowserCredentialOptions{ClientOptions: clientOpts,
 			ClientID: cfg.appClientID, TenantID: tenant, LoginHint: cfg.user,
-			AdditionallyAllowedTenants: allowed, DisableInstanceDiscovery: noDiscovery}
+			AdditionallyAllowedTenants: allowed, DisableInstanceDiscovery: noDiscovery,
+			DisableAutomaticAuthentication: true}
 	case azuread.ActiveDirectoryDeviceCode:
 		s.kind, s.clientID = credDeviceCode, cfg.appClientID
 		s.options = &azidentity.DeviceCodeCredentialOptions{ClientOptions: clientOpts,
 			ClientID: cfg.appClientID, TenantID: tenant,
-			AdditionallyAllowedTenants: allowed, DisableInstanceDiscovery: noDiscovery}
+			AdditionallyAllowedTenants: allowed, DisableInstanceDiscovery: noDiscovery,
+			DisableAutomaticAuthentication: true}
 	case azuread.ActiveDirectoryAzCli:
 		s.kind = credAzureCLI
 		s.options = &azidentity.AzureCLICredentialOptions{TenantID: tenant, AdditionallyAllowedTenants: allowed}
@@ -691,22 +751,65 @@ const entraTokenMargin = 5 * time.Minute
 var now = time.Now
 
 func (ec *entraCredential) token(ctx context.Context, scope string) (string, error) {
+	tk, err := ec.accessToken(ctx, scope, true)
+	return tk.Token, err
+}
+
+// GetToken makes ec an azcore.TokenCredential (EntraCache.Credential): one
+// scope, from ec's cache.
+func (ec *entraCredential) GetToken(ctx context.Context, o policy.TokenRequestOptions) (azcore.AccessToken, error) {
+	if len(o.Scopes) != 1 || o.Claims != "" || o.TenantID != "" {
+		return ec.cred.GetToken(ctx, o)
+	}
+	return ec.accessToken(ctx, o.Scopes[0], true)
+}
+
+// silentCredential is a person's sign-in handed out by EntraCache.Credential:
+// it never signs that person in again — a token its credential cannot get
+// silently (consent, Conditional Access) fails with
+// azidentity.AuthenticationRequiredError — and refuses what ec would pass to
+// the underlying credential: a claims challenge (CAE), another tenant,
+// several scopes.
+type silentCredential struct{ ec *entraCredential }
+
+func (s silentCredential) GetToken(ctx context.Context, o policy.TokenRequestOptions) (azcore.AccessToken, error) {
+	if len(o.Scopes) != 1 || o.Claims != "" || o.TenantID != "" {
+		return azcore.AccessToken{}, unsupportedf("gosmo: entra sign-in: the token needs a new sign-in, which Credential never starts")
+	}
+	return s.ec.accessToken(ctx, o.Scopes[0], false)
+}
+
+// accessToken is ec's token for scope, from its cache or else its credential.
+// A person's credential (DisableAutomaticAuthentication) signs in only when
+// signIn: a connection's login may open a browser or show a device code, a
+// token for another resource (silentCredential) may not.
+func (ec *entraCredential) accessToken(ctx context.Context, scope string, signIn bool) (azcore.AccessToken, error) {
 	select {
 	case ec.sem <- struct{}{}:
 	case <-ctx.Done():
-		return "", ctx.Err()
+		return azcore.AccessToken{}, ctx.Err()
 	}
 	defer func() { <-ec.sem }()
 
 	if tk, ok := ec.tokens[scope]; ok && tokenFresh(tk) {
-		return tk.Token, nil
+		return tk, nil
 	}
-	tk, err := ec.cred.GetToken(ctx, policy.TokenRequestOptions{Scopes: []string{scope}})
+	o := policy.TokenRequestOptions{Scopes: []string{scope}}
+	tk, err := ec.cred.GetToken(ctx, o)
+	if _, ok := errors.AsType[*azidentity.AuthenticationRequiredError](err); ok && signIn {
+		if a, ok := ec.cred.(interface {
+			Authenticate(context.Context, *policy.TokenRequestOptions) (azidentity.AuthenticationRecord, error)
+		}); ok {
+			if _, err = a.Authenticate(ctx, &o); err == nil {
+				tk, err = ec.cred.GetToken(ctx, o)
+			}
+		}
+	}
 	if err != nil {
-		return "", err
+		return azcore.AccessToken{}, err
 	}
 	ec.tokens[scope] = tk
-	return tk.Token, nil
+	return tk, nil
 }
 
 func tokenFresh(tk azcore.AccessToken) bool {
