@@ -320,6 +320,55 @@ func TestScriptTriggerEnableDisable(t *testing.T) {
 	})
 }
 
+// TestScriptTriggerExpectedParent pins the whole batch DropOn and RenameOn
+// send: the natively compiled branch outside a transaction, and the guarded
+// one inside it.
+func TestScriptTriggerExpectedParent(t *testing.T) {
+	const native = `IF EXISTS (SELECT 1 FROM sys.triggers tr JOIN sys.sql_modules m ON m.object_id = tr.object_id
+           WHERE tr.object_id = OBJECT_ID(N'[Sales.Archive].[tr]]1]')
+           AND tr.parent_id = OBJECT_ID(N'[Sales.Archive].[o''brien]')
+           AND m.uses_native_compilation = 1)
+    `
+	const begin = ";\nELSE\nBEGIN\nSET XACT_ABORT ON;\nBEGIN TRY\nBEGIN TRANSACTION;\n"
+	const end = ";\nCOMMIT TRANSACTION;\nEND TRY\nBEGIN CATCH\nIF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;\nTHROW;\nEND CATCH;\nEND"
+	const rename = "EXEC sp_rename @objname = N'[Sales.Archive].[tr]]1]', @newname = N'new]''name', @objtype = N'OBJECT'"
+	tr := func() *Trigger { return scriptTestDB().TriggerRef("Sales.Archive", "tr]1") }
+	runScriptCases(t, []scriptCase{
+		{"Drop", func(c context.Context) error { return tr().DropOn(c, "o'brien") },
+			scriptUsePrefix + native + "DROP TRIGGER [Sales.Archive].[tr]]1]" + begin +
+				"DISABLE TRIGGER [Sales.Archive].[tr]]1] ON [Sales.Archive].[o'brien];\n" +
+				"DROP TRIGGER [Sales.Archive].[tr]]1]" + end},
+		{"Rename", func(c context.Context) error { return tr().RenameOn(c, "o'brien", "new]'name") },
+			scriptUsePrefix + native + rename + begin + rename + ";\n" +
+				"IF NOT EXISTS (SELECT 1 FROM sys.triggers WHERE object_id = OBJECT_ID(N'[Sales.Archive].[new]]''name]')" +
+				" AND parent_id = OBJECT_ID(N'[Sales.Archive].[o''brien]'))\n" +
+				"    RAISERROR(N'The trigger is not on the expected table or view.', 16, 1)" + end},
+	})
+}
+
+func TestTriggerExpectedParentRefusals(t *testing.T) {
+	ctx, script := WithScript(t.Context())
+	tr := scriptTestDB().TriggerRef("dbo", "trigger")
+	for name, err := range map[string]error{
+		"drop, no parent":     tr.DropOn(ctx, ""),
+		"rename, no parent":   tr.RenameOn(ctx, "", "new"),
+		"rename, no new name": tr.RenameOn(ctx, "t", ""),
+	} {
+		if !errors.Is(err, ErrInvalidRequest) {
+			t.Errorf("%s: %v, want ErrInvalidRequest", name, err)
+		}
+	}
+	noSchema := scriptTestDB().TriggerRef("", "trigger")
+	for name, err := range map[string]error{"drop": noSchema.DropOn(ctx, "t"), "rename": noSchema.RenameOn(ctx, "t", "new")} {
+		if !errors.Is(err, ErrSchemaRequired) {
+			t.Errorf("%s with no schema: %v, want ErrSchemaRequired", name, err)
+		}
+	}
+	if len(script.Statements()) != 0 || tr.Name != "trigger" {
+		t.Error("a refused write sent SQL or renamed the handle")
+	}
+}
+
 func TestTriggerSetEnabledOnRequiresParent(t *testing.T) {
 	ctx, script := WithScript(t.Context())
 	tr := scriptTestDB().TriggerRef("dbo", "trigger")

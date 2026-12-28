@@ -176,3 +176,148 @@ func TestLiveDMLTriggerExpectedParent(t *testing.T) {
 		})
 	}
 }
+
+// DropOn and RenameOn act on a trigger on the expected parent, and leave one recreated on another object as it was:
+// name, state and parent.
+func TestLiveDMLTriggerDropRenameOn(t *testing.T) {
+	pool, ctx, done := liveDB(t)
+	t.Cleanup(done)
+	d, dropDB := liveScratchDB(t, pool, ctx, "gosmo_trigger_drop_rename_on")
+	t.Cleanup(dropDB)
+	const schema, name, renamed = "Sales.Archive", "tr]'x", "new]'name"
+	liveExecIn(t, d, ctx,
+		"CREATE SCHEMA [Sales.Archive]",
+		"CREATE TABLE [Sales.Archive].[o'brien] (id int)",
+		"CREATE TABLE [Sales.Archive].[other] (id int)",
+		"CREATE VIEW [Sales.Archive].[v] AS SELECT id FROM [Sales.Archive].[other]")
+	create := func(parent, timing string) {
+		t.Helper()
+		liveExecIn(t, d, ctx, "CREATE TRIGGER "+qualifiedName(schema, name)+
+			" ON "+qualifiedName(schema, parent)+" "+timing+" INSERT AS RETURN;")
+	}
+	gone := func(n string) {
+		t.Helper()
+		if _, err := d.TriggerByName(ctx, schema, n); !errors.Is(err, ErrNotFound) {
+			t.Errorf("trigger %s: err = %v, want ErrNotFound", n, err)
+		}
+	}
+	for _, owner := range []struct{ name, timing string }{{"o'brien", "AFTER"}, {"v", "INSTEAD OF"}} {
+		t.Run(owner.name, func(t *testing.T) {
+			create(owner.name, owner.timing)
+			tr := d.TriggerRef(schema, name)
+
+			for what, err := range map[string]error{
+				"DropOn":         tr.DropOn(ctx, "other"),
+				"RenameOn":       tr.RenameOn(ctx, "other", renamed),
+				"DropOn gone":    tr.DropOn(ctx, "no such table"),
+				"RenameOn gone":  tr.RenameOn(ctx, "no such table", renamed),
+				"DropOn in tx":   d.Server().InTransaction(ctx, func(ctx context.Context) error { return tr.DropOn(ctx, "other") }),
+				"RenameOn in tx": d.Server().InTransaction(ctx, func(ctx context.Context) error { return tr.RenameOn(ctx, "other", renamed) }),
+			} {
+				if err == nil {
+					t.Errorf("%s accepted a parent the trigger is not on", what)
+				}
+			}
+			if read, err := d.TriggerByName(ctx, schema, name); err != nil || !read.IsEnabled || read.TableName != owner.name || tr.Name != name {
+				t.Fatalf("trigger changed after refusals: read=%+v handle=%+v err=%v", read, tr, err)
+			}
+
+			if err := tr.RenameOn(ctx, owner.name, renamed); err != nil {
+				t.Fatal(err)
+			}
+			gone(name)
+			if read, err := d.TriggerByName(ctx, schema, renamed); err != nil || !read.IsEnabled || tr.Name != renamed {
+				t.Fatalf("after RenameOn: read=%+v handle=%+v err=%v", read, tr, err)
+			}
+			if err := tr.DropOn(ctx, owner.name); err != nil {
+				t.Fatal(err)
+			}
+			gone(renamed)
+
+			// The captured script does the same.
+			create(owner.name, owner.timing)
+			scriptCtx, script := WithScript(ctx)
+			ref := d.TriggerRef(schema, name)
+			if err := errors.Join(ref.RenameOn(scriptCtx, owner.name, renamed),
+				d.TriggerRef(schema, renamed).DropOn(scriptCtx, owner.name)); err != nil {
+				t.Fatal(err)
+			}
+			for _, e := range script.Entries() {
+				liveExecIn(t, d, ctx, e.SQL)
+			}
+			gone(name)
+			gone(renamed)
+		})
+	}
+}
+
+// The parent cannot change between DropOn's check and its drop: DISABLE
+// TRIGGER holds the trigger until the transaction ends.
+func TestLiveDMLTriggerDisableHoldsTheTrigger(t *testing.T) {
+	pool, ctx, done := liveDB(t)
+	t.Cleanup(done)
+	d, dropDB := liveScratchDB(t, pool, ctx, "gosmo_trigger_lock")
+	t.Cleanup(dropDB)
+	liveExecIn(t, d, ctx, "CREATE TABLE dbo.t (id int)")
+	liveExecIn(t, d, ctx, "CREATE TRIGGER dbo.tr ON dbo.t AFTER INSERT AS RETURN;")
+	var other error
+	if err := d.Server().InTransaction(ctx, func(txCtx context.Context) error {
+		if _, err := d.exec(txCtx, "DISABLE TRIGGER dbo.tr ON dbo.t"); err != nil {
+			return err
+		}
+		_, other = d.exec(ctx, "SET LOCK_TIMEOUT 500; DROP TRIGGER dbo.tr")
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if other == nil || !strings.Contains(other.Error(), "Lock request time out") {
+		t.Errorf("a concurrent drop: err = %v, want a lock timeout", other)
+	}
+}
+
+// SQL Server refuses to drop or rename a natively compiled trigger inside a
+// transaction, so DropOn and RenameOn run those outside one.
+func TestLiveDMLTriggerDropRenameOnNative(t *testing.T) {
+	pool, ctx, done := liveDB(t)
+	t.Cleanup(done)
+	srv, err := NewServer(ctx, pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if srv.Info().IsAzure() {
+		t.Skip("adds a memory-optimized filegroup")
+	}
+	const n = "gosmo_trigger_native"
+	d, dropDB := liveScratchDB(t, pool, ctx, n)
+	t.Cleanup(dropDB)
+	liveExecMemoryOptimized(t, d, ctx,
+		"ALTER DATABASE ["+n+"] ADD FILEGROUP mo CONTAINS MEMORY_OPTIMIZED_DATA",
+		`DECLARE @s nvarchar(max) = N'ALTER DATABASE [`+n+`] ADD FILE (NAME = mo, FILENAME = ''' +
+CAST(SERVERPROPERTY('InstanceDefaultDataPath') AS nvarchar(400)) + N'`+n+`_mo'') TO FILEGROUP mo'; EXEC (@s)`,
+		"CREATE TABLE dbo.m (id int NOT NULL PRIMARY KEY NONCLUSTERED) WITH (MEMORY_OPTIMIZED = ON, DURABILITY = SCHEMA_ONLY)",
+		"CREATE TABLE dbo.other (id int)",
+		`CREATE TRIGGER dbo.tr ON dbo.m WITH NATIVE_COMPILATION, SCHEMABINDING AFTER INSERT AS
+BEGIN ATOMIC WITH (TRANSACTION ISOLATION LEVEL = SNAPSHOT, LANGUAGE = N'us_english') DECLARE @i int = 1 END`)
+	tr := d.TriggerRef("dbo", "tr")
+	if tr.DropOn(ctx, "other") == nil || tr.RenameOn(ctx, "other", "tr2") == nil {
+		t.Error("a parent the trigger is not on was accepted")
+	}
+	if read, err := d.TriggerByName(ctx, "dbo", "tr"); err != nil || !read.IsEnabled {
+		t.Fatalf("trigger changed after refusals: %+v, %v", read, err)
+	}
+	// 2016 renames no natively compiled module, in a transaction or not.
+	err = tr.RenameOn(ctx, "m", "tr2")
+	if srv.Info().AtLeast(SQLServer2017) {
+		if err != nil {
+			t.Fatal(err)
+		}
+	} else if se, ok := AsSQLError(err); !ok || se.Number != 12320 {
+		t.Fatalf("rename before 2017: %v, want Msg 12320", err)
+	}
+	if err := tr.DropOn(ctx, "m"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.TriggerByName(ctx, "dbo", tr.Name); !errors.Is(err, ErrNotFound) {
+		t.Errorf("after DropOn: %v, want ErrNotFound", err)
+	}
+}
