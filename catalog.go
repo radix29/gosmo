@@ -245,6 +245,108 @@ func catalogConstraintKind(typeCode string) CatalogConstraintKind {
 	return 0
 }
 
+// CatalogNameKind distinguishes a CatalogNamedObject's kind. The zero value is
+// no kind.
+type CatalogNameKind int
+
+const (
+	CatalogIndex CatalogNameKind = iota + 1
+	CatalogTrigger
+	CatalogDatabaseTrigger
+	CatalogSequence
+	CatalogSynonym
+)
+
+// CatalogNamedObject is an object Catalog leaves out, by name: what DROP INDEX,
+// ALTER TRIGGER, DROP SEQUENCE and the like name. The full definitions are
+// Table.Indexes, Database.Triggers, DatabaseTriggers, Sequences and Synonyms.
+type CatalogNamedObject struct {
+	Kind CatalogNameKind
+	// Schema is the object's own, and for an index its table's; "" for a
+	// database trigger.
+	Schema string
+	// Parent is the table or view an index or trigger is on, in Schema; ""
+	// for the other kinds.
+	Parent string
+	Name   string
+	// Constraint reports an index behind a primary key or unique constraint,
+	// which ALTER INDEX takes and DROP INDEX refuses.
+	Constraint bool
+}
+
+// NamedObjects returns the name of every index on a user table or view, DML
+// and database trigger, sequence and synonym of the database that the login
+// can see, in one read, sorted by schema, parent, name and kind. Shipped
+// objects, hypothetical indexes and the indexes of table types are left out.
+func (d *Database) NamedObjects(ctx context.Context) ([]CatalogNamedObject, error) {
+	rows, err := d.query(ctx, `
+SELECT 'IX' AS kind, SCHEMA_NAME(o.schema_id) AS schema_name, o.name AS parent_name, i.name AS object_name,
+       CAST(CASE WHEN i.is_primary_key = 1 OR i.is_unique_constraint = 1 THEN 1 ELSE 0 END AS bit) AS is_constraint
+FROM   sys.indexes i
+JOIN   sys.objects o ON o.object_id = i.object_id
+WHERE  o.type IN ('U','V') AND o.is_ms_shipped = 0 AND i.type > 0 AND i.is_hypothetical = 0
+UNION ALL
+SELECT o.type, SCHEMA_NAME(o.schema_id), ISNULL(p.name, N''), o.name, CAST(0 AS bit)
+FROM   sys.objects o
+LEFT   JOIN sys.objects p ON p.object_id = o.parent_object_id
+WHERE  o.type IN ('TR','TA','SO','SN') AND o.is_ms_shipped = 0
+UNION ALL
+SELECT 'DT', N'', N'', tr.name, CAST(0 AS bit)
+FROM   sys.triggers tr
+WHERE  tr.parent_class = 0 AND tr.is_ms_shipped = 0
+ORDER  BY schema_name, parent_name, object_name, kind`)
+	return scanRows(rows, err, "list named objects", func(scan func(...any) error) (CatalogNamedObject, error) {
+		var o CatalogNamedObject
+		var typeCode string
+		err := scan(&typeCode, &o.Schema, &o.Parent, &o.Name, &o.Constraint)
+		switch strings.TrimSpace(typeCode) {
+		case "IX":
+			o.Kind = CatalogIndex
+		case "TR", "TA":
+			o.Kind = CatalogTrigger
+		case "DT":
+			o.Kind = CatalogDatabaseTrigger
+		case "SO":
+			o.Kind = CatalogSequence
+		case "SN":
+			o.Kind = CatalogSynonym
+		}
+		return o, err
+	})
+}
+
+// CatalogStatistic is a statistic by name: what DROP STATISTICS and UPDATE
+// STATISTICS name. The full definition is Statistic.
+type CatalogStatistic struct {
+	// Schema and Parent are the table or view the statistic is on.
+	Schema string
+	Parent string
+	Name   string
+	// AutoCreated reports a _WA_Sys_ statistic the server made for a query.
+	AutoCreated bool
+	// Index reports an index's own statistic, which UPDATE STATISTICS takes
+	// and DROP STATISTICS refuses.
+	Index bool
+}
+
+// StatisticNames returns the name of every statistic on a user table or view
+// of the database that the login can see, in one read, sorted by schema, parent
+// and name.
+func (d *Database) StatisticNames(ctx context.Context) ([]CatalogStatistic, error) {
+	rows, err := d.query(ctx, `
+SELECT SCHEMA_NAME(o.schema_id), o.name, s.name, s.auto_created,
+       CAST(CASE WHEN s.auto_created = 0 AND s.user_created = 0 THEN 1 ELSE 0 END AS bit)
+FROM   sys.stats s
+JOIN   sys.objects o ON o.object_id = s.object_id
+WHERE  o.type IN ('U','V') AND o.is_ms_shipped = 0
+ORDER  BY SCHEMA_NAME(o.schema_id), o.name, s.name`)
+	return scanRows(rows, err, "list statistic names", func(scan func(...any) error) (CatalogStatistic, error) {
+		var st CatalogStatistic
+		err := scan(&st.Schema, &st.Parent, &st.Name, &st.AutoCreated, &st.Index)
+		return st, err
+	})
+}
+
 // SystemCatalog returns a bulk snapshot of every catalog view in the "sys"
 // schema (sys.tables, sys.columns, sys.objects, ...) and every view in
 // INFORMATION_SCHEMA (TABLES, COLUMNS, ...), and of every

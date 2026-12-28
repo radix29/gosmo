@@ -189,7 +189,9 @@ classDiagram
         +Database() *Database
         +Definition() string
         +Drop() error
+        +DropOn(parent) error
         +Rename(newName) error
+        +RenameOn(parent, newName) error
         +SetEnabled(on) error
         +SetEnabledOn(parent, on) error
         +AddSignature(by Signer, kind SignatureKind) error

@@ -113,6 +113,96 @@ func (t *Trigger) Rename(ctx context.Context, newName string) error {
 	return nil
 }
 
+// DropOn drops the trigger only when it is on the expected table or view in
+// its schema. parent is a bare object name, not a qualified name. A trigger
+// recreated on another object is the server's error, and is not dropped. A
+// replacement on the same parent is not distinguished from the original.
+//
+// DROP TRIGGER cannot name the parent, so DISABLE TRIGGER ... ON does, in the
+// same transaction: it refuses another parent, needs no right the drop does
+// not, raises no DDL event, and holds the trigger's Sch-M lock until the
+// commit. See execOn for a natively compiled trigger, which is checked but
+// not locked.
+func (t *Trigger) DropOn(ctx context.Context, parent string) error {
+	if err := t.requireParent("drop", parent); err != nil {
+		return err
+	}
+	qn := qualifiedName(t.Schema, t.Name)
+	drop := "DROP TRIGGER " + qn
+	if err := t.execOn(ctx, parent, drop, []string{
+		"DISABLE TRIGGER " + qn + " ON " + qualifiedName(t.Schema, parent),
+		drop,
+	}); err != nil {
+		return fmt.Errorf("gosmo: drop trigger %s on %s in %q: %w", qn, qualifiedName(t.Schema, parent), t.db.Name, err)
+	}
+	return nil
+}
+
+// RenameOn is Rename for a trigger expected on parent, with DropOn's
+// argument and guarantee: a trigger on another object keeps its name.
+//
+// The parent is checked after sp_rename, not before: the rename holds the
+// trigger's Sch-M lock until the commit, so what the check reads is what was
+// renamed, and a mismatch rolls it back. DropOn's DISABLE would leave a
+// surviving trigger disabled.
+func (t *Trigger) RenameOn(ctx context.Context, parent, newName string) error {
+	if err := t.requireParent("rename", parent); err != nil {
+		return err
+	}
+	qn := qualifiedName(t.Schema, t.Name)
+	if newName == "" {
+		return invalidf("gosmo: rename trigger %s: new name is required", qn)
+	}
+	rename := "EXEC sp_rename @objname = " + QuoteLiteral(qn) + ", @newname = " + QuoteLiteral(newName) +
+		", @objtype = N'" + renameObjectClass + "'"
+	if err := t.execOn(ctx, parent, rename, []string{
+		rename,
+		"IF NOT EXISTS (SELECT 1 FROM sys.triggers WHERE object_id = OBJECT_ID(" + QuoteLiteral(qualifiedName(t.Schema, newName)) +
+			") AND parent_id = OBJECT_ID(" + QuoteLiteral(qualifiedName(t.Schema, parent)) +
+			"))\n    RAISERROR(N'The trigger is not on the expected table or view.', 16, 1)",
+	}); err != nil {
+		return fmt.Errorf("gosmo: rename trigger %s on %s in %q to %q: %w",
+			qn, qualifiedName(t.Schema, parent), t.db.Name, newName, err)
+	}
+	setIfApplied(ctx, &t.Name, newName)
+	return nil
+}
+
+// requireParent refuses a write on an expected parent with a name missing.
+func (t *Trigger) requireParent(verb, parent string) error {
+	if err := requireSchema(verb+" trigger", t.Schema, t.Name); err != nil {
+		return err
+	}
+	if parent == "" {
+		return invalidf("gosmo: %s trigger %s: expected parent is required", verb, qualifiedName(t.Schema, t.Name))
+	}
+	return nil
+}
+
+// execOn runs guarded, which checks the trigger's parent itself, as one
+// atomic write.
+//
+// SQL Server refuses to drop or rename a natively compiled trigger inside a
+// transaction (Msg 12331, 12352), so one found on parent runs plain alone
+// instead. That is a check and then the write, in one batch: a replacement
+// landing between the two is not caught. Inside InTransaction there is
+// nothing to choose, and the server's refusal stands.
+func (t *Trigger) execOn(ctx context.Context, parent, plain string, guarded []string) error {
+	if txFrom(ctx, t.db.server) != nil && !Scripting(ctx) {
+		return t.db.execAtomic(ctx, guarded)
+	}
+	_, err := t.db.exec(ctx, `IF EXISTS (SELECT 1 FROM sys.triggers tr JOIN sys.sql_modules m ON m.object_id = tr.object_id
+           WHERE tr.object_id = OBJECT_ID(`+QuoteLiteral(qualifiedName(t.Schema, t.Name))+`)
+           AND tr.parent_id = OBJECT_ID(`+QuoteLiteral(qualifiedName(t.Schema, parent))+`)
+           AND m.uses_native_compilation = 1)
+    `+plain+`;
+ELSE
+BEGIN
+`+atomicBatch(guarded)+`
+END`)
+	return err
+}
+
 // SetEnabled enables the trigger when on is true and disables it otherwise;
 // a disabled trigger keeps its definition. The statement
 // names the table or view the trigger is on; a TriggerRef, which has no
@@ -144,11 +234,8 @@ func (t *Trigger) SetEnabledOn(ctx context.Context, parent string, on bool) erro
 	if on {
 		verb = "ENABLE"
 	}
-	if err := requireSchema(strings.ToLower(verb)+" trigger", t.Schema, t.Name); err != nil {
+	if err := t.requireParent(strings.ToLower(verb), parent); err != nil {
 		return err
-	}
-	if parent == "" {
-		return invalidf("gosmo: %s trigger %s: expected parent is required", strings.ToLower(verb), qualifiedName(t.Schema, t.Name))
 	}
 	stmt := fmt.Sprintf("%s TRIGGER %s ON %s", verb, qualifiedName(t.Schema, t.Name), qualifiedName(t.Schema, parent))
 	if _, err := t.db.exec(ctx, stmt); err != nil {
