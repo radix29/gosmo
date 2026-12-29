@@ -71,6 +71,7 @@ classDiagram
         +ScheduleByUID(uid) *Schedule
         +CanReadServerActivity() bool
         +CanReadWaitStats() bool
+        +WaitingTasks(limit) []WaitingTaskGroup
         +ScheduleRef(name) *Schedule
         +CreateSchedule(req) *Schedule
         +Categories(class) []*Category

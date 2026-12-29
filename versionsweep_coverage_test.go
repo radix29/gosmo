@@ -425,6 +425,7 @@ var sweepMustCall = []string{
 	"Server.ServerRoleMembers",
 	"Server.ServerTriggerByName",
 	"Server.SessionLoginTime",
+	"Server.WaitingTasks",
 	"ServerAudit.Status",
 	"ServerScripter.ScriptBackupDevice",
 	"ServerScripter.ScriptCredential",
