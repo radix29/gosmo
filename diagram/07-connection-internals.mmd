@@ -172,6 +172,7 @@ classDiagram
         +ServerPermissions map~string,CapabilityState~
         +ExplicitServerPermissions map~string,map~
         +AvailabilityGroupPermissions map~string,map~
+        +ServerRolePermissions map~string,map~
         +Has(name) bool
         +Allows(name) bool
         +Permission(name) CapabilityState
@@ -186,6 +187,8 @@ classDiagram
         +AvailabilityGroupPermission(group, name) CapabilityState
         +HasOnAvailabilityGroup(group, name) bool
         +PermitsOnAvailabilityGroup(group, name) bool
+        +ServerRolePermission(role, name) CapabilityState
+        +PermitsOnServerRole(role, name) bool
         Has is the test for offering something,
         Allows the test for withholding it —
         deliberately not opposites, because
@@ -195,6 +198,21 @@ classDiagram
         sys.server_permissions read of DENY rows
         only, keyed by ServerSecurableKey, so
         DeniedOn* is its one sound question.
+    }
+
+    %% =========================================================
+    %% A write's informational messages (messages.go)
+    %% =========================================================
+
+    class ServerMessage {
+        +Number int32
+        +State uint8
+        +Class uint8
+        +Message string
+        +Procedure string
+        +Line int32
+        WithMessages(ctx, fn) delivers
+        them from a write.
     }
 
     class ServerSecurableKind {

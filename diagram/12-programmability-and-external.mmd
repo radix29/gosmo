@@ -192,6 +192,9 @@ classDiagram
         +ScriptDelete(schema, name) string
         +ScriptExecute(schema, name) string
         +ScriptFunctionCall(schema, name, funcType) string
+        +ListDatabaseObjects(opts ObjectScriptOptions) []ScriptedObject
+        +WriteTableData(w, DataScriptOptions) *DataScript
+        +WriteDatabaseObjectsWithData(w, objects, data) (*DatabaseObjectScript, *DataScript)
     }
 
     class ServerScripter {
@@ -217,6 +220,7 @@ classDiagram
         +Kinds []ScriptedKind
         +IncludePermissions bool
         +Progress func(done, total int)
+        +Select func(ScriptedObject) bool
     }
 
     class ScriptedObject {
@@ -236,6 +240,32 @@ classDiagram
         reported in Warnings
     }
 
+    class DataScriptOptions {
+        +Select func(schema, name) bool
+        +Progress func(DataProgress)
+    }
+
+    class DataProgress {
+        +Tables / TotalTables int
+        +Schema / Table string
+        +Rows / TotalRows int64
+    }
+
+    class DataScript {
+        +Tables []DataScriptTable
+        +Warnings []string
+        +Rows() int64
+    }
+
+    class DataScriptTable {
+        +Schema string
+        +Name string
+        +Rows int64
+        +Note string
+        ValueLiteral(columnType, text)
+        renders one value the same way.
+    }
+
     %% =========================================================
     %% Relationships
     %% =========================================================
@@ -253,3 +283,7 @@ classDiagram
     Scripter --> ObjectScriptOptions : ScriptDatabaseObjects accepts
     Scripter --> DatabaseObjectScript : ScriptDatabaseObjectList returns
     DatabaseObjectScript "1" --> "*" ScriptedObject : Objects
+    Scripter ..> DataScriptOptions : WriteTableData takes
+    Scripter ..> DataScript : WriteTableData returns
+    DataScript "1" --> "*" DataScriptTable : Tables
+    DataScriptOptions ..> DataProgress : reports

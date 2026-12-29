@@ -128,6 +128,8 @@ classDiagram
         +BoundingBox *SpatialBoundingBox
         +GridLevels SpatialGridLevels
         +CellsPerObject int
+        +JSONPaths []string
+        +OptimizeForArraySearch bool
         +Table() *Table
         +Rebuild(opts IndexRebuildOptions) error
         +Reorganize() error
@@ -145,7 +147,8 @@ classDiagram
         Type is a sys.indexes type_desc value; an
         unrecognized one is carried through as the
         server's own text. IsColumnStore covers
-        both columnstore forms. SetIncludedColumns
+        both columnstore forms. IndexTypeJSON is
+        SQL Server 2025's. SetIncludedColumns
         supports only a rowstore nonclustered index
         backing no constraint.
     }

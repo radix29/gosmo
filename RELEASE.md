@@ -3,24 +3,36 @@
 The current release, in brief. Detail and history are in
 [CHANGELOG.md](CHANGELOG.md).
 
-## v0.6.2
+## v0.7.0
 
 ### New
 
-- `Database.IndexSummaries` / `Database.KeySummaries`: fast index and key listings for one table or view.
-- `Trigger.SetEnabledOn(ctx, parent, on)`: enable or disable a trigger on an expected table or view, with no lookup.
-- `gosmotest`: a panicking rule fails the test with `ErrResponderPanic`.
+- Policy-Based Management: read, write, evaluate, script, export and import.
+- Script table data, alone or with the schema.
+- Object search across names, columns and module text.
+- Name lists for constraints, indexes, triggers, statistics and table sources.
+- `WithMessages`: the server's informational messages from a write.
+- JSON indexes (SQL Server 2025).
+- `Trigger.DropOn` / `RenameOn`.
+- `EntraCache.Credential` for other Azure resources.
+- Capabilities for server and database roles.
+- Replication article filters and merge agent jobs.
 
 ### Fixes
 
-- `ConnectTimeout` no longer limits how long a query may run or its cancellation.
-- Cancelled reads return the context error instead of a partial or successful result.
-- Column listings and table scripts are much faster on wide tables with many indexes.
-- `Database.DiskUsage` is no longer quadratic on databases with many tables.
-- `Table.SpaceUsed` / `TableSpaceUsedAll` are faster on heavily indexed tables.
-- The EXECUTE script template no longer clashes with a `@return_value` parameter.
+- Wrong Query Store wait, forced-plan and session figures.
+- Many broken or lossy scripts (indexes, partitions, routes, grantors, comments).
+- Permission rows and objects hidden by an invisible principal.
+- Columnstore and XML index storage sizes.
+- Bulk copy rounding of date and time values.
+- Distributed availability groups on SQL Server 2025.
+- Replication Monitor with several publishers or merge retention in days.
+- BACKUP hanging on a lost connection.
 
 ### Changes
 
-- `ConnectionString` now carries `connection timeout=0`: another client must bound login I/O itself.
-- `golang.org/x/crypto` v0.62.0.
+- **Breaking:** `Article` is no longer comparable.
+- Bulk insert returns 0 rows with any error.
+- Azure server resource stats are Managed Instance only.
+- Empty or reversed Query Store windows are refused.
+- Server-role scripts refuse a hidden owner.

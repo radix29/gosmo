@@ -21,8 +21,7 @@ classDiagram
         +Database() *Database
         +IsPrimaryFile() bool
         +Alter(m) error
-        +Shrink(targetKB) int64
-        +ShrinkWith(opts) error
+        +Shrink(opts) ShrinkResult
         +Drop() error
     }
 
@@ -235,6 +234,60 @@ classDiagram
         +Column string
     }
 
+    class CatalogName {
+        +Schema string
+        +Name string
+    }
+
+    class CatalogConstraint {
+        +Schema string
+        +Table string
+        +Name string
+        +Kind CatalogConstraintKind
+    }
+
+    class CatalogConstraintKind {
+        <<enumeration>>
+        CatalogPrimaryKey
+        CatalogUniqueConstraint
+        CatalogForeignKey
+        CatalogCheckConstraint
+        CatalogDefaultConstraint
+        CatalogEdgeConstraint
+    }
+
+    class CatalogNamedObject {
+        +Kind CatalogNameKind
+        +Schema string
+        +Parent string
+        +Name string
+        +Constraint bool
+    }
+
+    class CatalogNameKind {
+        <<enumeration>>
+        CatalogIndex
+        CatalogTrigger
+        CatalogDatabaseTrigger
+        CatalogSequence
+        CatalogSynonym
+    }
+
+    class CatalogStatistic {
+        +Schema string
+        +Parent string
+        +Name string
+        +AutoCreated bool
+        +Index bool
+    }
+
+    class ObjectSearchScope {
+        <<enumeration>>
+        SearchObjectNames
+        SearchColumnNames
+        SearchModuleText
+    }
+
     %% =========================================================
     %% Relationships
     %% =========================================================
@@ -254,3 +307,7 @@ classDiagram
     Database "1" --> "*" SearchResult : search() returns
     Database ..> ObjectSearch : SearchObjects() takes
     Database "1" --> "*" ObjectMatch : SearchObjects() returns
+    Database "1" --> "*" CatalogName : TableSourceNames() returns
+    Database "1" --> "*" CatalogConstraint : TableConstraints() returns
+    Database "1" --> "*" CatalogNamedObject : NamedObjects() returns
+    Database "1" --> "*" CatalogStatistic : StatisticNames() returns

@@ -13,7 +13,7 @@ release and `CHANGELOG.md` the history.
 
 - [Version gating](#version-gating) — how a column or statement newer than the
   floor is handled, and how each gate is pinned.
-- [Architecture](#architecture) — the master map, and the twenty-seven Mermaid
+- [Architecture](#architecture) — the master map, and the twenty-eight Mermaid
   class diagrams in [`diagram/`](diagram/) that cover every type gosmo
   exports.
 - [Feature map](#feature-map) — SMO's names against gosmo's, family by family,
@@ -56,9 +56,9 @@ correctly for its own major.
 
 ## Architecture
 
-The class map is **twenty-eight Mermaid diagrams in [`diagram/`](diagram/)** — the
-master map below, and twenty-seven class diagrams, one per group of types. It is
-one map, not twenty-eight: an edge that crosses files is drawn in the file that
+The class map is **twenty-nine Mermaid diagrams in [`diagram/`](diagram/)** — the
+master map below, and twenty-eight class diagrams, one per group of types. It is
+one map, not twenty-nine: an edge that crosses files is drawn in the file that
 defines the class it points *into*, where the other end shows up as a bare
 box (`Server --> AvailabilityGroup` lives in
 [`16-availability-groups.mmd`](diagram/16-availability-groups.mmd)).
@@ -378,7 +378,7 @@ The instance and database halves pair up: `ServerResourceStat` and
 | Processors / NUMA topology | `srv.ProcessorInfo(ctx)`; `srv.Schedulers(ctx)` — the visible schedulers with CPU, NUMA node and processor group (what `PoolAffinity` names) and each one's current load (VIEW SERVER STATE) |
 | Disk volumes              | `srv.DiskVolumes(ctx)`                        |
 | The volume behind each database file | `srv.FileVolumes(ctx)` → `[]FileVolume{DatabaseID, FileID, PhysicalName, MountPoint, VolumeName, TotalBytes, AvailableBytes}, visible` — one row per file; without VIEW SERVER STATE `visible` is false and no error. `FileVolume.Plausible()` / `DiskVolumeInfo.Plausible()` drop a host's nonsense figures (total 0, available > total) |
-| Activity readings (activity monitor) | `srv.HasViewServerState(ctx)` first, then `srv.PerformanceCounters(ctx, counters, instances)` (instance prefix stripped; decode by `CounterType`), `WaitStats`, `FileIOStats`, `MemoryClerks`, `RequestActivity`, `HostCPU` — raw cumulative or current figures, no rates (`server_activity.go`) |
+| Activity readings (activity monitor) | `srv.CanReadServerActivity(ctx)` / `CanReadWaitStats(ctx)` first (2022+ accepts `VIEW SERVER PERFORMANCE STATE`), then `srv.PerformanceCounters(ctx, counters, instances)` (instance prefix stripped; decode by `CounterType`), `WaitStats`, `FileIOStats`, `MemoryClerks`, `RequestActivity`, `HostCPU` — raw cumulative or current figures, no rates (`server_activity.go`) |
 | tempdb usage              | `srv.TempDBSpace(ctx)` / `TempDBFiles` / `TempDBObjects` (by `TempDBObjectKind`) / `TempDBSessions` (`tempdb_usage.go`) |
 | `Server.EnumDirectories` / `EnumFiles` | `srv.EnumFileSystem(ctx, path)` / `srv.FixedDrives(ctx)` / `srv.FileSystemExists(ctx, path)` — see [Server filesystem](#server-filesystem) |
 | Host OS family            | `srv.Info().Platform` (`"Windows"` / `"Linux"`, from `@@VERSION`) |
@@ -397,6 +397,7 @@ The instance and database halves pair up: `ServerResourceStat` and
 | SMO equivalent                  | gosmo                                       |
 | ------------------------------- | ------------------------------------------- |
 | Catalog row fields               | `db.Name` / `db.ID` / `db.State` / `db.RecoveryModel` / `db.CompatibilityLevel` / `db.Collation` / `db.IsReadOnly` / `db.CreateDate` / `db.SourceDatabaseID` — exported fields, like every other type's; a `DatabaseRef` handle carries only `Name` |
+| Collation of an `AUTO_CLOSE`-closed database | `db.ReadCollation(ctx)` — reads from inside the database when `db.Collation` is empty |
 | Do two names match?              | `gosmo.SameName(collation, a, b)` / `gosmo.CollationIgnoresCase(collation)`; map key: `gosmo.NameKey(collation, name)` — by the scope's collation token (`CS`, `BIN`, `BIN2` compare exactly), trailing spaces ignored under every collation as the server pads sysname; which letters pair is the server's, per collation, from the generated `collation_case_tables.go`; no query |
 | Is a system database             | `db.IsSystem()` — derived from `db.ID`, so false on a `DatabaseRef` handle, `master` included |
 | Is a database snapshot           | `db.IsSnapshot()` — derived from `db.SourceDatabaseID`; see [Database snapshots](#database-snapshots) |
@@ -746,6 +747,7 @@ withheld on the grounds the server will actually refuse it:
 | Scope                             | Withhold                                     |
 | --------------------------------- | -------------------------------------------- |
 | A named database (server scope)   | `caps.DeniedOnDatabase(name)`                 |
+| A user-defined server role (membership) | `caps.PermitsOnServerRole(role, "ALTER")` / `ServerRolePermission(role, name)` |
 | A login, server role or endpoint  | `caps.DeniedOnLogin` / `DeniedOnServerRole` / `DeniedOnEndpoint`, or `DeniedOnServerSecurable(kind, name, permission)` |
 | A database user or role           | `dcaps.DeniedOnPrincipal(principal, name)`    |
 | An availability group             | `caps.AvailabilityGroupPermission(group, name)` / `HasOnAvailabilityGroup` / `PermitsOnAvailabilityGroup` |

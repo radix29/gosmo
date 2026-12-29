@@ -4,6 +4,59 @@ All notable changes to gosmo are documented here, newest first, from
 `v0.0.4` onward — this is the history. `RELEASE.md` carries the current
 release only, as a short summary of the entry below it.
 
+## v0.7.0
+
+Policy-Based Management, data scripting, object search and catalog name reads,
+a channel for the server's informational messages, and a large review of wrong
+results, broken scripts and permission handling. **Breaking** in a few narrow
+places. **Migrating:**
+
+- `Article` is no longer comparable (it holds the `JoinFilters` slice): compare
+  fields, or use `slices.EqualFunc` / `reflect.DeepEqual`.
+- `Database.BulkInsert` / `BulkInsertInto` return 0 rows with any error.
+- `ServerResourceStats` / `LatestServerResourceStats` return
+  `ErrUnsupportedVersion` on anything but an Azure SQL Managed Instance.
+- Query Store reports return `ErrInvalidRequest` for an empty or reversed
+  window or baseline.
+- `ScriptServerRole` returns `ErrDefinitionHidden` for CREATE of a role whose
+  owner the login cannot see.
+
+### Added
+
+- **Policy-Based Management** — `Server.Policies()`: policies, conditions, facets, categories and subscriptions, object sets, configuration, evaluation history and health state, with create, alter, rename and drop; `Policy.Evaluate` on demand; policy expressions (`ParsePolicyExpr`, `FormatPolicyExpr`); an embedded facet catalogue (`PolicyFacetCatalog`); SSMS policy files (`ExportPolicy`, `ParsePolicyFile`, `PlanImport`, `ImportPolicy`); `ScriptPolicy` / `ScriptPolicyCondition`. `Schedule.UID`, `CreateScheduleRequest.UID` and `Server.ScheduleByUID`.
+- **Data scripting** — `Scripter.WriteTableData` streams rows as `INSERT`s in foreign key order; `WriteDatabaseObjectsWithData` writes schema and data together; `ListDatabaseObjects` with `ObjectScriptOptions.Select` picks objects; `ValueLiteral` renders one result value as T-SQL.
+- **`Database.SearchObjects`** searches names, columns or module text over every listed family.
+- **Catalog names** — `Database.TableSourceNames`, `TableConstraints`, `NamedObjects`, `StatisticNames` and `ForeignKeys` (every key in one read); `CatalogColumn` gains identity, computed, sparse, column set, generated, hidden and graph flags.
+- **`Database.SystemExecutableProcedures`** lists system SQL, CLR and extended procedures.
+- **`Database.ReadCollation`** reads the collation of a database `AUTO_CLOSE` has closed.
+- **`WithMessages`** delivers the server's informational messages from a write (`ServerMessage`); `gosmotest.Result.Notices` fakes them.
+- **`Trigger.DropOn` / `RenameOn`** act only when the trigger is still on the expected parent.
+- **`EntraCache.Credential`** reuses a connection's Entra sign-in for other Azure resources, never prompting.
+- **Capabilities** — user-defined server roles (`ServerRolePermission`, `PermitsOnServerRole`), user-defined database roles (`DatabaseSecurableRole`), the `##MS_…##` server roles of 2022 and `PolicyAdministratorRole`; `Server.CanReadServerActivity` / `CanReadWaitStats` accept `VIEW SERVER PERFORMANCE STATE`.
+- **JSON indexes (SQL Server 2025)** — `Index.JSONPaths`, `OptimizeForArraySearch`, `IndexTypeJSON`, scripted as `CREATE JSON INDEX`.
+- **Replication** — `Article.FilterProcedure`, `FilterObjectID` and merge `JoinFilters`; merge subscriptions fill `AgentJob`; synonym and aggregate article types.
+- **`IndexUsage.Untracked`** marks indexes whose usage the server never records.
+
+### Fixed
+
+- **Query Store and activity:** wait reports no longer multiply executions and wait time; forced plans are read from the plan catalog; `TopQueries` no longer cuts a character under `_SC` collations; a waiting task is attributed to its own request; `ActiveSessions` returns one row per session.
+- **Scripts:** hidden check constraints are refused; graph, XML-compressed and memory-optimized indexes script correctly; one-filegroup partition schemes use `ALL TO`; negative `float`/`real` no longer overflows; expired routes are refused; grantors are kept; a trailing `--` comment in a filter or default no longer swallows what follows; vector and hash indexes are no longer scripted as B-trees; module scripts restate the startup flag and name the signatures a replay drops; role scripts count members the login cannot see.
+- **Permissions:** rows are no longer dropped when the grantor or grantee is hidden; newer permission names are accepted through `sys.fn_builtin_permissions`; `FindSecurables` and `Table.Detail` no longer hide objects with a hidden owner; job update or delete refusals (error 14525) are recognised.
+- **Storage:** columnstore delta stores, delete bitmaps and delete buffers are now counted; `Index.StorageInfo` reports XML indexes.
+- **Bulk copy:** `datetime2`, `time` and `datetimeoffset` round to the column scale as `INSERT` does.
+- **Availability groups:** one distributed group no longer fails the read of every group on SQL Server 2025.
+- **Replication:** databases the login cannot read are skipped instead of failing the listing; Monitor reads are correct with several publishers and merge retentions in days.
+- **Other:** `ExecProc` under `WithScript` keeps the `datetimeoffset` offset; `ObjectFilter` and `MatchText` agree on every collation (case- and width-insensitive); unresolved `EXEC` dependencies no longer resolve to tables; `LastBackups` matches history by the instance's collation; XEvents file resumes skip no buffers; `ActualPlan` keeps only real plans; a BACKUP on a lost connection no longer hangs.
+
+### Changed
+
+- **Breaking — `Article`** is no longer comparable (see Migrating).
+- `ServerResourceStats` is Managed Instance only.
+- `Database.TableSizes` takes two round trips.
+- Permission allowlists add 37 database, 2 schema and 16 server names.
+- Internal: list and single-row reads share one set of row helpers.
+- Dependencies (indirect): `microsoft-authentication-library-for-go` v1.11.0, `go-crypt/x` v0.5.0.
+
 ## v0.6.2
 
 A performance and cancellation release for gossms: lean index and key listings,

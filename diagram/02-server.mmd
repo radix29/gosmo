@@ -67,6 +67,9 @@ classDiagram
         +CreateOperator(req) *Operator
         +Schedules() []*Schedule
         +ScheduleByName(name) *Schedule
+        +ScheduleByUID(uid) *Schedule
+        +CanReadServerActivity() bool
+        +CanReadWaitStats() bool
         +ScheduleRef(name) *Schedule
         +CreateSchedule(req) *Schedule
         +Categories(class) []*Category
@@ -84,8 +87,7 @@ classDiagram
         +CollationCodePage(collation) int
         +KillSession(id) error
         +EnumErrorLogs(logType) []*ErrorLogFile
-        +ReadLog(logType, n) []*ErrorLogEntry
-        +ReadLogFiltered(logType, n, search) []*ErrorLogEntry
+        +ReadLog(logType, n, search) []*ErrorLogEntry
         +ReadErrorLog(n) []*ErrorLogEntry
         +CycleLog(logType) error
         +CycleErrorLog() error

@@ -44,7 +44,7 @@ driver, test fake); ownership passes to the `Server`, whose `Close` closes it.
 Every object family SSMS shows, read and — where it makes sense — written:
 
 - **Server** — info, configuration, logins and roles, permissions, sessions, Database Mail, Policy Management, Resource Governor, Extended Events, linked servers, error log, server filesystem, DMVs, trace flags, plan cache, deadlock graphs.
-- **Database** — files and filegroups, options, scoped configurations, space usage, change tracking, users, roles, schemas, permissions to column scope, detach/attach, snapshots, shrink, `CHECKDB`, security scripting.
+- **Database** — files and filegroups, options, scoped configurations, space usage, change tracking, object and name search, users, roles, schemas, permissions to column scope, detach/attach, snapshots, shrink, `CHECKDB`, security scripting.
 - **Objects** — tables (incl. system, FileTable, external, graph), columns, indexes, keys, constraints, statistics, partitions, views, procedures, functions, sequences, synonyms, triggers.
 - **Programmability** — user-defined types, XML schema collections, rules, defaults, CLR assemblies, plan guides, external data sources, file formats, libraries.
 - **Backup & restore** — disk, device or Azure Storage; headers, history, `PlanRestore` point-in-time planning, progress callbacks.
@@ -52,7 +52,7 @@ Every object family SSMS shows, read and — where it makes sense — written:
 - **Replication** — configuration, publications, articles, subscriptions, Monitor reads; read-only.
 - **Live Query Statistics** — operator counters and in-flight plan of another session.
 - **Azure** — SQL Managed Instance (own gating, resource history, backup to URL); SQL Database and Fabric direct connections (Fabric Warehouse detected at connect).
-- **Scripting** — `Scripter` for CREATE/ALTER/DROP DDL, `ScriptDatabaseObjects` in dependency order, and `WithScript`, which collects the statements a write *would* run.
+- **Scripting** — `Scripter` for CREATE/ALTER/DROP DDL, `ScriptDatabaseObjects` in dependency order, table data as `INSERT`s, and `WithScript`, which collects the statements a write *would* run.
 
 `srv.InTransaction` runs several writes as one transaction; the `gosmotest`
 package tests callers without a server.
@@ -61,7 +61,7 @@ Conventions: every database-touching method takes a `context.Context` first
 and has one form; every `Create*` takes a request value and returns the
 object; `FooByName` reads the catalog, `FooRef` is a lookup-free handle;
 catalog state is exported fields; objects reach their parent via `Server()` or
-`Database()`. The API map (27 Mermaid diagrams in [`diagram/`](diagram/) and a
+`Database()`. The API map (28 Mermaid diagrams in [`diagram/`](diagram/) and a
 feature map from SMO names) is in [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 ## Authentication and security
@@ -79,7 +79,7 @@ validated, and quoting goes through one implementation importable as
 | Document | |
 | --- | --- |
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | The API map, the feature map, errors, authentication and the connection internals |
-| [`diagram/`](diagram/) | The class map — `00-map.mmd` plus twenty-seven Mermaid class diagrams, one per group of types |
+| [`diagram/`](diagram/) | The class map — `00-map.mmd` plus twenty-eight Mermaid class diagrams, one per group of types |
 | [`RELEASE.md`](RELEASE.md) | What changed in the current release |
 | [`CHANGELOG.md`](CHANGELOG.md) | The full history, from `v0.0.4` |
 | [`examples/README.md`](examples/README.md) | What each runnable example covers |

@@ -87,6 +87,7 @@ classDiagram
     class EntraCache {
         +NewEntraCache() *EntraCache
         +Warm(ctx, opts) error
+        +Credential(ctx, opts) TokenCredential
         +Clear()
         One sign-in per identity, shared by
         every connection and Server given it.

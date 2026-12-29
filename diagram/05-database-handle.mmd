@@ -18,38 +18,35 @@ classDiagram
         +IsDistributor bool
         +IsSystem() bool
         +IsSnapshot() bool
-        +Tables() []*Table
+        +Tables(TableQuery) []*Table
         +TablesBySchema(schema) []*Table
         +TableByName(schema, name) *Table
         +TableRef(schema, name) *Table
         +CreateTable(req) *Table
         +Catalog() *Catalog
+        +TableSourceNames() []CatalogName
+        +TableConstraints() []CatalogConstraint
+        +NamedObjects() []CatalogNamedObject
+        +StatisticNames() []CatalogStatistic
+        +ReadCollation() string
         +ForeignKeys() []*ForeignKey
         +SystemCatalog() *Catalog
-        +TablesFiltered(filter) []*Table
-        +TablesOfKind(kind) []*Table
-        +TablesOfKindFiltered(kind, filter) []*Table
         +TableKindsPresent() TableKindPresence
-        +Views() []*View
-        +ViewsFiltered(filter) []*View
+        +Views(filter) []*View
         +ViewRef(schema, name) *View
-        +StoredProcedures() []*StoredProcedure
+        +StoredProcedures(filter) []*StoredProcedure
         +StoredProcedureByName(schema, name) *StoredProcedure
-        +StoredProceduresFiltered(filter) []*StoredProcedure
         +CreateStoredProcedure(req) *StoredProcedure
         +StoredProcedureRef(schema, name) *StoredProcedure
-        +UserDefinedFunctions() []*UserDefinedFunction
-        +UserDefinedFunctionsFiltered(filter) []*UserDefinedFunction
+        +UserDefinedFunctions(filter) []*UserDefinedFunction
         +UserDefinedFunctionRef(schema, name) *UserDefinedFunction
         +Parameters(schema, name) []*Parameter
         +ReturnType(schema, name) *Parameter
         +ViewsInSchema(schema) []*View
-        +SystemViews() []*View
-        +SystemViewsFiltered(filter) []*View
-        +SystemStoredProcedures() []*StoredProcedure
-        +SystemStoredProceduresFiltered(filter) []*StoredProcedure
-        +SystemFunctions() []*UserDefinedFunction
-        +SystemFunctionsFiltered(filter) []*UserDefinedFunction
+        +SystemViews(filter) []*View
+        +SystemStoredProcedures(filter) []*StoredProcedure
+        +SystemExecutableProcedures(filter) []*StoredProcedure
+        +SystemFunctions(filter) []*UserDefinedFunction
         +Schemas() []*Schema
         +SchemaByName(name) *Schema
         +CreateSchema(req) *Schema
@@ -62,7 +59,7 @@ classDiagram
         +DatabaseAuditSpecificationByName(name) *DatabaseAuditSpecification
         +DatabaseAuditSpecificationRef(name) *DatabaseAuditSpecification
         +CreateDatabaseAuditSpecification(req) *DatabaseAuditSpecification
-        +DatabaseRoles() []*DatabaseRole
+        +Roles() []*DatabaseRole
         +RoleByName(name) *DatabaseRole
         +RoleRef(name) *DatabaseRole
         +CreateRole(req) *DatabaseRole

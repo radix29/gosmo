@@ -42,11 +42,11 @@ classDiagram
         +Targets []SessionTarget
         +Server() *Server
         +Database() *Database
-        +Spec() EventSessionSpec
+        +Definition() EventSessionDefinition
         +Status(ctx) *EventSessionStatus
         +Start(ctx) error
         +Stop(ctx) error
-        +Alter(ctx, EventSessionSpec) error
+        +Alter(ctx, EventSessionDefinition) error
         +AddTarget(ctx, SessionTarget) error
         +Drop(ctx) error
         +Target(name) SessionTarget
@@ -54,7 +54,7 @@ classDiagram
         +ReadRingBuffer(ctx) *RingBufferData
     }
 
-    class EventSessionSpec {
+    class EventSessionDefinition {
         +Name string
         +Events []SessionEvent
         +Targets []SessionTarget
@@ -148,7 +148,7 @@ classDiagram
         +Name string
         +Category string
         +Description string
-        +Spec func() EventSessionSpec
+        +Definition func() EventSessionDefinition
     }
 
     class XEPackage {
@@ -184,8 +184,8 @@ classDiagram
     Server --> XEvents : XEvents()
     Database --> XEvents : XEvents(), Azure SQL Database scope
     XEvents "1" --> "*" EventSession : Sessions / SessionByName / SessionRef
-    XEvents ..> EventSession : CreateSession(EventSessionSpec)
-    EventSession ..> EventSessionSpec : Spec / Alter
+    XEvents ..> EventSession : CreateSession(EventSessionDefinition)
+    EventSession ..> EventSessionDefinition : Definition / Alter
     EventSession *-- SessionEvent : Events
     EventSession *-- SessionTarget : Targets
     SessionEvent *-- SessionField : Fields
@@ -197,7 +197,7 @@ classDiagram
     EventSession ..> RingBufferData : ReadRingBuffer
     RingBufferData *-- XEvent : Events
     XEvent *-- XEValue : Fields / Actions
-    XESessionTemplate ..> EventSessionSpec : Spec()
+    XESessionTemplate ..> EventSessionDefinition : Definition()
     XEvents ..> XEPackage : Packages
     XEvents ..> XEObject : Objects(kind)
     XEvents ..> XEObjectColumn : ObjectColumns
