@@ -280,7 +280,11 @@ type Fake struct {
 func New(t testing.TB) *Fake {
 	f := &Fake{Info: DefaultInfo, t: t}
 	f.defaults = []rule{
-		{contains("SERVERPROPERTY('ServerName')"), func(Query) Result {
+		// CurrentName, ahead of the connect read that also names the server.
+		{func(q Query) bool { return strings.TrimSpace(q.Text) == "SELECT SERVERPROPERTY('ServerName')" }, func(Query) Result {
+			return Result{Sets: []Set{{Rows: [][]any{{f.Info.Name}}}}}
+		}},
+		{contains("AS server_name"), func(Query) Result {
 			i := f.Info
 			return Result{Sets: []Set{{Rows: [][]any{{i.Name, i.Edition, i.ProductVersion, i.ProductLevel, i.Collation,
 				int64(0), boolInt(i.HADREnabled), int64(0), int64(i.EngineEdition), i.Version, i.DataPath, i.LogPath, i.BackupPath, i.Login}}}}}

@@ -601,6 +601,26 @@ func TestCreateAvailabilityGroupReplicaClause(t *testing.T) {
 	}
 }
 
+// The server refuses every option but SESSION_TIMEOUT on a configuration-only
+// replica (Msg 47110), so the others are left out even when the spec has them.
+func TestConfigurationOnlyReplicaClause(t *testing.T) {
+	spec := AvailabilityReplicaSpec{
+		ServerName: "ubusql3", EndpointURL: "tcp://ubusql3:5022",
+		AvailabilityMode: "configuration_only", FailoverMode: "EXTERNAL",
+		SeedingMode: "AUTOMATIC", BackupPriority: 50, SessionTimeout: 15,
+		PrimaryRoleAllowConnections: "ALL", SecondaryRoleAllowConnections: "NO",
+		ReadOnlyRoutingURL: "TCP://ubusql3:1433",
+	}
+	const want = "ENDPOINT_URL = N'tcp://ubusql3:5022', AVAILABILITY_MODE = CONFIGURATION_ONLY"
+	if got, err := spec.withClause(); err != nil || got != want+", SESSION_TIMEOUT = 15" {
+		t.Errorf("with a session timeout: %q, %v", got, err)
+	}
+	spec.SessionTimeout = 0
+	if got, err := spec.withClause(); err != nil || got != want {
+		t.Errorf("without one: %q, %v; want %q", got, err, want)
+	}
+}
+
 func TestCreateAvailabilityGroupStatementRejects(t *testing.T) {
 	tests := map[string]func(*CreateAvailabilityGroupRequest){
 		"no name":              func(r *CreateAvailabilityGroupRequest) { r.Name = " " },

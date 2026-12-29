@@ -146,8 +146,22 @@ func (s *Server) DefaultPaths(ctx context.Context) (DefaultPaths, error) {
 	return p, nil
 }
 
-// Name returns the SQL Server instance name.
+// Name returns the SQL Server instance name as read once, at connect. Through
+// an availability group listener the pool reconnects to the new primary after a
+// failover, so it can name an instance the connection has left; CurrentName
+// asks.
 func (s *Server) Name() string { return s.info.Name }
+
+// CurrentName reads the name of the instance the connection reaches now. It
+// differs from Name after an availability group listener has moved to another
+// replica.
+func (s *Server) CurrentName(ctx context.Context) (string, error) {
+	var name sql.NullString
+	if err := s.queryRowScan(ctx, "SELECT SERVERPROPERTY('ServerName')", nil, &name); err != nil {
+		return "", fmt.Errorf("gosmo: read current server name: %w", err)
+	}
+	return name.String, nil
+}
 
 // CurrentDatabase returns the name of the database the connection is
 // currently in: ConnectionOptions.Database at Connect, "master" when that was

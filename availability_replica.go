@@ -322,8 +322,13 @@ func setReplicaKeyword[K ~string](ctx context.Context, r *AvailabilityReplica, w
 	return nil
 }
 
-// SetAvailabilityMode switches the replica between SYNCHRONOUS_COMMIT,
-// ASYNCHRONOUS_COMMIT and CONFIGURATION_ONLY.
+// SetAvailabilityMode switches the replica between SYNCHRONOUS_COMMIT and
+// ASYNCHRONOUS_COMMIT.
+//
+// CONFIGURATION_ONLY is sent as asked, but SQL Server 2025 refuses to change an
+// existing replica to it (Msg 47113) or from it (Msg 47112: only the session
+// timeout of a configuration-only replica can be altered). Remove the replica
+// and add it again instead.
 //
 // Only a synchronous-commit replica can be an automatic failover target, so
 // dropping one to asynchronous also silently removes it as a candidate.

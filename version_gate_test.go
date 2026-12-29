@@ -61,8 +61,8 @@ func TestAgColumnsSubstitutesAreCast(t *testing.T) {
 // that the scan destination list never has to change. A gate that drops one
 // shows up here and nowhere else until a live run on that major.
 func TestAgColumnsHasTheSameArityAtEveryMajor(t *testing.T) {
-	// scanAvailabilityGroup passes 18 destinations.
-	const want = 18
+	// scanAvailabilityGroup passes 19 destinations.
+	const want = 19
 	for _, major := range []int{0, 11, 12, 13, 14, 15, 16, 17} {
 		s := &Server{info: &ServerInfo{VersionMajor: major}}
 		if got := len(selectExprs(t, s.agColumns())); got != want {

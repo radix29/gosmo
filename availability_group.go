@@ -19,6 +19,7 @@ package gosmo
 // IsLocalPrimary exist so they can tell where they are and follow it.
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"fmt"
@@ -83,6 +84,11 @@ type AvailabilityGroup struct {
 	PrimaryReplicaServerName string
 	PrimaryRecoveryHealth    RecoveryHealth
 	SynchronizationHealth    SynchronizationHealth
+
+	// LocalServerName is the instance that answered the read. Server.Name is
+	// read at connect instead, and through a listener still names the old
+	// primary after a failover. Empty on an AvailabilityGroupRef handle.
+	LocalServerName string
 }
 
 // IsLocalPrimary reports whether the instance this group was read from is
@@ -96,7 +102,7 @@ func (ag *AvailabilityGroup) IsLocalPrimary() bool {
 	if ag.IsDistributed || ag.PrimaryReplicaServerName == "" || ag.server == nil {
 		return false
 	}
-	return strings.EqualFold(ag.PrimaryReplicaServerName, ag.server.Name())
+	return strings.EqualFold(ag.PrimaryReplicaServerName, cmp.Or(ag.LocalServerName, ag.server.Name()))
 }
 
 // Server returns the connection this availability group was read from.
@@ -143,6 +149,9 @@ func (s *Server) agColumns() string {
 		"ISNULL(gs.primary_replica,'')",
 		"ISNULL(gs.primary_recovery_health_desc,'')",
 		"ISNULL(gs.synchronization_health_desc,'')",
+		// In the same statement as primary_replica, so the two agree on which
+		// instance answered; see LocalServerName.
+		"ISNULL(CONVERT(nvarchar(256), SERVERPROPERTY('ServerName')),'')",
 	}, ", ")
 }
 
@@ -156,6 +165,7 @@ func (s *Server) scanAvailabilityGroup(scan func(...any) error) (*AvailabilityGr
 		&ag.BasicFeatures, &ag.DTCSupport, &ag.DBFailover, &ag.IsDistributed,
 		&ag.RequiredSynchronizedSecondariesToCommit, &ag.IsContained,
 		&ag.PrimaryReplicaServerName, &ag.PrimaryRecoveryHealth, &ag.SynchronizationHealth,
+		&ag.LocalServerName,
 	); err != nil {
 		return nil, err
 	}

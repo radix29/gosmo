@@ -43,6 +43,12 @@ type AvailabilityReplicaSpec struct {
 
 	// AvailabilityMode is SYNCHRONOUS_COMMIT, ASYNCHRONOUS_COMMIT or
 	// CONFIGURATION_ONLY. Empty means SYNCHRONOUS_COMMIT.
+	//
+	// A CONFIGURATION_ONLY replica holds no databases. It is legal only under
+	// CLUSTER_TYPE = EXTERNAL and never for the primary, and the server accepts
+	// SESSION_TIMEOUT as its one other option (Msg 47110), so FailoverMode,
+	// SeedingMode, BackupPriority, the connection settings and
+	// ReadOnlyRoutingURL are not written for one.
 	AvailabilityMode AvailabilityMode
 
 	// FailoverMode is MANUAL, AUTOMATIC or EXTERNAL. Empty means MANUAL.
@@ -154,8 +160,14 @@ func (spec AvailabilityReplicaSpec) withClause() (string, error) {
 	parts := []string{
 		"ENDPOINT_URL = " + QuoteLiteral(spec.EndpointURL),
 		"AVAILABILITY_MODE = " + string(availability),
-		"FAILOVER_MODE = " + string(failover),
 	}
+	if availability == AvailabilityConfigurationOnly {
+		if spec.SessionTimeout > 0 {
+			parts = append(parts, fmt.Sprintf("SESSION_TIMEOUT = %d", spec.SessionTimeout))
+		}
+		return strings.Join(parts, ", "), nil
+	}
+	parts = append(parts, "FAILOVER_MODE = "+string(failover))
 	if spec.SeedingMode != "" {
 		seeding := upperKeyword(spec.SeedingMode)
 		if !seedingModes[seeding] {
