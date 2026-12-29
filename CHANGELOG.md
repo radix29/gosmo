@@ -4,6 +4,27 @@ All notable changes to gosmo are documented here, newest first, from
 `v0.0.4` onward — this is the history. `RELEASE.md` carries the current
 release only, as a short summary of the entry below it.
 
+## v0.7.1
+
+Two availability group fixes: following the primary through a listener, and
+configuration-only replicas.
+
+### Added
+
+- **`AvailabilityGroup.LocalServerName`** is the instance that answered the group read, taken in the same statement as `PrimaryReplicaServerName`. Empty on an `AvailabilityGroupRef` handle.
+- **`Server.CurrentName`** reads the name of the instance the connection reaches now; `gosmotest` answers it from `Fake.Info.Name`.
+
+### Fixed
+
+- **`AvailabilityGroup.IsLocalPrimary`** compared the primary with `Server.Name`, read once at connect. Through an availability group listener the pool reconnects to the new primary after a failover, so the answer was stale. It now compares with `LocalServerName`.
+- **Configuration-only replicas:** `CreateAvailabilityGroup` and `AddReplica` wrote `FAILOVER_MODE` and other options that the server refuses for a `CONFIGURATION_ONLY` replica (Msg 47110). Only `ENDPOINT_URL`, `AVAILABILITY_MODE` and `SESSION_TIMEOUT` are written now.
+
+### Changed
+
+- `Server.Name` is documented as the connect-time name, which a listener failover leaves behind.
+- `SetAvailabilityMode` is documented: SQL Server 2025 refuses to change an existing replica to or from `CONFIGURATION_ONLY` (Msg 47113, 47112); remove it and add it again.
+- **`gosmotest`:** a canned availability group row needs one more column, the answering instance's name, after the synchronization health.
+
 ## v0.7.0
 
 Policy-Based Management, data scripting, object search and catalog name reads,

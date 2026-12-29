@@ -1952,6 +1952,15 @@ instance actually hosts. `ag.PrimaryReplicaServerName` and
 the primary; an empty `PrimaryReplicaServerName` means "unknown from here",
 not "no primary exists".
 
+Through a listener the pool reconnects to the new primary after a failover,
+while `srv.Name()` keeps the name read at connect. `ag.LocalServerName` is the
+instance that answered the group read, which `IsLocalPrimary()` compares with;
+`srv.CurrentName(ctx)` asks the same outside a group read.
+
+A `CONFIGURATION_ONLY` replica takes only an endpoint URL and a session
+timeout, and an existing replica cannot be changed to or from that mode: remove
+it and add it again.
+
 Setting a group up needs two things below it, both also new here: every
 instance must have a **database mirroring endpoint** started with `CONNECT`
 granted to the other instances' service accounts, and — for certificate
