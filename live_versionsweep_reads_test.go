@@ -203,6 +203,7 @@ func sweepServerReads(sw *sweep, srv *Server, d *Database) {
 	// Activity, logs and history.
 	sw.call("Server.ActiveSessions", func() error { return errOnly(srv.ActiveSessions(ctx, UserSessionsOnly)) })
 	sw.call("Server.BlockedRequests", func() error { return errOnly(srv.BlockedRequests(ctx, 0)) })
+	sw.call("Server.WaitingTasks", func() error { return errOnly(srv.WaitingTasks(ctx, 0)) })
 	sw.absent("Server.SessionLoginTime", func() error { return errOnly(srv.SessionLoginTime(ctx, 1)) })
 	sw.call("Server.ReadErrorLog", func() error { return errOnly(srv.ReadErrorLog(ctx, 0)) })
 	sw.call("Server.BackupHistory", func() error { return errOnly(srv.BackupHistory(ctx, d.Name)) })
