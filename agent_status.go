@@ -109,6 +109,9 @@ type AgentCounts struct {
 	Alerts      int
 	EventAlerts int
 	Operators   int
+	// AlertsHidden reports that the login may not read alerts (Alerts), so both
+	// alert counts are 0 and mean nothing.
+	AlertsHidden bool
 }
 
 // AgentCounts counts msdb's Agent objects in one round trip. Counting through
@@ -118,19 +121,34 @@ type AgentCounts struct {
 // EventAlerts mirrors Alert.IsEventAlert in SQL: no performance condition and
 // an event source other than WMI. DATALENGTH rather than an equality test, because the Go
 // predicate tests for the empty string and T-SQL's = ignores trailing spaces.
+//
+// Below sysadmin it counts what the listings show the login (see agentRead).
+// Alerts are SQLAgentOperatorRole's: without it AlertsHidden is set.
 func (s *Server) AgentCounts(ctx context.Context) (*AgentCounts, error) {
-	const q = `
+	const alerts = `(SELECT COUNT(*) FROM msdb.dbo.sysalerts)`
+	const eventAlerts = `(SELECT COUNT(*) FROM msdb.dbo.sysalerts
+        WHERE  DATALENGTH(ISNULL(performance_condition, N'')) = 0
+        AND    UPPER(ISNULL(event_source, N'')) <> N'WMI')`
+	q := agentRead(`
 SELECT (SELECT COUNT(*) FROM msdb.dbo.sysjobs),
        (SELECT COUNT(*) FROM msdb.dbo.sysschedules),
-       (SELECT COUNT(*) FROM msdb.dbo.sysalerts),
-       (SELECT COUNT(*) FROM msdb.dbo.sysalerts
-        WHERE  DATALENGTH(ISNULL(performance_condition, N'')) = 0
-        AND    UPPER(ISNULL(event_source, N'')) <> N'WMI'),
-       (SELECT COUNT(*) FROM msdb.dbo.sysoperators)`
+       `+alerts+`,
+       `+eventAlerts+`,
+       (SELECT COUNT(*) FROM msdb.dbo.sysoperators)`, operatorProcTable+`
+DECLARE @alerts int, @event_alerts int;
+IF HAS_PERMS_BY_NAME(N'msdb.dbo.sysalerts', N'OBJECT', N'SELECT') = 1
+  SELECT @alerts = `+alerts+`,
+         @event_alerts = `+eventAlerts+`;
+SELECT (SELECT COUNT(*) FROM msdb.dbo.sysjobs_view),
+       (SELECT COUNT(*) FROM msdb.dbo.sysschedules_localserver_view),
+       @alerts, @event_alerts,
+       (SELECT COUNT(*) FROM @op)`)
 
 	c := &AgentCounts{}
-	if err := s.queryRowScan(ctx, q, nil, &c.Jobs, &c.Schedules, &c.Alerts, &c.EventAlerts, &c.Operators); err != nil {
+	var all, event sql.NullInt64
+	if err := s.queryRowScan(ctx, q, nil, &c.Jobs, &c.Schedules, &all, &event, &c.Operators); err != nil {
 		return nil, fmt.Errorf("gosmo: agent counts: %w", err)
 	}
+	c.Alerts, c.EventAlerts, c.AlertsHidden = int(all.Int64), int(event.Int64), !all.Valid
 	return c, nil
 }

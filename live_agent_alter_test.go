@@ -127,3 +127,36 @@ func TestLiveAgentAlterClearsCategory(t *testing.T) {
 		t.Errorf("operator: server category %q email %q, receiver category %q", gotO.Category, gotO.EmailAddress, o.Category)
 	}
 }
+
+// TestLiveAgentOwnerWithoutALogin: an owner that is no server principal still has
+// a name. NETWORK SERVICE stands in for a Windows user who connects through a
+// group; msdb takes both as owners.
+func TestLiveAgentOwnerWithoutALogin(t *testing.T) {
+	db, ctx, done := liveDB(t)
+	defer done()
+	srv := &Server{db: db}
+	const name, owner = "gosmo_live_owner", `NT AUTHORITY\NETWORK SERVICE`
+	var logins int
+	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM sys.server_principals WHERE name = @p1", owner).Scan(&logins); err != nil {
+		t.Fatal(err)
+	}
+	if logins != 0 {
+		t.Skipf("%s has a login here", owner)
+	}
+	j, err := srv.CreateJob(ctx, CreateJobRequest{Name: name, OwnerLogin: owner})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer j.Drop(context.Background())
+	if j.OwnerLoginName != owner {
+		t.Errorf("job owner = %q, want %q", j.OwnerLoginName, owner)
+	}
+	sch, err := srv.CreateSchedule(ctx, CreateScheduleRequest{Name: name, FreqType: FreqDaily, FreqInterval: 1, OwnerLoginName: owner})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sch.Drop(context.Background())
+	if sch.OwnerLoginName != owner {
+		t.Errorf("schedule owner = %q, want %q", sch.OwnerLoginName, owner)
+	}
+}

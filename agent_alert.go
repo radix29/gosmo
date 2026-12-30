@@ -98,9 +98,11 @@ const alertColumns = `a.id, a.name, a.enabled, ISNULL(a.event_source,''),
        ISNULL(a.last_occurrence_date,0), ISNULL(a.last_occurrence_time,0),
        ISNULL(a.last_response_date,0), ISNULL(a.last_response_time,0)`
 
+// alertFrom names the response job from sysjobs_view: sysjobs is granted to no
+// Agent role, and joining it refused SQLAgentOperatorRole the whole list.
 const alertFrom = `FROM   msdb.dbo.sysalerts a
 LEFT   JOIN msdb.dbo.syscategories c ON c.category_id = a.category_id
-LEFT   JOIN msdb.dbo.sysjobs j ON j.job_id = a.job_id`
+LEFT   JOIN msdb.dbo.sysjobs_view j ON j.job_id = a.job_id`
 
 // scanAlert scans one row shaped like alertColumns into a new Alert.
 func scanAlert(s *Server, scan func(dest ...any) error) (*Alert, error) {

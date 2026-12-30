@@ -335,8 +335,8 @@ func (o *Operator) Alter(ctx context.Context, ch OperatorChanges) error {
 // within, as ScheduleChanges.Range carries it. A zero EndDate means "no end
 // date".
 //
-// A zero StartDate or EndTime is sent as 0, which msdb treats as "unchanged"
-// and "end of day (235959)" respectively (probed on SQL Server 2025); after
+// A zero StartDate or EndTime is sent as 0, which msdb treats as the server's
+// today and "end of day (235959)" respectively (run on 17.0, 2026-12-30); after
 // Alter the cached Schedule fields hold the zero values, not what msdb kept,
 // so reload the schedule to read them back.
 type ScheduleActiveRange struct {

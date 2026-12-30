@@ -4,6 +4,7 @@ package gosmo
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 )
@@ -87,5 +88,70 @@ EXEC msdb.dbo.sp_add_alert @name = N'`+perfAlert+`', @enabled = 0,
 	if perfCreated && got.EventAlerts >= got.Alerts {
 		t.Errorf("EventAlerts = %d, Alerts = %d: the performance alert should be counted only in Alerts",
 			got.EventAlerts, got.Alerts)
+	}
+}
+
+// TestLiveAgentCountsBelowSysadmin: each Agent role counts what its listings show,
+// the alerts only with SQLAgentOperatorRole; a login in none is refused.
+func TestLiveAgentCountsBelowSysadmin(t *testing.T) {
+	db, ctx, done := liveDB(t)
+	defer done()
+	const login, pass = "gosmo_live_counts", "Pw!gosmo_live_counts1"
+	cleanup := func() {
+		db.ExecContext(context.Background(), "USE msdb; IF USER_ID(N'"+login+"') IS NOT NULL DROP USER ["+login+"]")
+		liveDropLogin(t, db, login)
+	}
+	cleanup()
+	defer cleanup()
+	for _, q := range []string{
+		"CREATE LOGIN [" + login + "] WITH PASSWORD = N'" + pass + "', CHECK_POLICY = OFF",
+		"USE msdb; CREATE USER [" + login + "] FOR LOGIN [" + login + "]",
+	} {
+		if _, err := db.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pool := liveOpenAs(t, login, pass)
+	defer pool.Close()
+	s := &Server{db: pool}
+	if _, err := s.AgentCounts(ctx); !IsPermissionDenied(err) {
+		t.Errorf("in no Agent role: %v, want a refusal", err)
+	}
+	for _, role := range []string{"SQLAgentUserRole", "SQLAgentReaderRole", "SQLAgentOperatorRole"} {
+		if _, err := db.ExecContext(ctx, "USE msdb; ALTER ROLE ["+role+"] ADD MEMBER ["+login+"]"); err != nil {
+			t.Fatal(err)
+		}
+		got, err := s.AgentCounts(ctx)
+		if err != nil {
+			t.Errorf("%s: %v", role, err)
+			continue
+		}
+		jobs, err1 := s.Jobs(ctx)
+		schedules, err2 := s.Schedules(ctx)
+		operators, err3 := s.Operators(ctx)
+		if err := errors.Join(err1, err2, err3); err != nil {
+			t.Fatalf("%s: %v", role, err)
+		}
+		want := AgentCounts{Jobs: len(jobs), Schedules: len(schedules), Operators: len(operators), AlertsHidden: true}
+		if role == "SQLAgentOperatorRole" {
+			all, err1 := s.Alerts(ctx)
+			event, err2 := s.EventAlerts(ctx)
+			if err := errors.Join(err1, err2); err != nil {
+				t.Fatal(err)
+			}
+			// Every alert read this role has a route for, not the lists alone.
+			for _, a := range all {
+				if _, err := s.AlertByName(ctx, a.Name); err != nil {
+					t.Error(err)
+				}
+				if _, err := a.Notifications(ctx); err != nil {
+					t.Error(err)
+				}
+			}
+			want.Alerts, want.EventAlerts, want.AlertsHidden = len(all), len(event), false
+		}
+		if *got != want {
+			t.Errorf("%s: %+v, the listings give %+v", role, *got, want)
+		}
 	}
 }
