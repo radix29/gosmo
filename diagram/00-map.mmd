@@ -46,6 +46,8 @@ flowchart TB
         N22["22 · Resource Governor"]
         N23["23 · Database Mail"]
         N28["28 · Policy Management"]
+        N29["29 · Integration Services catalog"]
+        N30["30 · Integration Services projects and runs"]
         N24["24 · Extended Events"]
         N25["25 · Replication"]
         N26["26 · Full-Text Search"]
@@ -65,6 +67,8 @@ flowchart TB
     N02 -- "owns the Resource Governor configuration" --> N22
     N02 -- "exposes the Database Mail facet" --> N23
     N02 -- "exposes the Policy Management facet" --> N28
+    N02 -- "exposes the Integration Services facet" --> N29
+    N29 -- "folders own projects, the facet lists runs" --> N30
     N02 -- "exposes the Extended Events facet" --> N24
     N02 -- "reads the replication configuration" --> N25
     N02 -- "reads the full-text component" --> N26
@@ -109,3 +113,5 @@ flowchart TB
     click N26 href "diagram/26-fulltext.mmd"
     click N27 href "diagram/27-query-store.mmd"
     click N28 href "diagram/28-policy-management.mmd"
+    click N29 href "diagram/29-integration-services.mmd"
+    click N30 href "diagram/30-integration-services-projects.mmd"

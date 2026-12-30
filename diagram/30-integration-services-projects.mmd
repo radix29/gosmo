@@ -1,0 +1,236 @@
+classDiagram
+
+    %% =========================================================
+    %% Integration Services projects and what the catalog runs: deployment files,
+    %% parameters, references, executions, validations, operations and messages
+    %% (ssis_project.go, ssis_project_file.go, ssis_execution.go, ssis_operation.go)
+    %% =========================================================
+
+    class SSISProject {
+        +ProjectID / VersionLSN int64
+        +Name / Description / DeployedBy string
+        +LastDeployedTime / CreatedTime / LastValidationTime time.Time
+        +Validation SSISValidationStatus
+        +Execute(req) int64
+        +Validate(req) int64
+        +Permissions() []SSISPermissionEntry
+        +ApplyPermission(verb, perm, principal) error
+        +Rights() SSISRights
+        +Folder() *SSISFolder
+        +Export() []byte
+        +MoveTo(folder) error
+        +Drop() error
+        +Packages() []*SSISPackage
+        +Versions() []SSISProjectVersion
+        +RestoreVersion(lsn) error
+        +ParameterRef(pkg, name) *SSISParameter
+        +Parameters() []*SSISParameter
+        +ReferenceRef(id) *SSISEnvironmentReference
+        +References() []*SSISEnvironmentReference
+        +AddReference(folder, environment) int64
+    }
+
+    class SSISValidationStatus {
+        <<enumeration>>
+    }
+
+    class SSISPackage {
+        +PackageID int64
+        +Name / Description string
+        +EntryPoint bool
+        +VersionMajor / VersionMinor / VersionBuild / FormatVersion int
+        +Validation SSISValidationStatus
+        +LastValidationTime time.Time
+        +Project() *SSISProject
+    }
+
+    class SSISProjectVersion {
+        +LSN int64
+        +Description / CreatedBy / RestoredBy string
+        +CreatedTime / RestoredTime time.Time
+        +Current bool
+    }
+
+    class SSISParameter {
+        +ParameterID int64
+        +Package / Name / DataType / Description / Variable string
+        +Required / Sensitive / ValueSet bool
+        +DesignDefault / Value *string
+        +Project() *SSISProject
+        +SetValue(text) error
+        +SetVariable(variable) error
+        +ClearValue() error
+    }
+
+    class SSISEnvironmentReference {
+        +ReferenceID int64
+        +Environment / Folder string
+        +Validation SSISValidationStatus
+        +LastValidationTime time.Time
+        +Project() *SSISProject
+        +Drop() error
+    }
+
+    class SSISProjectFile {
+        +Name / Description / Version / ProtectionLevel string
+        +Packages []SSISProjectFilePackage
+        +Parameters []SSISProjectFileParameter
+    }
+
+    class SSISProjectFilePackage {
+        +Name string
+        +EntryPoint bool
+        +Parameters []SSISProjectFileParameter
+    }
+
+    class SSISProjectFileParameter {
+        +Name string
+        +Required / Sensitive bool
+    }
+
+    class SSISExecuteRequest {
+        +Package string
+        +ReferenceID int64
+        +Use32Bit / DumpOnError / Wait bool
+        +LoggingLevel *SSISLoggingLevel
+        +Parameters []SSISRunParameter
+        +Overrides []SSISPropertyOverride
+    }
+
+    class SSISRunParameter {
+        +Project / Sensitive bool
+        +Name / DataType / Value string
+    }
+
+    class SSISPropertyOverride {
+        +Path / Value string
+        +Sensitive bool
+    }
+
+    class SSISLoggingLevel {
+        <<enumeration>>
+    }
+
+    class SSISValidateRequest {
+        +Package string
+        +Scope SSISValidationScope
+        +ReferenceID int64
+        +Use32Bit bool
+    }
+
+    class SSISValidationScope {
+        <<enumeration>>
+    }
+
+    class SSISOperation {
+        +OperationID int64
+        +Type SSISOperationType
+        +ObjectName / Caller / StoppedBy / Machine string
+        +Status SSISStatus
+        +CreatedTime / StartTime / EndTime time.Time
+        +ProcessID int
+        +Server() *Server
+        +Stop() error
+        +Messages(types) []SSISMessage
+    }
+
+    class SSISOperationFilter {
+        +Since time.Time
+        +Statuses []SSISStatus
+        +Types []SSISOperationType
+        +Folder / Project / Package string
+        +Limit int
+    }
+
+    class SSISOperationType {
+        <<enumeration>>
+    }
+
+    class SSISStatus {
+        <<enumeration>>
+        +Active() bool
+        +Finished() bool
+    }
+
+    class SSISMessage {
+        +Time time.Time
+        +Type SSISMessageType
+        +Text / Package / Event / Source / ExecutionPath string
+    }
+
+    class SSISMessageType {
+        <<enumeration>>
+    }
+
+    class SSISExecution {
+        +ExecutionID / VersionLSN int64
+        +Folder / Project / Package / Environment / EnvironmentFolder / Caller / ExecutedAs / StoppedBy / Machine string
+        +Status SSISStatus
+        +CreatedTime / StartTime / EndTime time.Time
+        +Use32Bit bool
+        +ProcessID int
+        +Server() *Server
+        +Duration(now) time.Duration
+        +Parameters() []SSISExecutionParameter
+        +ExecutableStatistics() []SSISExecutableStatistic
+    }
+
+    class SSISExecutionParameter {
+        +Kind int
+        +Name / DataType string
+        +Sensitive bool
+        +Value *string
+    }
+
+    class SSISExecutableStatistic {
+        +Name / Package / Path string
+        +StartTime / EndTime time.Time
+        +Duration time.Duration
+        +Result SSISExecutableResult
+    }
+
+    class SSISExecutableResult {
+        <<enumeration>>
+    }
+
+    class SSISValidation {
+        +ValidationID int64
+        +Folder / Project / Object / Caller string
+        +Type SSISOperationType
+        +Scope SSISValidationScope
+        +Status SSISStatus
+        +StartTime / EndTime time.Time
+        +Use32Bit bool
+        +Server() *Server
+    }
+
+    SSISFolder ..> SSISProject : Projects / ProjectRef / DeployProject
+    SSISProject ..> SSISPackage : Packages
+    SSISProject ..> SSISProjectVersion : Versions
+    SSISProject ..> SSISParameter : Parameters / ParameterRef
+    SSISProject ..> SSISEnvironmentReference : References / ReferenceRef / AddReference
+    SSISProject --> SSISValidationStatus : Validation
+    SSISPackage --> SSISValidationStatus : Validation
+    SSISEnvironmentReference --> SSISValidationStatus : Validation
+    SSISProjectFile *-- SSISProjectFilePackage : Packages
+    SSISProjectFile *-- SSISProjectFileParameter : Parameters
+    SSISProjectFilePackage *-- SSISProjectFileParameter : Parameters
+    SSISProject ..> SSISExecuteRequest : Execute
+    SSISProject ..> SSISValidateRequest : Validate
+    SSISExecuteRequest *-- SSISRunParameter : Parameters
+    SSISExecuteRequest *-- SSISPropertyOverride : Overrides
+    SSISExecuteRequest --> SSISLoggingLevel
+    SSISValidateRequest --> SSISValidationScope
+    IntegrationServices ..> SSISOperation : Operations(SSISOperationFilter) / OperationByID / OperationRef
+    IntegrationServices ..> SSISExecution : Executions(SSISOperationFilter) / ExecutionByID
+    IntegrationServices ..> SSISValidation : Validations(SSISOperationFilter)
+    SSISOperation --> SSISOperationType
+    SSISOperation --> SSISStatus
+    SSISOperation ..> SSISMessage : Messages
+    SSISMessage --> SSISMessageType
+    SSISExecution --> SSISStatus
+    SSISExecution ..> SSISExecutionParameter : Parameters
+    SSISExecution ..> SSISExecutableStatistic : ExecutableStatistics
+    SSISExecutableStatistic --> SSISExecutableResult
+    SSISValidation --> SSISStatus
+    SSISValidation --> SSISValidationScope
