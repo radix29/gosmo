@@ -272,6 +272,11 @@ type CatalogNamedObject struct {
 	// Constraint reports an index behind a primary key or unique constraint,
 	// which ALTER INDEX takes and DROP INDEX refuses.
 	Constraint bool
+	// IndexType is an index's; "" for the other kinds.
+	IndexType IndexType
+	// Disabled reports a disabled index or trigger. A sequence and a synonym
+	// are never.
+	Disabled bool
 }
 
 // NamedObjects returns the name of every index on a user table or view, DML
@@ -281,24 +286,27 @@ type CatalogNamedObject struct {
 func (d *Database) NamedObjects(ctx context.Context) ([]CatalogNamedObject, error) {
 	rows, err := d.query(ctx, `
 SELECT 'IX' AS kind, SCHEMA_NAME(o.schema_id) AS schema_name, o.name AS parent_name, i.name AS object_name,
-       CAST(CASE WHEN i.is_primary_key = 1 OR i.is_unique_constraint = 1 THEN 1 ELSE 0 END AS bit) AS is_constraint
+       CAST(CASE WHEN i.is_primary_key = 1 OR i.is_unique_constraint = 1 THEN 1 ELSE 0 END AS bit) AS is_constraint,
+       i.type_desc AS index_type, i.is_disabled
 FROM   sys.indexes i
 JOIN   sys.objects o ON o.object_id = i.object_id
 WHERE  o.type IN ('U','V') AND o.is_ms_shipped = 0 AND i.type > 0 AND i.is_hypothetical = 0
 UNION ALL
-SELECT o.type, SCHEMA_NAME(o.schema_id), ISNULL(p.name, N''), o.name, CAST(0 AS bit)
+SELECT o.type, SCHEMA_NAME(o.schema_id), ISNULL(p.name, N''), o.name, CAST(0 AS bit), N'', ISNULL(tr.is_disabled, 0)
 FROM   sys.objects o
 LEFT   JOIN sys.objects p ON p.object_id = o.parent_object_id
+LEFT   JOIN sys.triggers tr ON tr.object_id = o.object_id
 WHERE  o.type IN ('TR','TA','SO','SN') AND o.is_ms_shipped = 0
 UNION ALL
-SELECT 'DT', N'', N'', tr.name, CAST(0 AS bit)
+SELECT 'DT', N'', N'', tr.name, CAST(0 AS bit), N'', tr.is_disabled
 FROM   sys.triggers tr
 WHERE  tr.parent_class = 0 AND tr.is_ms_shipped = 0
 ORDER  BY schema_name, parent_name, object_name, kind`)
 	return scanRows(rows, err, "list named objects", func(scan func(...any) error) (CatalogNamedObject, error) {
 		var o CatalogNamedObject
-		var typeCode string
-		err := scan(&typeCode, &o.Schema, &o.Parent, &o.Name, &o.Constraint)
+		var typeCode, indexType string
+		err := scan(&typeCode, &o.Schema, &o.Parent, &o.Name, &o.Constraint, &indexType, &o.Disabled)
+		o.IndexType = indexTypeFromDesc(indexType)
 		switch strings.TrimSpace(typeCode) {
 		case "IX":
 			o.Kind = CatalogIndex
