@@ -498,6 +498,7 @@ var sweepElsewhere = map[string]string{
 	"IntegrationServices.Folders":               "TestLiveSSISContent",
 	"IntegrationServices.OperationByID":         "TestLiveSSISContent",
 	"IntegrationServices.Operations":            "TestLiveSSISContent",
+	"IntegrationServices.Packages":              "TestLiveSSISContent",
 	"IntegrationServices.Projects":              "TestLiveSSISContent",
 	"IntegrationServices.Setup":                 "TestLiveSSISCreateAndDropCatalog",
 	"IntegrationServices.Validations":           "TestLiveSSISContent",

@@ -171,24 +171,39 @@ type SSISPackage struct {
 // Project returns the project the package is in.
 func (k *SSISPackage) Project() *SSISProject { return k.project }
 
-// Packages lists the packages of the project's current version, by name.
-func (p *SSISProject) Packages(ctx context.Context) ([]*SSISPackage, error) {
-	rows, err := p.is().db().query(ctx, `
-SELECT k.package_id, k.name, ISNULL(k.description, N''), k.entry_point, k.version_major, k.version_minor,
+const ssisPackageSelect = `
+SELECT f.name, p.name, k.package_id, k.name, ISNULL(k.description, N''), k.entry_point, k.version_major, k.version_minor,
        k.version_build, k.package_format_version, ISNULL(k.validation_status, 'N'), k.last_validation_time
 FROM   catalog.packages k
 JOIN   catalog.projects p ON p.project_id = k.project_id
-JOIN   catalog.folders f ON f.folder_id = p.folder_id
-WHERE  f.name = @p1 AND p.name = @p2
-ORDER  BY k.name`, p.folder.Name, p.Name)
-	return scanRows(rows, err, "list packages of "+p.label(), func(scan func(...any) error) (*SSISPackage, error) {
-		k := &SSISPackage{project: p}
-		var validated sql.NullTime
-		err := scan(&k.PackageID, &k.Name, &k.Description, &k.EntryPoint, &k.VersionMajor, &k.VersionMinor,
-			&k.VersionBuild, &k.FormatVersion, &k.Validation, &validated)
-		k.LastValidationTime = validated.Time
-		return k, err
-	})
+JOIN   catalog.folders f ON f.folder_id = p.folder_id`
+
+// scanSSISPackage gives the package a project that is a ProjectRef.
+func scanSSISPackage(d *Database, scan func(...any) error) (*SSISPackage, error) {
+	p := &SSISProject{folder: &SSISFolder{server: d.server}}
+	k := &SSISPackage{project: p}
+	var validated sql.NullTime
+	err := scan(&p.folder.Name, &p.Name, &k.PackageID, &k.Name, &k.Description, &k.EntryPoint, &k.VersionMajor, &k.VersionMinor,
+		&k.VersionBuild, &k.FormatVersion, &k.Validation, &validated)
+	k.LastValidationTime = validated.Time
+	return k, err
+}
+
+// Packages lists every package this login may see, of each project's current
+// version, by folder, project and name. Each one's Project is a handle, as
+// ProjectRef returns.
+func (is IntegrationServices) Packages(ctx context.Context) ([]*SSISPackage, error) {
+	return readAll(ctx, is.db(), scanSSISPackage, ssisPackageSelect+"\nORDER  BY f.name, p.name, k.name", nil, "list SSIS packages")
+}
+
+// Packages lists the packages of the project's current version, by name.
+func (p *SSISProject) Packages(ctx context.Context) ([]*SSISPackage, error) {
+	ks, err := readAll(ctx, p.is().db(), scanSSISPackage, ssisPackageSelect+"\nWHERE  f.name = @p1 AND p.name = @p2\nORDER  BY k.name",
+		[]any{p.folder.Name, p.Name}, "list packages of "+p.label())
+	for _, k := range ks {
+		k.project = p
+	}
+	return ks, err
 }
 
 // ============================================================
