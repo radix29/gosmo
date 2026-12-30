@@ -348,6 +348,7 @@ The instance and database halves pair up: `ServerResourceStat` and
 | Active sessions         | `srv.ActiveSessions(ctx, gosmo.UserSessionsOnly)` (or `AllSessions`) — with the blocker and wait (`WaitResource`), open transactions, session I/O totals, the running `Command`, and `RecentText` (the connection's last batch: what an idle head blocker ran) |
 | Plan cache: top statements | `srv.TopQueries(ctx, gosmo.TopQueriesOptions{By, Average, Top, Database})` → `[]*CachedQueryStat` (`dm_exec_query_stats`, ranked before text and database are looked up); one statement's plan `srv.CachedPlan(ctx, planHandle, stmtStart, stmtEnd)` (`dm_exec_text_query_plan`, `ErrNotFound` once evicted) — VIEW SERVER STATE (`plan_cache.go`) |
 | What sessions wait on now | `srv.WaitingTasks(ctx, limit)` — `sys.dm_os_waiting_tasks` grouped by request and wait type, longest first, with the blocker, database, client and running statement (`server_waiting_tasks.go`) |
+| Progress of long commands | `srv.RequestProgress(ctx)` — backup, restore, DBCC, shrink, index reorganize and rollback from `sys.dm_exec_requests`, with percent complete, estimated end and running statement (`server_request_progress.go`) |
 | Own blocked requests    | `srv.BlockedRequests(ctx, os.Getpid())` — this client's pooled sessions waiting on another, with the blocker |
 | One session             | `srv.SessionByID(ctx, id)`                      |
 | Kill session            | `srv.KillSession(ctx, id)`                      |
