@@ -1,0 +1,176 @@
+classDiagram
+
+    %% =========================================================
+    %% The Integration Services catalog, SSISDB: the catalog, its folders,
+    %% environments and permissions (ssis_catalog.go, ssis_folder.go,
+    %% ssis_environment.go, ssis_permission.go, ssis_value.go)
+    %% =========================================================
+
+    class IntegrationServices {
+        <<facet>>
+        +Server() *Server
+        +Access() SSISAccess
+        +Setup() SSISSetup
+        +CatalogRef() *SSISCatalog
+        +Catalog() *SSISCatalog
+        +CreateCatalog(req) *SSISCatalog
+        +Environments() []*SSISEnvironment
+        +Executions(f) []*SSISExecution
+        +ExecutionByID(id) *SSISExecution
+        +Validations(f) []*SSISValidation
+        +FolderRef(name) *SSISFolder
+        +Folders() []*SSISFolder
+        +FolderByName(name) *SSISFolder
+        +CreateFolder(req) *SSISFolder
+        +OperationRef(id) *SSISOperation
+        +Operations(f) []*SSISOperation
+        +OperationByID(id) *SSISOperation
+        +Projects() []*SSISProject
+    }
+
+    class SSISAccess {
+        +Exists / Online / Accessible / SQLLogin / Admin bool
+    }
+
+    class SSISSetup {
+        +CatalogExists / BackupFileFound / CLREnabled / Sysadmin / AgentRunning bool
+        +InstallPath / BackupFile string
+    }
+
+    class SSISCatalog {
+        +SchemaVersion / RetentionDays / MaxProjectVersions int
+        +SchemaBuild / EncryptionAlgorithm / CustomizedLoggingLevel string
+        +CleanupOperations / CleanupVersions / ScaleOutEnabled bool
+        +LoggingLevel SSISLoggingLevel
+        +Server() *Server
+        +Alter(ch) error
+        +Drop() error
+    }
+
+    class SSISCatalogChanges {
+        +CleanupOperations / CleanupVersions *bool
+        +RetentionDays / MaxProjectVersions *int
+        +LoggingLevel *SSISLoggingLevel
+        +CustomizedLoggingLevel / EncryptionAlgorithm *string
+    }
+
+    class CreateSSISCatalogRequest {
+        +Password string
+        +EnableCLR / RunAtStartup bool
+        +Progress func(SSISCreateStep)
+    }
+
+    class SSISCreateStep {
+        <<enumeration>>
+    }
+
+    class SSISCreateError {
+        +Step SSISCreateStep
+        +Err error
+        +Left []SSISCreateStep
+        +Error() string
+        +Unwrap() error
+    }
+
+    class SSISFolder {
+        +FolderID int64
+        +Name / Description / CreatedBy string
+        +CreatedTime time.Time
+        +EnvironmentRef(name) *SSISEnvironment
+        +Environments() []*SSISEnvironment
+        +EnvironmentByName(name) *SSISEnvironment
+        +CreateEnvironment(req) *SSISEnvironment
+        +Server() *Server
+        +SetDescription(description) error
+        +Rename(newName) error
+        +Drop() error
+        +Permissions() []SSISPermissionEntry
+        +ApplyPermission(verb, perm, principal) error
+        +Rights() SSISRights
+        +ProjectRef(name) *SSISProject
+        +Projects() []*SSISProject
+        +ProjectByName(name) *SSISProject
+        +DeployProject(name, ispac) int64
+    }
+
+    class CreateSSISFolderRequest {
+        +Name / Description string
+    }
+
+    class SSISEnvironment {
+        +EnvironmentID int64
+        +Name / Description / CreatedBy string
+        +CreatedTime time.Time
+        +Folder() *SSISFolder
+        +SetDescription(description) error
+        +Rename(newName) error
+        +MoveTo(folder) error
+        +Drop() error
+        +VariableRef(name) *SSISVariable
+        +Variables() []*SSISVariable
+        +AddVariable(spec) error
+        +Permissions() []SSISPermissionEntry
+        +ApplyPermission(verb, perm, principal) error
+        +Rights() SSISRights
+    }
+
+    class CreateSSISEnvironmentRequest {
+        +Name / Description string
+    }
+
+    class SSISVariable {
+        +VariableID int64
+        +Name / Description / DataType string
+        +Sensitive bool
+        +Value *string
+        +Environment() *SSISEnvironment
+        +Alter(ch) error
+        +Drop() error
+    }
+
+    class SSISVariableSpec {
+        +Name / Description / DataType / Value string
+        +Sensitive bool
+    }
+
+    class SSISVariableChanges {
+        +Name / Description / DataType / Value *string
+        +Sensitive *bool
+    }
+
+    class SSISObjectType {
+        <<enumeration>>
+    }
+
+    class SSISPermission {
+        <<enumeration>>
+    }
+
+    class SSISPermissionEntry {
+        +Principal / PrincipalType / Grantor string
+        +Permission SSISPermission
+        +Deny bool
+    }
+
+    class SSISRights {
+        +Read / Modify / Execute / ManagePermissions / CreateObjects bool
+    }
+
+    Server ..> IntegrationServices : IntegrationServices
+    IntegrationServices ..> SSISAccess : Access
+    IntegrationServices ..> SSISSetup : Setup
+    IntegrationServices ..> SSISCatalog : Catalog / CatalogRef / CreateCatalog(CreateSSISCatalogRequest)
+    IntegrationServices ..> SSISFolder : Folders / FolderRef / CreateFolder(CreateSSISFolderRequest)
+    IntegrationServices ..> SSISCreateError : CreateCatalog, a step failed
+    SSISCatalog ..> SSISCatalogChanges : Alter
+    CreateSSISCatalogRequest --> SSISCreateStep : Progress
+    SSISCreateError --> SSISCreateStep : Step, Left
+    SSISFolder ..> SSISEnvironment : Environments / EnvironmentRef / CreateEnvironment(CreateSSISEnvironmentRequest)
+    SSISEnvironment ..> SSISVariable : Variables / VariableRef / AddVariable(SSISVariableSpec)
+    SSISVariable ..> SSISVariableChanges : Alter
+    SSISFolder ..> SSISPermissionEntry : Permissions
+    SSISEnvironment ..> SSISPermissionEntry : Permissions
+    SSISFolder ..> SSISRights : Rights
+    SSISEnvironment ..> SSISRights : Rights
+    SSISPermissionEntry --> SSISPermission
+    SSISObjectType ..> SSISPermission : SSISPermissions(type)
