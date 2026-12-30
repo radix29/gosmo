@@ -299,7 +299,7 @@ ORDER  BY r.object_type, r.object_name, r.parameter_name`, p.folder.Name, p.Name
 		err := scan(&r.ParameterID, &r.Package, &r.Name, &r.DataType, &r.Required, &r.Sensitive, &r.Description,
 			&design, &value, &r.ValueSet, &r.Variable)
 		if !r.Sensitive {
-			r.DesignDefault, r.Value = ssisText(design), ssisText(value)
+			r.DesignDefault, r.Value = ssisText(r.DataType, design), ssisText(r.DataType, value)
 		}
 		return r, err
 	})

@@ -173,7 +173,7 @@ ORDER  BY v.name`, e.folder.Name, e.Name)
 		var value any
 		err := scan(&v.VariableID, &v.Name, &v.Description, &v.DataType, &v.Sensitive, &value)
 		if !v.Sensitive {
-			v.Value = ssisText(value)
+			v.Value = ssisText(v.DataType, value)
 		}
 		return v, err
 	})

@@ -305,7 +305,7 @@ ORDER  BY v.object_type, v.parameter_name`, e.ExecutionID)
 		var value any
 		err := scan(&v.Kind, &v.Name, &v.DataType, &v.Sensitive, &value)
 		if !v.Sensitive {
-			v.Value = ssisText(value)
+			v.Value = ssisText(v.DataType, value)
 		}
 		return v, err
 	})

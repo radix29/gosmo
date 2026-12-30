@@ -51,8 +51,7 @@ func (s SSISStatus) String() string {
 	return fmt.Sprintf("SSISStatus(%d)", int(s))
 }
 
-// Active reports an operation that has started and not finished: the ones
-// SSISOperation.Stop can end.
+// Active reports an operation that has started and not finished.
 func (s SSISStatus) Active() bool {
 	return s == SSISStatusRunning || s == SSISStatusPending || s == SSISStatusStopping
 }
@@ -220,8 +219,9 @@ func (is IntegrationServices) OperationByID(ctx context.Context, id int64) (*SSI
 		notFoundf("gosmo: SSIS operation %d not found", id), fmt.Sprintf("read SSIS operation %d", id))
 }
 
-// Stop ends a running execution or validation. The server marks it Stopping
-// and returns; it is Canceled once its process has gone.
+// Stop ends an execution or a validation that is Running; the server refuses
+// any other status, Pending included (Msg 27124). It marks the operation
+// Stopping and returns; it is Canceled once its process has gone.
 func (o *SSISOperation) Stop(ctx context.Context) error {
 	return o.server.IntegrationServices().exec(ctx, fmt.Sprintf("stop SSIS operation %d", o.OperationID),
 		new(ssisCall).raw("@operation_id", fmt.Sprint(o.OperationID)).render("stop_operation"))

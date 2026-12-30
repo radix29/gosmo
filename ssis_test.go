@@ -272,8 +272,9 @@ func TestSSISTextRoundTrips(t *testing.T) {
 	}{
 		{"Boolean", true}, {"Int32", int64(-5)}, {"Double", 1e300}, {"Double", 0.1}, {"Decimal", []byte("12.50")},
 		{"DateTime", time.Date(2026, 1, 2, 3, 4, 5, 123456700, time.UTC)}, {"String", ""},
+		{"Decimal", 1e-7}, {"Decimal", 1e20},
 	} {
-		text := ssisText(c.value)
+		text := ssisText(c.dataType, c.value)
 		if text == nil {
 			t.Fatalf("ssisText(%v) = nil", c.value)
 		}
@@ -281,8 +282,24 @@ func TestSSISTextRoundTrips(t *testing.T) {
 			t.Errorf("%s %v reads as %q, which cannot be written: %v", c.dataType, c.value, *text, err)
 		}
 	}
-	if ssisText(nil) != nil {
+	if ssisText("String", nil) != nil {
 		t.Error("ssisText(nil) is not nil")
+	}
+}
+
+// The driver returns the real in a sql_variant as a float64.
+func TestSSISFloatText(t *testing.T) {
+	for _, c := range []struct {
+		dataType string
+		value    float64
+		want     string
+	}{
+		{"Single", float64(float32(0.1)), "0.1"}, {"Double", 0.1, "0.1"}, {"Double", 1234567, "1234567"},
+		{"Double", 0, "0"}, {"Double", -2.5e300, "-2.5e+300"}, {"Decimal", 1e-7, "0.0000001"},
+	} {
+		if got := *ssisText(c.dataType, c.value); got != c.want {
+			t.Errorf("%s %v reads as %q, want %q", c.dataType, c.value, got, c.want)
+		}
 	}
 }
 

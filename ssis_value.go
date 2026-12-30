@@ -2,6 +2,7 @@ package gosmo
 
 import (
 	"fmt"
+	"math"
 	"math/big"
 	"strconv"
 	"strings"
@@ -129,10 +130,10 @@ func CheckSSISValue(dataType, text string) error {
 	return nil
 }
 
-// ssisText is the text form of a value the catalog returned: nil for a NULL,
-// which is a value not set, or a sensitive one the catalog does not show.
-// ssisLiteral reads every form it writes.
-func ssisText(v any) *string {
+// ssisText is the text form of a value of the SSIS type dataType the catalog
+// returned: nil for a NULL, which is a value not set, or a sensitive one the
+// catalog does not show. ssisLiteral reads every form it writes.
+func ssisText(dataType string, v any) *string {
 	switch x := v.(type) {
 	case nil:
 		return nil
@@ -146,11 +147,25 @@ func ssisText(v any) *string {
 		}
 		return new("False")
 	case float64:
-		return new(strconv.FormatFloat(x, 'g', -1, 64))
-	case float32:
-		return new(strconv.FormatFloat(float64(x), 'g', -1, 32))
+		return new(ssisFloatText(dataType, x))
 	case time.Time:
 		return new(x.Format("2006-01-02 15:04:05.9999999"))
 	}
 	return new(fmt.Sprint(v))
+}
+
+// ssisFloatText writes f as a person would: an exponent only for a magnitude
+// that needs one, and never for a Decimal, which ssisLiteral reads without. The
+// driver returns the real in a sql_variant as a float64, so a Single is rounded
+// back to its own digits: 0.1, not 0.10000000149011612.
+func ssisFloatText(dataType string, f float64) string {
+	bits := 64
+	if strings.EqualFold(dataType, "Single") {
+		bits = 32
+	}
+	format := byte('g')
+	if abs := math.Abs(f); strings.EqualFold(dataType, "Decimal") || abs >= 1e-5 && abs < 1e15 {
+		format = 'f'
+	}
+	return strconv.FormatFloat(f, format, -1, bits)
 }

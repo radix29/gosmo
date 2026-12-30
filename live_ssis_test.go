@@ -234,7 +234,7 @@ func TestLiveSSISContent(t *testing.T) {
 	e, err := f.CreateEnvironment(ctx, CreateSSISEnvironmentRequest{Name: "Prod", Description: "d"})
 	must("create environment", err)
 	values := map[string]string{"Boolean": "True", "Byte": "200", "DateTime": "2026-01-02 03:04:05", "Decimal": "12.50", "Double": "0.1",
-		"Int16": "-3", "Int32": "5", "Int64": "-9223372036854775808", "SByte": "-3", "Single": "0.5", "String": "it's", "UInt32": "4294967295", "UInt64": "7"}
+		"Int16": "-3", "Int32": "5", "Int64": "-9223372036854775808", "SByte": "-3", "Single": "0.1", "String": "it's", "UInt32": "4294967295", "UInt64": "7"}
 	for _, dt := range SSISDataTypes {
 		must("add "+dt, e.AddVariable(ctx, SSISVariableSpec{Name: "v" + dt, DataType: dt, Value: values[dt], Description: dt}))
 		must("add sensitive "+dt, e.AddVariable(ctx, SSISVariableSpec{Name: "s" + dt, DataType: dt, Value: values[dt], Sensitive: true}))
