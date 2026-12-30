@@ -443,6 +443,8 @@ func TestLiveSSISContent(t *testing.T) {
 		t.Errorf("messages of the failed run: %d, %v", len(ms), err)
 	} else if rest, err := is.OperationRef(failID).MessagesAfter(ctx, ms[1].ID); err != nil || !slices.Equal(rest, ms[2:]) {
 		t.Errorf("after the second of %d messages: %d, %v", len(ms), len(rest), err)
+	} else if last, err := is.OperationRef(failID).LatestMessages(ctx, 2); err != nil || !slices.Equal(last, ms[len(ms)-2:]) {
+		t.Errorf("the newest 2 of %d messages: %+v, %v", len(ms), last, err)
 	}
 	if ms, err := is.OperationRef(failID).Messages(ctx, SSISMessageError); err != nil || len(ms) == 0 || ms[0].Package != "Fail.dtsx" {
 		t.Errorf("its errors = %+v, %v", ms, err)

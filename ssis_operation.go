@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -308,13 +309,31 @@ func (o *SSISOperation) Messages(ctx context.Context, types ...SSISMessageType) 
 	return o.MessagesAfter(ctx, 0, types...)
 }
 
+// LatestMessages is Messages for the newest limit of them, still oldest first;
+// 0 is no limit. Messages from a Scale Out worker, which have no ID, count as
+// the oldest.
+func (o *SSISOperation) LatestMessages(ctx context.Context, limit int, types ...SSISMessageType) ([]SSISMessage, error) {
+	if limit < 0 {
+		return nil, invalidf("gosmo: list messages of SSIS operation %d: the limit is negative", o.OperationID)
+	}
+	return o.messages(ctx, 0, limit, types)
+}
+
 // MessagesAfter is Messages for the ones logged since the message whose ID is
 // after, for following a running operation; 0 is all of them. One written at the
 // same time as that message, or by a Scale Out worker, can be missing: read
 // Messages once the operation has ended.
 func (o *SSISOperation) MessagesAfter(ctx context.Context, after int64, types ...SSISMessageType) ([]SSISMessage, error) {
+	return o.messages(ctx, after, 0, types)
+}
+
+func (o *SSISOperation) messages(ctx context.Context, after int64, limit int, types []SSISMessageType) ([]SSISMessage, error) {
+	top, order := "", "m.event_message_id, m.message_time"
+	if limit > 0 {
+		top, order = fmt.Sprintf("TOP (%d) ", limit), "m.event_message_id DESC, m.message_time DESC"
+	}
 	q := `
-SELECT ISNULL(m.event_message_id, 0), m.message_time, m.message_type, ISNULL(m.message, N''), ISNULL(m.package_name, N''), ISNULL(m.event_name, N''),
+SELECT ` + top + `ISNULL(m.event_message_id, 0), m.message_time, m.message_type, ISNULL(m.message, N''), ISNULL(m.package_name, N''), ISNULL(m.event_name, N''),
        ISNULL(m.message_source_name, N''), ISNULL(m.execution_path, N'')
 FROM   catalog.event_messages m
 WHERE  m.operation_id = @p1`
@@ -330,9 +349,13 @@ WHERE  m.operation_id = @p1`
 		}
 		q += " AND m.message_type IN (" + strings.Join(codes, ", ") + ")"
 	}
-	rows, err := o.server.IntegrationServices().db().query(ctx, q+"\nORDER  BY m.event_message_id, m.message_time", args...)
-	return scanRows(rows, err, fmt.Sprintf("list messages of SSIS operation %d", o.OperationID), func(scan func(...any) error) (SSISMessage, error) {
+	rows, err := o.server.IntegrationServices().db().query(ctx, q+"\nORDER  BY "+order, args...)
+	ms, err := scanRows(rows, err, fmt.Sprintf("list messages of SSIS operation %d", o.OperationID), func(scan func(...any) error) (SSISMessage, error) {
 		var m SSISMessage
 		return m, scan(&m.ID, &m.Time, &m.Type, &m.Text, &m.Package, &m.Event, &m.Source, &m.ExecutionPath)
 	})
+	if limit > 0 {
+		slices.Reverse(ms)
+	}
+	return ms, err
 }

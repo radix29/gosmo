@@ -512,6 +512,7 @@ var sweepElsewhere = map[string]string{
 	"SSISFolder.ProjectByName":                  "TestLiveSSISContent",
 	"SSISFolder.Projects":                       "TestLiveSSISContent",
 	"SSISFolder.Rights":                         "TestLiveSSISContent",
+	"SSISOperation.LatestMessages":              "TestLiveSSISContent",
 	"SSISOperation.Messages":                    "TestLiveSSISContent",
 	"SSISOperation.MessagesAfter":               "TestLiveSSISContent",
 	"SSISProject.Export":                        "TestLiveSSISContent",
