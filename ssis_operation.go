@@ -289,6 +289,10 @@ func (t SSISMessageType) String() string {
 // SSISMessage is one message of an operation. A message logged by a package
 // has the names; one from the catalog itself has only a source.
 type SSISMessage struct {
+	// ID orders the messages; see MessagesAfter. It is 0 for one from a Scale
+	// Out worker, which the catalog gives none.
+	ID int64
+
 	Time          time.Time
 	Type          SSISMessageType
 	Text          string
@@ -301,11 +305,24 @@ type SSISMessage struct {
 // Messages lists the operation's messages, oldest first. With types it is
 // only those.
 func (o *SSISOperation) Messages(ctx context.Context, types ...SSISMessageType) ([]SSISMessage, error) {
+	return o.MessagesAfter(ctx, 0, types...)
+}
+
+// MessagesAfter is Messages for the ones logged since the message whose ID is
+// after, for following a running operation; 0 is all of them. One written at the
+// same time as that message, or by a Scale Out worker, can be missing: read
+// Messages once the operation has ended.
+func (o *SSISOperation) MessagesAfter(ctx context.Context, after int64, types ...SSISMessageType) ([]SSISMessage, error) {
 	q := `
-SELECT m.message_time, m.message_type, ISNULL(m.message, N''), ISNULL(m.package_name, N''), ISNULL(m.event_name, N''),
+SELECT ISNULL(m.event_message_id, 0), m.message_time, m.message_type, ISNULL(m.message, N''), ISNULL(m.package_name, N''), ISNULL(m.event_name, N''),
        ISNULL(m.message_source_name, N''), ISNULL(m.execution_path, N'')
 FROM   catalog.event_messages m
 WHERE  m.operation_id = @p1`
+	args := []any{o.OperationID}
+	if after > 0 {
+		q += " AND m.event_message_id > @p2"
+		args = append(args, after)
+	}
 	if len(types) > 0 {
 		var codes []string
 		for _, t := range types {
@@ -313,9 +330,9 @@ WHERE  m.operation_id = @p1`
 		}
 		q += " AND m.message_type IN (" + strings.Join(codes, ", ") + ")"
 	}
-	rows, err := o.server.IntegrationServices().db().query(ctx, q+"\nORDER  BY m.event_message_id, m.message_time", o.OperationID)
+	rows, err := o.server.IntegrationServices().db().query(ctx, q+"\nORDER  BY m.event_message_id, m.message_time", args...)
 	return scanRows(rows, err, fmt.Sprintf("list messages of SSIS operation %d", o.OperationID), func(scan func(...any) error) (SSISMessage, error) {
 		var m SSISMessage
-		return m, scan(&m.Time, &m.Type, &m.Text, &m.Package, &m.Event, &m.Source, &m.ExecutionPath)
+		return m, scan(&m.ID, &m.Time, &m.Type, &m.Text, &m.Package, &m.Event, &m.Source, &m.ExecutionPath)
 	})
 }

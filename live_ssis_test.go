@@ -439,6 +439,11 @@ func TestLiveSSISContent(t *testing.T) {
 	if o := waitSSIS(t, ctx, is, failID, SSISStatus.Finished); o.Status != SSISStatusFailed {
 		t.Errorf("failing run = %+v", o)
 	}
+	if ms, err := is.OperationRef(failID).Messages(ctx); err != nil || len(ms) < 3 {
+		t.Errorf("messages of the failed run: %d, %v", len(ms), err)
+	} else if rest, err := is.OperationRef(failID).MessagesAfter(ctx, ms[1].ID); err != nil || !slices.Equal(rest, ms[2:]) {
+		t.Errorf("after the second of %d messages: %d, %v", len(ms), len(rest), err)
+	}
 	if ms, err := is.OperationRef(failID).Messages(ctx, SSISMessageError); err != nil || len(ms) == 0 || ms[0].Package != "Fail.dtsx" {
 		t.Errorf("its errors = %+v, %v", ms, err)
 	}
