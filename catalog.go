@@ -323,6 +323,35 @@ ORDER  BY schema_name, parent_name, object_name, kind`)
 	})
 }
 
+// CatalogIndexKey is one key column of an index.
+type CatalogIndexKey struct {
+	// Schema and Table are the indexed table's or view's.
+	Schema string
+	Table  string
+	Index  string
+	Column string
+}
+
+// IndexKeys returns the key columns of every rowstore and hash index on a user
+// table or view of the database that the login can see, in one read, sorted by
+// schema, table, index and key ordinal: what a FORCESEEK hint's column list
+// takes a leading run of.
+func (d *Database) IndexKeys(ctx context.Context) ([]CatalogIndexKey, error) {
+	rows, err := d.query(ctx, `
+SELECT SCHEMA_NAME(o.schema_id), o.name, i.name, c.name
+FROM   sys.indexes i
+JOIN   sys.objects o ON o.object_id = i.object_id
+JOIN   sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id AND ic.key_ordinal > 0
+JOIN   sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+WHERE  o.type IN ('U','V') AND o.is_ms_shipped = 0 AND i.type IN (1, 2, 7) AND i.is_hypothetical = 0
+ORDER  BY SCHEMA_NAME(o.schema_id), o.name, i.name, ic.key_ordinal`)
+	return scanRows(rows, err, "list index keys", func(scan func(...any) error) (CatalogIndexKey, error) {
+		var k CatalogIndexKey
+		err := scan(&k.Schema, &k.Table, &k.Index, &k.Column)
+		return k, err
+	})
+}
+
 // CatalogStatistic is a statistic by name: what DROP STATISTICS and UPDATE
 // STATISTICS name. The full definition is Statistic.
 type CatalogStatistic struct {
