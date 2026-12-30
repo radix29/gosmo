@@ -27,20 +27,23 @@ func TestLiveNamedObjects(t *testing.T) {
 		`CREATE TRIGGER s.tr_H ON s.H AFTER INSERT AS RETURN`,
 		`CREATE TRIGGER ddl_t ON DATABASE FOR DROP_SYNONYM AS RETURN`,
 		`CREATE SEQUENCE s.Seq`,
-		`CREATE SYNONYM dbo.Syn FOR s.H`)
+		`CREATE SYNONYM dbo.Syn FOR s.H`,
+		`ALTER INDEX IX_c ON dbo.P DISABLE`,
+		`DISABLE TRIGGER s.tr_H ON s.H`,
+		`DISABLE TRIGGER ddl_t ON DATABASE`)
 	got, err := d.NamedObjects(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := []CatalogNamedObject{
-		{Kind: CatalogDatabaseTrigger, Name: "ddl_t"},
+		{Kind: CatalogDatabaseTrigger, Name: "ddl_t", Disabled: true},
 		{Kind: CatalogSynonym, Schema: "dbo", Name: "Syn"},
-		{Kind: CatalogIndex, Schema: "dbo", Parent: "P", Name: "IX_c"},
-		{Kind: CatalogIndex, Schema: "dbo", Parent: "P", Name: "PK_P", Constraint: true},
-		{Kind: CatalogIndex, Schema: "dbo", Parent: "P", Name: "UQ_P", Constraint: true},
+		{Kind: CatalogIndex, Schema: "dbo", Parent: "P", Name: "IX_c", IndexType: IndexTypeNonClustered, Disabled: true},
+		{Kind: CatalogIndex, Schema: "dbo", Parent: "P", Name: "PK_P", Constraint: true, IndexType: IndexTypeClustered},
+		{Kind: CatalogIndex, Schema: "dbo", Parent: "P", Name: "UQ_P", Constraint: true, IndexType: IndexTypeNonClustered},
 		{Kind: CatalogSequence, Schema: "s", Name: "Seq"},
-		{Kind: CatalogTrigger, Schema: "s", Parent: "H", Name: "tr_H"},
-		{Kind: CatalogIndex, Schema: "s", Parent: "V", Name: "IX_V"},
+		{Kind: CatalogTrigger, Schema: "s", Parent: "H", Name: "tr_H", Disabled: true},
+		{Kind: CatalogIndex, Schema: "s", Parent: "V", Name: "IX_V", IndexType: IndexTypeClustered},
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("got  %+v\nwant %+v", got, want)
