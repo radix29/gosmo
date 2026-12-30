@@ -172,6 +172,7 @@ ORDER  BY v.name`, e.folder.Name, e.Name)
 		v := &SSISVariable{environment: e}
 		var value any
 		err := scan(&v.VariableID, &v.Name, &v.Description, &v.DataType, &v.Sensitive, &value)
+		v.DataType = ssisDataType(v.DataType)
 		if !v.Sensitive {
 			v.Value = ssisText(v.DataType, value)
 		}
@@ -188,15 +189,16 @@ type SSISVariableSpec struct {
 	Value       string // as text; see CheckSSISValue
 }
 
-// stmt renders the variable's create, as run and as shown.
-func (spec SSISVariableSpec) stmt(e *SSISEnvironment) (run, shown string, err error) {
+// stmt renders the variable's create, as run and as shown. description is the
+// T-SQL expression for its description.
+func (spec SSISVariableSpec) stmt(e *SSISEnvironment, description string) (run, shown string, err error) {
 	run, shown, err = ssisVariant("@value", spec.DataType, spec.Value, spec.Sensitive)
 	if err != nil {
 		return "", "", err
 	}
 	call := e.call().str("@variable_name", spec.Name).str("@data_type", spec.DataType).
 		raw("@sensitive", fmt.Sprint(boolToInt(spec.Sensitive))).raw("@value", "@value").
-		str("@description", spec.Description).render("create_environment_variable")
+		raw("@description", description).render("create_environment_variable")
 	return run + "\n" + call, shown + "\n" + call, nil
 }
 
@@ -206,7 +208,7 @@ func (e *SSISEnvironment) AddVariable(ctx context.Context, spec SSISVariableSpec
 	if spec.Name == "" {
 		return invalidf("gosmo: add a variable to %s: name is required", e.label())
 	}
-	run, shown, err := spec.stmt(e)
+	run, shown, err := spec.stmt(e, QuoteLiteral(spec.Description))
 	if err != nil {
 		return fmt.Errorf("gosmo: %s: %w", what, err)
 	}
@@ -228,6 +230,14 @@ type SSISVariableChanges struct {
 	Sensitive *bool
 
 	Value *string
+}
+
+// storedDescription declares @description as the variable's.
+func (v *SSISVariable) storedDescription() string {
+	return "DECLARE @description nvarchar(1024) = (SELECT v.description FROM catalog.environment_variables v " +
+		"JOIN catalog.environments e ON e.environment_id = v.environment_id JOIN catalog.folders f ON f.folder_id = e.folder_id " +
+		"WHERE f.name = " + QuoteLiteral(v.environment.folder.Name) + " AND e.name = " + QuoteLiteral(v.environment.Name) +
+		" AND v.name = " + QuoteLiteral(v.Name) + ");"
 }
 
 // Alter changes the variable, all of it or none.
@@ -262,13 +272,19 @@ func (v *SSISVariable) Alter(ctx context.Context, ch SSISVariableChanges) error 
 		if dataType == "" {
 			return requireID(what, false)
 		}
-		spec := SSISVariableSpec{Name: v.Name, Description: v.Description, DataType: dataType, Sensitive: sensitive, Value: *ch.Value}
+		spec := SSISVariableSpec{Name: v.Name, DataType: dataType, Sensitive: sensitive, Value: *ch.Value}
+		// Kept as the server has it: v may be a Ref, or read before another
+		// session changed it.
+		description := "@description"
 		if ch.Description != nil {
-			spec.Description = *ch.Description
+			description = QuoteLiteral(*ch.Description)
 		}
-		r, s, err := spec.stmt(v.environment)
+		r, s, err := spec.stmt(v.environment, description)
 		if err != nil {
 			return fmt.Errorf("gosmo: %s: %w", what, err)
+		}
+		if ch.Description == nil {
+			add(v.storedDescription())
 		}
 		add(v.call().render("delete_environment_variable"))
 		run, shown = append(run, r), append(shown, s)

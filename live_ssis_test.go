@@ -270,6 +270,16 @@ func TestLiveSSISContent(t *testing.T) {
 	if v := variable("vByte"); v.DataType != "Int64" || *v.Value != "200" || v.Description != "x" {
 		t.Errorf("converted variable = %+v", v)
 	}
+	// A type comes back as SSISDataTypes spells it, and a Ref's alter keeps the
+	// description only the server knows.
+	must("add int32", e.AddVariable(ctx, SSISVariableSpec{Name: "lower", DataType: "int32", Value: "5", Description: "kept"}))
+	if v := variable("lower"); v.DataType != "Int32" {
+		t.Errorf("a variable created as int32 reads as %s", v.DataType)
+	}
+	must("alter a ref", e.VariableRef("lower").Alter(ctx, SSISVariableChanges{DataType: new("String"), Value: new("x")}))
+	if v := variable("lower"); v.DataType != "String" || *v.Value != "x" || v.Description != "kept" {
+		t.Errorf("variable altered through a ref = %+v", v)
+	}
 	// All or none: the impossible conversion must take the description back.
 	must("a text", e.AddVariable(ctx, SSISVariableSpec{Name: "text", DataType: "String", Value: "abc", Description: "before"}))
 	if err := variable("text").Alter(ctx, SSISVariableChanges{Description: new("after"), Name: new("sInt32")}); err == nil {

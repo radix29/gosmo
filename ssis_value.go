@@ -23,6 +23,17 @@ var SSISDataTypes = []string{
 	"Int64", "SByte", "Single", "String", "UInt32", "UInt64",
 }
 
+// ssisDataType is name as SSISDataTypes spells it. The catalog takes a type in
+// any case and stores it as given: int32 stays int32.
+func ssisDataType(name string) string {
+	for _, t := range SSISDataTypes {
+		if strings.EqualFold(t, name) {
+			return t
+		}
+	}
+	return name
+}
+
 // ssisMaxString is the longest nvarchar a sql_variant holds.
 const ssisMaxString = 4000
 

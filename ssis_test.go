@@ -17,7 +17,7 @@ func TestSSISStatementShapes(t *testing.T) {
 	env := folder.EnvironmentRef("Prod")
 	param := &SSISParameter{project: project, Package: "Wait.dtsx", Name: "Seconds", DataType: "Int32"}
 	secret := &SSISParameter{project: project, Name: "Key", DataType: "String", Sensitive: true}
-	variable := &SSISVariable{environment: env, Name: "Region", DataType: "String", Description: "kept"}
+	variable := &SSISVariable{environment: env, Name: "Region", DataType: "String"}
 	const secretLit = "N'<insert secret here>'"
 
 	cases := []struct {
@@ -77,14 +77,17 @@ func TestSSISStatementShapes(t *testing.T) {
 		{"variable value", func(ctx context.Context) error { return variable.Alter(ctx, SSISVariableChanges{Value: new("EU")}) },
 			[]string{"DECLARE @value sql_variant = CAST(N'EU' AS nvarchar(4000));\nEXEC catalog.set_environment_variable_value " +
 				"@folder_name = N'o''ps', @environment_name = N'Prod', @variable_name = N'Region', @value = @value;"}},
-		// A new type with a new value never converts the old one, and the
-		// rename comes last.
+		// A new type with a new value never converts the old one, keeps the
+		// description the server has, and the rename comes last.
 		{"variable type and value", func(ctx context.Context) error {
 			return variable.Alter(ctx, SSISVariableChanges{Name: new("R2"), DataType: new("Int32"), Value: new("1")})
 		}, []string{"BEGIN TRY\nBEGIN TRANSACTION;\n" +
+			"DECLARE @description nvarchar(1024) = (SELECT v.description FROM catalog.environment_variables v " +
+			"JOIN catalog.environments e ON e.environment_id = v.environment_id JOIN catalog.folders f ON f.folder_id = e.folder_id " +
+			"WHERE f.name = N'o''ps' AND e.name = N'Prod' AND v.name = N'Region');\n" +
 			"EXEC catalog.delete_environment_variable @folder_name = N'o''ps', @environment_name = N'Prod', @variable_name = N'Region';\n" +
 			"DECLARE @value sql_variant = CAST(1 AS int);\nEXEC catalog.create_environment_variable @folder_name = N'o''ps', " +
-			"@environment_name = N'Prod', @variable_name = N'Region', @data_type = N'Int32', @sensitive = 0, @value = @value, @description = N'kept';\n" +
+			"@environment_name = N'Prod', @variable_name = N'Region', @data_type = N'Int32', @sensitive = 0, @value = @value, @description = @description;\n" +
 			"EXEC catalog.set_environment_variable_property @folder_name = N'o''ps', @environment_name = N'Prod', @variable_name = N'Region', " +
 			"@property_name = N'Name', @property_value = N'R2';\n" +
 			"COMMIT;\nEND TRY\nBEGIN CATCH\nIF @@TRANCOUNT > 0 ROLLBACK;\nTHROW;\nEND CATCH;"}},
@@ -299,6 +302,15 @@ func TestSSISFloatText(t *testing.T) {
 	} {
 		if got := *ssisText(c.dataType, c.value); got != c.want {
 			t.Errorf("%s %v reads as %q, want %q", c.dataType, c.value, got, c.want)
+		}
+	}
+}
+
+// The catalog stores a type as its creator spelled it.
+func TestSSISDataTypeSpelling(t *testing.T) {
+	for name, want := range map[string]string{"int32": "Int32", "STRING": "String", "Boolean": "Boolean", "Object": "Object"} {
+		if got := ssisDataType(name); got != want {
+			t.Errorf("ssisDataType(%s) = %s, want %s", name, got, want)
 		}
 	}
 }
