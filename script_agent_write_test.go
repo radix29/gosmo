@@ -117,6 +117,17 @@ func TestScriptAgentWrites(t *testing.T) {
 			"@step_name = N'Load''Step', @subsystem = N'TSQL', @command = N'SELECT ''x''', " +
 			"@on_success_action = 1, @on_success_step_id = 0, @on_fail_action = 2, @on_fail_step_id = 0, " +
 			"@retry_attempts = 0, @retry_interval = 0, @database_name = N'App''DB', @output_file_name = N''"},
+		{"JobStep Redefine", func(c context.Context) error {
+			return (&JobStep{job: job(), StepID: 2, Name: "Load"}).Redefine(c, JobStepDefinition{
+				Name: "Load'Step", Subsystem: "CmdExec", Command: "dir 'x'",
+				OnSuccessAction: 1, OnFailAction: 2, Flags: 32, CmdExecSuccessCode: 3, OSRunPriority: -1, ProxyName: "Px'1",
+			})
+		}, "EXEC msdb.dbo.sp_update_jobstep @job_name = N'Nightly''Run', @step_id = 2, " +
+			"@step_name = N'Load''Step', @subsystem = N'CmdExec', @command = N'dir ''x''', " +
+			"@on_success_action = 1, @on_success_step_id = 0, @on_fail_action = 2, @on_fail_step_id = 0, " +
+			"@retry_attempts = 0, @retry_interval = 0, @output_file_name = N'', " +
+			"@flags = 32, @cmdexec_success_code = 3, @os_run_priority = -1, @proxy_name = N'Px''1', " +
+			"@additional_parameters = N'', @server = N'', @database_user_name = N''"},
 		// Schedule names are not unique (J1), so a schedule with an ID is
 		// addressed by it; only a ScheduleRef, which has none, by name.
 		{"Job AttachSchedule by id", func(c context.Context) error {

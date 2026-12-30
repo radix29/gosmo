@@ -1783,6 +1783,10 @@ steps, _ := job.Steps(ctx)
 steps[0].Alter(ctx, gosmo.JobStepDefinition{ /* ... */ })
 steps[0].Drop(ctx)
 
+// Change a step's type or the proxy it runs under: Redefine writes every field.
+proxies, _ := srv.AgentProxies(ctx, "PowerShell")
+steps[1].Redefine(ctx, gosmo.JobStepDefinition{ /* ... */ ProxyName: proxies[0].Name})
+
 // Reorder them: insert at a position, move one step, or reorder the lot.
 job.InsertStep(ctx, gosmo.JobStepDefinition{ /* ... */ }, 2)
 job.MoveStep(ctx, 3, 1)

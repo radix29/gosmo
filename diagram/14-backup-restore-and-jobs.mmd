@@ -199,12 +199,20 @@ classDiagram
         +CmdExecSuccessCode int
         +OSRunPriority int
         +Alter(req) error
+        +Redefine(req) error
         +SetFlow(onSuccess, successStep, onFail, failStep) error
         +Drop() error
         The whole definition is carried because
         a move is a delete and a re-insert —
         msdb has no procedure that renumbers a
         step in place.
+    }
+
+    class AgentProxy {
+        +ID int
+        +Name string
+        +IsEnabled bool
+        +Description string
     }
 
     class JobHistoryEntry {
@@ -246,6 +254,7 @@ classDiagram
     BackupDevice --> BackupDeviceType : created as
     Server --> AgentStatus : AgentInfo() returns
     Server "1" --> "*" Job : owns
+    Server "1" --> "*" AgentProxy : AgentProxies(subsystem) returns
     Server "1" --> "*" JobHistoryEntry : JobHistory() returns
     Job --> JobChanges : Alter() accepts
     Job "1" --> "*" JobStep : has

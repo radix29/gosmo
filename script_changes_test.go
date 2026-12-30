@@ -134,6 +134,7 @@ func scriptChangeArgs(t *testing.T) map[string][]any {
 		"Job.MoveStep":                                         {1, 2},
 		"Job.ReorderSteps":                                     {reverseOrder},
 		"JobStep.Alter":                                        {step},
+		"JobStep.Redefine":                                     {step},
 		"Login.ChangePassword":                                 {scriptTestSecret, ChangePasswordOptions{}},
 		"Login.MapToDatabase":                                  {"Sales", "u", ""},
 		"Login.UnmapFromDatabase":                              {"Sales"},

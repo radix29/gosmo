@@ -222,8 +222,25 @@ func addStepStmt(args *boundArgs, job string, req JobStepDefinition, stepID int)
 	return q
 }
 
-// Alter replaces the step's definition via sp_update_jobstep.
+// Alter replaces the step's definition via sp_update_jobstep, leaving the fields
+// from JobStepDefinition.Flags on as stored; Redefine writes those too.
 func (s *JobStep) Alter(ctx context.Context, req JobStepDefinition) error {
+	return s.alter(ctx, req, false)
+}
+
+// Redefine is Alter with every field of req written, the ones Alter leaves
+// alone included, so an empty ProxyName takes the step off its proxy and back to
+// the Agent service account. Only an empty Database still means "keep".
+//
+// It is the form for changing a step's Subsystem, which msdb checks together
+// with the step's proxy and flags: a proxy not active for the new subsystem is
+// refused, and so are flags 4 outside TSQL and 64 outside CmdExec. Start req
+// from the step as read, or its flags, run-as user and priority reset.
+func (s *JobStep) Redefine(ctx context.Context, req JobStepDefinition) error {
+	return s.alter(ctx, req, true)
+}
+
+func (s *JobStep) alter(ctx context.Context, req JobStepDefinition, all bool) error {
 	// Same guard as Job.AddStep: sp_update_jobstep rejects an empty
 	// @step_name with a server-side error, and the local field writes at the
 	// end of this method would otherwise blank out s.Name on the way past.
@@ -259,6 +276,16 @@ func (s *JobStep) Alter(ctx context.Context, req JobStepDefinition) error {
 	// form actually clears the step's output file instead of silently keeping
 	// the old path while the JobStep claimed it was gone.
 	q += ", @output_file_name = " + args.str(req.OutputFileName)
+	if all {
+		// Sent empty as well, unlike stepExtraArgs: on an update N'' is what
+		// clears each of these (sp_update_jobstep, 17.0).
+		q += fmt.Sprintf(", @flags = %d, @cmdexec_success_code = %d, @os_run_priority = %d",
+			req.Flags, req.CmdExecSuccessCode, req.OSRunPriority) +
+			", @proxy_name = " + args.str(req.ProxyName) +
+			", @additional_parameters = " + args.str(req.AdditionalParameters) +
+			", @server = " + args.str(req.Server) +
+			", @database_user_name = " + args.str(req.DatabaseUserName)
+	}
 	if _, err := s.job.server.exec(ctx, q, args.vals...); err != nil {
 		return fmt.Errorf("gosmo: alter step %q of job %q: %w", req.Name, s.job.Name, err)
 	}
@@ -274,6 +301,11 @@ func (s *JobStep) Alter(ctx context.Context, req JobStepDefinition) error {
 		s.OnFailAction, s.OnFailStepID = req.OnFailAction, req.OnFailStepID
 		s.RetryAttempts, s.RetryInterval = req.RetryAttempts, req.RetryInterval
 		s.OutputFileName = req.OutputFileName
+		if all {
+			s.Flags, s.CmdExecSuccessCode, s.OSRunPriority = req.Flags, req.CmdExecSuccessCode, req.OSRunPriority
+			s.ProxyName, s.AdditionalParameters = req.ProxyName, req.AdditionalParameters
+			s.Server, s.DatabaseUserName = req.Server, req.DatabaseUserName
+		}
 	}
 	return nil
 }
@@ -635,16 +667,16 @@ type JobStepDefinition struct {
 	OutputFileName string
 	// Flags is the raw sysjobsteps.flags bitmask.
 	//
-	// This field and the six below it are sent by AddStep and InsertStep,
-	// which create a row and so decide every column of it. Update
+	// This field and the six below it are sent by AddStep, InsertStep and
+	// Redefine, which decide every column of the row. Alter
 	// deliberately does not send them: an omitted sp_update_jobstep
 	// parameter means "leave alone", which is what an edit of the fields a
 	// step form owns should do to a step's proxy, flags and run-as user.
 	Flags int
 	// ProxyName, AdditionalParameters, Server and DatabaseUserName are sent
-	// only when non-empty: msdb reads an omitted parameter as "leave alone"
-	// on an update and "use the default" on an add, while N'' for a proxy or
-	// a user name is an error rather than a clear.
+	// by an add only when non-empty: an omitted parameter is "use the default"
+	// there, while N'' for a proxy or a user name is an error. Redefine sends
+	// them empty too, which clears them.
 	ProxyName            string
 	AdditionalParameters string
 	Server               string
