@@ -54,6 +54,25 @@ func TestLiveAgentAlterClearsCategory(t *testing.T) {
 	if err := j.Alter(ctx, JobChanges{Category: new("")}); err != nil {
 		t.Fatalf(`Job.Alter(Category: ""): %v`, err)
 	}
+	// The e-mail operator, then none: clearing it takes the level with it.
+	if _, err := srv.CreateOperator(ctx, CreateOperatorRequest{Name: operatorNam, Enabled: true}); err != nil {
+		t.Fatalf("CreateOperator: %v", err)
+	}
+	for _, op := range []string{operatorNam, ""} {
+		if err := j.Alter(ctx, JobChanges{NotifyLevelEmail: new(NotifyOnFailure), NotifyEmailOperatorName: &op}); err != nil {
+			t.Fatalf("Job.Alter(NotifyEmailOperatorName: %q): %v", op, err)
+		}
+		got, err := srv.JobByName(ctx, jobName)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.NotifyEmailOperatorName != op || (got.NotifyLevelEmail == NotifyNever) != (op == "") || got.NotifyLevelEmail != j.NotifyLevelEmail {
+			t.Errorf("operator %q reads back as %q at level %d, the receiver's %d", op, got.NotifyEmailOperatorName, got.NotifyLevelEmail, j.NotifyLevelEmail)
+		}
+	}
+	if err := srv.OperatorRef(operatorNam).Drop(ctx); err != nil {
+		t.Fatal(err)
+	}
 	if err := j.Rename(ctx, jobRenamed); err != nil {
 		t.Fatalf("Job.Rename: %v", err)
 	}

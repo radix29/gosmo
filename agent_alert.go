@@ -305,6 +305,19 @@ func (a *Alert) Notify(ctx context.Context, operatorName string, method Notifica
 	return nil
 }
 
+// SetNotification replaces how the alert notifies an operator it already
+// notifies, via sp_update_notification: Notify is refused for one (Msg 14261),
+// whatever the methods. method is the whole bitmask, so keep the bits the
+// operator had (Notifications) to add or drop one.
+func (a *Alert) SetNotification(ctx context.Context, operatorName string, method NotificationMethod) error {
+	q := fmt.Sprintf("EXEC msdb.dbo.sp_update_notification @alert_name = @p1, @operator_name = @p2, @notification_method = %d",
+		int(method))
+	if _, err := a.server.exec(ctx, q, a.Name, operatorName); err != nil {
+		return fmt.Errorf("gosmo: set notification for alert %q to operator %q: %w", a.Name, operatorName, err)
+	}
+	return nil
+}
+
 // RemoveNotification removes an operator's notification link from the alert
 // — the inverse of Notify.
 func (a *Alert) RemoveNotification(ctx context.Context, operatorName string) error {

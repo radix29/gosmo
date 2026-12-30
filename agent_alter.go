@@ -81,10 +81,10 @@ type JobChanges struct {
 	Enabled     *bool
 	StartStepID *int
 	// NotifyLevelEmail and NotifyEmailOperatorName are set together: which
-	// operator is emailed on completion, and when. SQL Server has no
-	// documented "clear to none" value for @notify_email_operator_name, so
-	// leave the operator nil to keep the configured one and send NotifyNever
-	// to stop the mail.
+	// operator is emailed on completion, and when. A nil operator keeps the
+	// configured one; "" clears it, and the level with it (sp_update_job turns
+	// N'' into NULL after filling in the parameters it was not sent; run on
+	// 17.0, 2026-12-30).
 	//
 	// A level set on a job with no operator does not stick: msdb stores
 	// notify_level_email as 0 and reports no error, since a level with nobody
@@ -149,6 +149,9 @@ func (j *Job) Alter(ctx context.Context, ch JobChanges) error {
 	setPtrIfApplied(ctx, &j.StartStepID, ch.StartStepID)
 	setPtrIfApplied(ctx, &j.NotifyLevelEmail, ch.NotifyLevelEmail)
 	setPtrIfApplied(ctx, &j.NotifyEmailOperatorName, ch.NotifyEmailOperatorName)
+	if op := ch.NotifyEmailOperatorName; op != nil && *op == "" {
+		setIfApplied(ctx, &j.NotifyLevelEmail, NotifyNever)
+	}
 	setPtrIfApplied(ctx, &j.DeleteLevel, ch.DeleteLevel)
 	// Last: every fragment above was built from the old name.
 	setPtrIfApplied(ctx, &j.Name, ch.Name)
