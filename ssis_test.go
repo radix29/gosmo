@@ -151,6 +151,8 @@ func TestSSISCreateCatalogScript(t *testing.T) {
 		"A database named SSISDB already exists.", "sp_configure N'clr enabled', 1", "RESTORE DATABASE [SSISDB]",
 		"CREATE MASTER KEY ENCRYPTION BY PASSWORD = N'<insert password here>'", "sp_add_trusted_assembly",
 		"CREATE PROCEDURE dbo.sp_ssis_startup", "sp_procoption N'sp_ssis_startup', 'startup', 'on'",
+		// A job left by an earlier catalog owns the login that is replaced.
+		"sp_delete_job @job_name = N'SSIS Server Maintenance Job'", "DROP LOGIN [##MS_SSISServerCleanupJobLogin##]",
 		"CREATE LOGIN [##MS_SSISServerCleanupJobLogin##]", "CREATE USER [##MS_SSISServerCleanupJobUser##]", "sp_add_jobschedule",
 	} {
 		at := strings.Index(full[last:], want)
@@ -165,6 +167,28 @@ func TestSSISCreateCatalogScript(t *testing.T) {
 	plain := script(CreateSSISCatalogRequest{Password: "x"})
 	if strings.Contains(plain, "sp_configure") || !strings.Contains(plain, "CLR integration is off") || strings.Contains(plain, "'startup', 'on'") {
 		t.Errorf("without EnableCLR and RunAtStartup:\n%s", plain)
+	}
+}
+
+// A cancelled change of algorithm or drop never reaches its batch's CATCH, so
+// SSISDB has to be put back from here.
+func TestSSISCutShortLeavesNoSingleUser(t *testing.T) {
+	for name, write := range map[string]func(*SSISCatalog, context.Context) error{
+		"encryption": func(c *SSISCatalog, ctx context.Context) error {
+			return c.Alter(ctx, SSISCatalogChanges{EncryptionAlgorithm: new("AES_128")})
+		},
+		"drop": (*SSISCatalog).Drop,
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := detServer(t).IntegrationServices().CatalogRef()
+			if err := write(c, detCancelOn(t, "SET SINGLE_USER")); err == nil {
+				t.Fatal("no error from a cancelled write")
+			}
+			stmts := detLog.statements()
+			if last := stmts[len(stmts)-1]; last != "ALTER DATABASE [SSISDB] SET MULTI_USER" {
+				t.Errorf("last statement is %q, want SSISDB put back to MULTI_USER", last)
+			}
+		})
 	}
 }
 

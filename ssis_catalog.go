@@ -355,7 +355,9 @@ func (c *SSISCatalog) Alter(ctx context.Context, ch SSISCatalogChanges) error {
 	if v := ch.EncryptionAlgorithm; v != nil {
 		// From master: a session that is in SSISDB when it goes back to
 		// MULTI_USER could be the one that holds it. The CATCH puts the
-		// database back whatever the change did.
+		// database back whatever the change did, unless the batch was cut short.
+		c.server.releaseIdle(ctx)
+		mode := c.server.accessModeBefore(ctx, SSISCatalogName)
 		if _, err := c.server.exec(ctx, `ALTER DATABASE [SSISDB] SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
 BEGIN TRY
     EXEC [SSISDB].catalog.configure_catalog @property_name = N'ENCRYPTION_ALGORITHM', @property_value = `+QuoteLiteral(*v)+`;
@@ -366,7 +368,12 @@ BEGIN CATCH
     ALTER DATABASE [SSISDB] SET MULTI_USER;
     THROW;
 END CATCH;`); err != nil {
-			return fmt.Errorf("gosmo: %s: %w", what, err)
+			cutShort := batchCutShort(err)
+			err = fmt.Errorf("gosmo: %s: %w", what, err)
+			if cutShort {
+				err = withRepair(err, c.server.restoreAccessMode(ctx, SSISCatalogName, mode))
+			}
+			return err
 		}
 		setIfApplied(ctx, &c.EncryptionAlgorithm, *v)
 	}
@@ -500,7 +507,7 @@ func (is IntegrationServices) CreateCatalog(ctx context.Context, req CreateSSISC
 			if restored {
 				// ctx may be what ended the step.
 				dctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
-				if _, derr := is.server.exec(dctx, ssisDropDatabase); derr == nil {
+				if derr := is.db().Drop(dctx, TerminationRollbackImmediate); derr == nil {
 					done = slicesWithout(done, SSISStepRestore, SSISStepMasterKey)
 				}
 				cancel()
@@ -527,12 +534,6 @@ func slicesWithout(steps []SSISCreateStep, drop ...SSISCreateStep) []SSISCreateS
 	}
 	return out
 }
-
-const ssisDropDatabase = `IF DB_ID(N'SSISDB') IS NOT NULL
-BEGIN
-    ALTER DATABASE [SSISDB] SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
-    DROP DATABASE [SSISDB];
-END`
 
 // createStep runs one step. Each is one batch that finds out for itself what
 // it needs to know, so a script of them runs without gosmo.
@@ -579,6 +580,11 @@ CREATE MASTER KEY ENCRYPTION BY PASSWORD = `+QuoteLiteral(req.Password)+`;`, req
 		err = is.createStartupProcedure(ctx, req.RunAtStartup)
 
 	case SSISStepCleanupLogin:
+		// SSISDB dropped as a plain database leaves the job behind, and a login
+		// that owns a job cannot be dropped (Msg 15170).
+		if _, err = s.DatabaseRef("msdb").exec(ctx, ssisDropMaintenanceJob); err != nil {
+			return err
+		}
 		// The password is made on the server and known to nobody: the login
 		// is disabled, and only owns the maintenance job.
 		if _, err = s.exec(ctx, `IF SUSER_ID(N'`+ssisCleanupLogin+`') IS NOT NULL
@@ -710,7 +716,6 @@ IF SUSER_ID(N'` + ssisAssemblyLogin + `') IS NOT NULL
     DROP LOGIN [` + ssisAssemblyLogin + `];
 IF EXISTS (SELECT 1 FROM sys.asymmetric_keys WHERE name = N'` + ssisAssemblyKey + `')
     DROP ASYMMETRIC KEY [` + ssisAssemblyKey + `];`},
-		{nil, ssisDropDatabase},
 	}
 	for _, step := range steps {
 		var err error
@@ -723,5 +728,5 @@ IF EXISTS (SELECT 1 FROM sys.asymmetric_keys WHERE name = N'` + ssisAssemblyKey 
 			return fmt.Errorf("gosmo: drop the Integration Services catalog: %w", err)
 		}
 	}
-	return nil
+	return c.server.IntegrationServices().db().Drop(ctx, TerminationRollbackImmediate)
 }
