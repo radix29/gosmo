@@ -145,6 +145,7 @@ classDiagram
         +InsertStep(req, stepID) *JobStep
         +MoveStep(stepID, newStepID) error
         +ReorderSteps(order) error
+        +ReorderStepsFrom(steps, order) error
         +Schedules() []*Schedule
         +Alerts() []*JobAlert
         +AddSchedule(req) error

@@ -533,6 +533,19 @@ func (j *Job) ReorderSteps(ctx context.Context, order func(n int) []int) error {
 	if err != nil {
 		return err
 	}
+	return j.ReorderStepsFrom(ctx, steps, order)
+}
+
+// ReorderStepsFrom is ReorderSteps with the job's steps given, not read: all of
+// them, in order, as they stand when the reorder runs, since a moved step is put
+// back from its entry here. It is the form under WithScript after other step
+// writes were collected, which the server, having run none of them, does not show.
+func (j *Job) ReorderStepsFrom(ctx context.Context, steps []*JobStep, order func(n int) []int) error {
+	for i, s := range steps {
+		if s.StepID != i+1 {
+			return invalidf("gosmo: reorder steps of job %q: step %q is numbered %d at position %d", j.Name, s.Name, s.StepID, i+1)
+		}
+	}
 	want := order(len(steps))
 	if err := checkReorder(want, len(steps)); err != nil {
 		return fmt.Errorf("gosmo: reorder steps of job %q: %w", j.Name, err)
@@ -583,14 +596,23 @@ func (j *Job) ReorderSteps(ctx context.Context, order func(n int) []int) error {
 	for i, id := range current {
 		position[id] = i + 1
 	}
+	// A reference naming no step of the job is legal in msdb, which only warns
+	// (Msg 14236), and keeps its number: 0 is refused (Msg 14235), and with it the
+	// whole reorder.
+	moved := func(id int) int {
+		if to, ok := position[id]; ok {
+			return to
+		}
+		return id
+	}
 	for _, id := range current {
 		s := byID[id]
 		if s.OnSuccessAction != goToStepAction && s.OnFailAction != goToStepAction {
 			continue
 		}
 		stmts = append(stmts, setFlowStmt(job, position[id],
-			s.OnSuccessAction, position[s.OnSuccessStepID],
-			s.OnFailAction, position[s.OnFailStepID]))
+			s.OnSuccessAction, moved(s.OnSuccessStepID),
+			s.OnFailAction, moved(s.OnFailStepID)))
 	}
 
 	if len(stmts) == 0 {

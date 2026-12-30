@@ -1822,6 +1822,8 @@ the state between a step's delete and its re-insert — where the step exists
 nowhere but in gosmo's memory. The step listing that decides the order is
 read outside that transaction, so a concurrent edit of the same job is still
 last-writer-wins: the batch makes the reorder atomic, not serializable.
+Under `WithScript`, after other step writes were collected, that listing is
+stale: `ReorderStepsFrom` takes the steps from the caller instead.
 
 `Job.CurrentState` is Agent's own `job_state`, read from
 `xp_sqlagent_enum_jobs` — the value SSMS's Job Activity Monitor displays.

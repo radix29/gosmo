@@ -347,3 +347,40 @@ func TestReorderStepsKeepsAHiddenProxy(t *testing.T) {
 		}
 	}
 }
+
+// TestReorderKeepsAReferenceThatNamesNoStep: msdb stores a "go to step 9" in a job
+// of three with a warning, and refuses the 0 an unmapped number would become
+// (Msg 14235), rolling the reorder back.
+func TestReorderKeepsAReferenceThatNamesNoStep(t *testing.T) {
+	steps := plainSteps(3)
+	steps[0].OnSuccessAction, steps[0].OnSuccessStepID = 4, 9
+	j := captureJob(t, steps...)
+	if err := j.ReorderSteps(t.Context(), reverseOrder); err != nil {
+		t.Fatal(err)
+	}
+	batch := captured.find("sp_delete_jobstep")
+	if want := "@step_id = 3, @on_success_action = 4, @on_success_step_id = 9"; !strings.Contains(batch, want) {
+		t.Errorf("no %q in:\n%s", want, batch)
+	}
+}
+
+// TestReorderStepsFromUsesTheStepsGiven: a moved step goes back as the caller has
+// it, not as the server does, and a list that is not the job's 1..n is refused.
+func TestReorderStepsFromUsesTheStepsGiven(t *testing.T) {
+	j := captureJob(t, plainSteps(3)...)
+	given := plainSteps(2)
+	given[0].StepID, given[1].StepID = 1, 2
+	given[1].Command = "SELECT 'edited'"
+	ctx, script := WithScript(t.Context())
+	if err := j.ReorderStepsFrom(ctx, given, reverseOrder); err != nil {
+		t.Fatal(err)
+	}
+	batch := script.String()
+	if !strings.Contains(batch, "SELECT ''edited''") {
+		t.Errorf("the given definition was not written:\n%s", batch)
+	}
+	given[0].StepID = 2
+	if err := j.ReorderStepsFrom(t.Context(), given, reverseOrder); err == nil {
+		t.Error("steps numbered 2, 2 were accepted")
+	}
+}
