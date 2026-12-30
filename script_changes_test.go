@@ -133,7 +133,9 @@ func scriptChangeArgs(t *testing.T) map[string][]any {
 		"Job.InsertStep":                                       {step, 1},
 		"Job.MoveStep":                                         {1, 2},
 		"Job.ReorderSteps":                                     {reverseOrder},
+		"Job.ReorderStepsFrom":                                 {[]*JobStep{{StepID: 1, Name: "a"}, {StepID: 2, Name: "b"}}, reverseOrder},
 		"JobStep.Alter":                                        {step},
+		"JobStep.Redefine":                                     {step},
 		"Login.ChangePassword":                                 {scriptTestSecret, ChangePasswordOptions{}},
 		"Login.MapToDatabase":                                  {"Sales", "u", ""},
 		"Login.UnmapFromDatabase":                              {"Sales"},
@@ -225,9 +227,10 @@ var scriptReads = map[string]func(*testing.T) *Server{
 	"EventSession.Alter": func(t *testing.T) *Server {
 		return policyServer(t, eventSessionRows(false)...)
 	},
-	"Job.MoveStep":        scriptStepsServer,
-	"Job.ReorderSteps":    scriptStepsServer,
-	"Login.MapToDatabase": mapServer,
+	"Job.MoveStep":         scriptStepsServer,
+	"Job.ReorderSteps":     scriptStepsServer,
+	"Job.ReorderStepsFrom": scriptStepsServer,
+	"Login.MapToDatabase":  mapServer,
 	"Login.UnmapFromDatabase": func(t *testing.T) *Server {
 		s := mapServer(t)
 		mapLog.sids["h"] = mapTestSID
@@ -295,7 +298,11 @@ func scriptHandles(s *Server) map[string]reflect.Value {
 			}
 			var args []reflect.Value
 			for in := range mt.Ins() {
-				args = append(args, reflect.ValueOf("h").Convert(in))
+				arg := scriptArg(in) // a step's number
+				if in.Kind() == reflect.String {
+					arg = reflect.ValueOf("h").Convert(in)
+				}
+				args = append(args, arg)
 			}
 			h := method.Call(args)[0]
 			name := reflect.Indirect(h).Type().Name()

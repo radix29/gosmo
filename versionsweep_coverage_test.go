@@ -397,6 +397,7 @@ var sweepMustCall = []string{
 	"Server.BackupDeviceByName",
 	"Server.BackupHistory",
 	"Server.BlockedRequests",
+	"Server.AgentProxies",
 	"Server.Categories",
 	"Server.CategoryByName",
 	"Server.ConfigurationByName",

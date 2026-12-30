@@ -1696,7 +1696,8 @@ those types addresses its object by name, so a handle is enough to keep
 operating on one you already know exists; the `...ByName` form is what
 queries `msdb` and populates the cached fields. Schedules are the exception:
 their names are not unique, so a schedule with an ID is addressed by it
-(see Shared schedules below) and only a `ScheduleRef` falls back to its name. `WithScript` intercepts
+(see Shared schedules below) and only a `ScheduleRef` falls back to its name. A
+job step is addressed by number: `job.StepRef(stepID)`. `WithScript` intercepts
 writes only, so a `...ByName` read under it still reaches the server; the
 handle is what `CreateJob`/`CreateAlert`/`CreateOperator`/`CreateSchedule`
 return there, since an object whose `CREATE` was only collected is not in
@@ -1782,6 +1783,10 @@ steps, _ := job.Steps(ctx)
 steps[0].Alter(ctx, gosmo.JobStepDefinition{ /* ... */ })
 steps[0].Drop(ctx)
 
+// Change a step's type or the proxy it runs under: Redefine writes every field.
+proxies, _ := srv.AgentProxies(ctx, "PowerShell")
+steps[1].Redefine(ctx, gosmo.JobStepDefinition{ /* ... */ ProxyName: proxies[0].Name})
+
 // Reorder them: insert at a position, move one step, or reorder the lot.
 job.InsertStep(ctx, gosmo.JobStepDefinition{ /* ... */ }, 2)
 job.MoveStep(ctx, 3, 1)
@@ -1817,6 +1822,8 @@ the state between a step's delete and its re-insert — where the step exists
 nowhere but in gosmo's memory. The step listing that decides the order is
 read outside that transaction, so a concurrent edit of the same job is still
 last-writer-wins: the batch makes the reorder atomic, not serializable.
+Under `WithScript`, after other step writes were collected, that listing is
+stale: `ReorderStepsFrom` takes the steps from the caller instead.
 
 `Job.CurrentState` is Agent's own `job_state`, read from
 `xp_sqlagent_enum_jobs` — the value SSMS's Job Activity Monitor displays.
@@ -1838,7 +1845,8 @@ apply msdb's visibility (SQLAgentUserRole its own jobs, Reader and Operator
 every one). `sp_help_job` itself cannot be captured — it nests an
 `INSERT ... EXECUTE` of its own — hence `sp_help_jobserver` per job for the
 last run. A non-sysadmin's step reads no `additional_parameters`, and no proxy
-name the login is not granted (`JobStep.ProxyName`).
+name the login is not granted: `JobStep.HasHiddenProxy` tells such a step from one
+with no proxy, and `ReorderSteps` puts it back by `ProxyID`.
 
 `JobStepDefinition`'s two string fields read an empty value differently, because
 msdb does: an empty `Database` means "leave the step's database alone"

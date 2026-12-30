@@ -183,6 +183,7 @@ func sweepServerReads(sw *sweep, srv *Server, d *Database) {
 	})
 
 	// Agent.
+	sw.call("Server.AgentProxies", func() error { return errOnly(srv.AgentProxies(ctx, "CmdExec")) })
 	sw.call("Server.Categories", func() error { return errOnly(srv.Categories(ctx, CategoryClassJob)) })
 	sw.call("Server.CategoryByName", func() error { return errOnly(srv.CategoryByName(ctx, CategoryClassJob, "[Uncategorized (Local)]")) })
 	sw.call("Server.JobHistory", func() error { return errOnly(srv.JobHistory(ctx, 5)) })

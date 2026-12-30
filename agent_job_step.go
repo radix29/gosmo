@@ -17,13 +17,13 @@ import (
 // rather than reported as an id: an id means nothing to a caller, and a move
 // that re-adds a step has to pass @proxy_name back.
 const stepColumns = `
-SELECT s.step_id, s.step_name, s.subsystem, s.command, ISNULL(s.database_name, ''),
+SELECT s.step_id, s.step_name, s.subsystem, ISNULL(s.command, ''), ISNULL(s.database_name, ''),
        s.on_success_action, s.on_success_step_id, s.on_fail_action, s.on_fail_step_id,
        s.last_run_outcome, s.last_run_date, s.last_run_time, s.last_run_duration,
        s.retry_attempts, s.retry_interval, ISNULL(s.output_file_name, ''), s.flags,
        ISNULL(p.name, ''), ISNULL(s.additional_parameters, ''),
        ISNULL(s.cmdexec_success_code, 0), ISNULL(s.server, ''),
-       ISNULL(s.database_user_name, ''), ISNULL(s.os_run_priority, 0)`
+       ISNULL(s.database_user_name, ''), ISNULL(s.os_run_priority, 0), ISNULL(s.proxy_id, 0)`
 
 // stepSelect is a sysadmin's step read; the caller adds the WHERE.
 const stepSelect = stepColumns + `
@@ -70,7 +70,7 @@ func (j *Job) scanStep(scan func(...any) error) (*JobStep, error) {
 		&s.LastRunOutcome, &lastRunDate, &lastRunTime, &s.LastRunDuration,
 		&s.RetryAttempts, &s.RetryInterval, &s.OutputFileName, &s.Flags,
 		&s.ProxyName, &s.AdditionalParameters, &s.CmdExecSuccessCode,
-		&s.Server, &s.DatabaseUserName, &s.OSRunPriority,
+		&s.Server, &s.DatabaseUserName, &s.OSRunPriority, &s.ProxyID,
 	); err != nil {
 		return nil, err
 	}
@@ -136,15 +136,20 @@ func (j *Job) AddStep(ctx context.Context, req JobStepDefinition) (*JobStep, err
 //
 // The renumbering is msdb's, and it carries every other step's "go to step N"
 // reference with it — verified against SQL Server 2025. sp_delete_jobstep is
-// not symmetrical about this: it follows a reference to a later step but
-// resets one to the step deleted, which is why ReorderSteps repairs
-// references itself.
+// not symmetrical about this: see JobStep.Drop, which is why ReorderSteps
+// repairs references itself.
 func (j *Job) InsertStep(ctx context.Context, req JobStepDefinition, stepID int) (*JobStep, error) {
 	if stepID < 1 {
 		return nil, invalidf("gosmo: insert step %q into job %q: step id must be 1 or more", req.Name, j.Name)
 	}
 	return j.addStepAt(ctx, req, stepID)
 }
+
+// StepRef returns a lookup-free handle on the step numbered stepID: no query
+// runs, and every field but StepID stays zero. The writes on *JobStep address
+// the step by number, so it is the form for a step just added or renumbered,
+// and for one whose add WithScript only collected.
+func (j *Job) StepRef(stepID int) *JobStep { return &JobStep{job: j, StepID: stepID} }
 
 // stepExtraArgs renders the parameters both sp_add_jobstep and
 // sp_update_jobstep take and that a plain edit leaves alone: the ones a move
@@ -155,6 +160,8 @@ func stepExtraArgs(args *boundArgs, req JobStepDefinition) string {
 		req.Flags, req.CmdExecSuccessCode, req.OSRunPriority)
 	if req.ProxyName != "" {
 		q += ", @proxy_name = " + args.str(req.ProxyName)
+	} else if req.ProxyID != 0 {
+		q += fmt.Sprintf(", @proxy_id = %d", req.ProxyID)
 	}
 	if req.AdditionalParameters != "" {
 		q += ", @additional_parameters = " + args.str(req.AdditionalParameters)
@@ -217,8 +224,25 @@ func addStepStmt(args *boundArgs, job string, req JobStepDefinition, stepID int)
 	return q
 }
 
-// Alter replaces the step's definition via sp_update_jobstep.
+// Alter replaces the step's definition via sp_update_jobstep, leaving the fields
+// from JobStepDefinition.Flags on as stored; Redefine writes those too.
 func (s *JobStep) Alter(ctx context.Context, req JobStepDefinition) error {
+	return s.alter(ctx, req, false)
+}
+
+// Redefine is Alter with every field of req written, the ones Alter leaves
+// alone included, so an empty ProxyName with a zero ProxyID takes the step off its
+// proxy and back to the Agent service account. Only an empty Database still means "keep".
+//
+// It is the form for changing a step's Subsystem, which msdb checks together
+// with the step's proxy and flags: a proxy not active for the new subsystem is
+// refused, and so are flags 4 outside TSQL and 64 outside CmdExec. Start req
+// from the step as read, or its flags, run-as user and priority reset.
+func (s *JobStep) Redefine(ctx context.Context, req JobStepDefinition) error {
+	return s.alter(ctx, req, true)
+}
+
+func (s *JobStep) alter(ctx context.Context, req JobStepDefinition, all bool) error {
 	// Same guard as Job.AddStep: sp_update_jobstep rejects an empty
 	// @step_name with a server-side error, and the local field writes at the
 	// end of this method would otherwise blank out s.Name on the way past.
@@ -254,6 +278,20 @@ func (s *JobStep) Alter(ctx context.Context, req JobStepDefinition) error {
 	// form actually clears the step's output file instead of silently keeping
 	// the old path while the JobStep claimed it was gone.
 	q += ", @output_file_name = " + args.str(req.OutputFileName)
+	if all {
+		// Sent empty as well, unlike stepExtraArgs: on an update N'' is what
+		// clears each of these (sp_update_jobstep, 17.0).
+		q += fmt.Sprintf(", @flags = %d, @cmdexec_success_code = %d, @os_run_priority = %d",
+			req.Flags, req.CmdExecSuccessCode, req.OSRunPriority)
+		if req.ProxyName == "" && req.ProxyID != 0 {
+			q += fmt.Sprintf(", @proxy_id = %d", req.ProxyID)
+		} else {
+			q += ", @proxy_name = " + args.str(req.ProxyName)
+		}
+		q += ", @additional_parameters = " + args.str(req.AdditionalParameters) +
+			", @server = " + args.str(req.Server) +
+			", @database_user_name = " + args.str(req.DatabaseUserName)
+	}
 	if _, err := s.job.server.exec(ctx, q, args.vals...); err != nil {
 		return fmt.Errorf("gosmo: alter step %q of job %q: %w", req.Name, s.job.Name, err)
 	}
@@ -269,6 +307,14 @@ func (s *JobStep) Alter(ctx context.Context, req JobStepDefinition) error {
 		s.OnFailAction, s.OnFailStepID = req.OnFailAction, req.OnFailStepID
 		s.RetryAttempts, s.RetryInterval = req.RetryAttempts, req.RetryInterval
 		s.OutputFileName = req.OutputFileName
+		if all {
+			s.Flags, s.CmdExecSuccessCode, s.OSRunPriority = req.Flags, req.CmdExecSuccessCode, req.OSRunPriority
+			if req.ProxyName == "" || req.ProxyName != s.ProxyName {
+				s.ProxyName, s.ProxyID = req.ProxyName, req.ProxyID
+			}
+			s.AdditionalParameters = req.AdditionalParameters
+			s.Server, s.DatabaseUserName = req.Server, req.DatabaseUserName
+		}
 	}
 	return nil
 }
@@ -278,6 +324,12 @@ func (s *JobStep) Alter(ctx context.Context, req JobStepDefinition) error {
 // The step is addressed by its number, which is what sp_delete_jobstep takes:
 // a *JobStep is a snapshot, and its StepID is only current until something
 // renumbers the job.
+//
+// The procedure renumbers the other steps' "go to step N" references, but
+// turns one to the deleted step into a quit — and one to the step after it
+// too: it subtracts first and then clears whatever equals the deleted number
+// (SQL Server 2025). A caller keeping that reference writes it back with
+// SetFlow. The job's start step is not renumbered.
 func (s *JobStep) Drop(ctx context.Context) error {
 	return s.job.deleteStepAt(ctx, s.StepID)
 }
@@ -338,10 +390,14 @@ type JobStep struct {
 	// (the Agent service account). Resolved from sysjobsteps.proxy_id. For a
 	// login without sysadmin it is resolved through sp_help_proxy, which
 	// shows SQLAgentUserRole and Reader members only the proxies granted to
-	// them, so a step under any other proxy reads "" too. Such a login cannot
-	// edit those steps either: only an owner's own jobs are its to change,
-	// and an owner's steps can only use the proxies granted to it.
+	// them, so a step under any other proxy reads "" too, its ProxyID still
+	// set (HasHiddenProxy): another owner's step, or its own after the grant
+	// was revoked.
 	ProxyName string
+	// ProxyID is sysjobsteps.proxy_id, 0 for none, whatever the login may
+	// see of the proxy. Zero too after a Redefine on to another ProxyName,
+	// until the step is read again.
+	ProxyID int
 	// AdditionalParameters is sysjobsteps.additional_parameters, used by
 	// some subsystems and left empty by TSQL steps. A login without sysadmin
 	// always reads "": sp_help_jobstep, its only route to the steps, does not
@@ -359,6 +415,10 @@ type JobStep struct {
 	// OSRunPriority is the process priority for a CmdExec step.
 	OSRunPriority int
 }
+
+// HasHiddenProxy reports whether the step runs under a proxy whose name the login
+// may not see. ProxyName alone reads as no proxy then.
+func (s *JobStep) HasHiddenProxy() bool { return s.ProxyID != 0 && s.ProxyName == "" }
 
 // SetFlow changes only the step's control flow — what happens after it
 // succeeds or fails — leaving its command, proxy, flags and everything else
@@ -417,9 +477,9 @@ const goToNextStepAction = 3
 //
 // "Go to step N" references follow the steps they name. sp_add_jobstep
 // remaps them on insert, and sp_delete_jobstep remaps a reference to a later
-// step, but it resets a reference to the deleted step itself — on success to
-// "quit with success", on failure to "quit with failure" — silently (read
-// from msdb's procedure text, SQL Server 2025). So every reference is written
+// step, but it resets a reference to the deleted step or the one after it — on
+// success to "quit with success", on failure to "quit with failure" — silently
+// (see JobStep.Drop). So every reference is written
 // back afterwards from the pre-move reading, mapped through the move. A
 // reference that pointed at the moved step still points at it; one that
 // pointed at a step the move shifted follows that step.
@@ -473,6 +533,19 @@ func (j *Job) ReorderSteps(ctx context.Context, order func(n int) []int) error {
 	if err != nil {
 		return err
 	}
+	return j.ReorderStepsFrom(ctx, steps, order)
+}
+
+// ReorderStepsFrom is ReorderSteps with the job's steps given, not read: all of
+// them, in order, as they stand when the reorder runs, since a moved step is put
+// back from its entry here. It is the form under WithScript after other step
+// writes were collected, which the server, having run none of them, does not show.
+func (j *Job) ReorderStepsFrom(ctx context.Context, steps []*JobStep, order func(n int) []int) error {
+	for i, s := range steps {
+		if s.StepID != i+1 {
+			return invalidf("gosmo: reorder steps of job %q: step %q is numbered %d at position %d", j.Name, s.Name, s.StepID, i+1)
+		}
+	}
 	want := order(len(steps))
 	if err := checkReorder(want, len(steps)); err != nil {
 		return fmt.Errorf("gosmo: reorder steps of job %q: %w", j.Name, err)
@@ -523,14 +596,23 @@ func (j *Job) ReorderSteps(ctx context.Context, order func(n int) []int) error {
 	for i, id := range current {
 		position[id] = i + 1
 	}
+	// A reference naming no step of the job is legal in msdb, which only warns
+	// (Msg 14236), and keeps its number: 0 is refused (Msg 14235), and with it the
+	// whole reorder.
+	moved := func(id int) int {
+		if to, ok := position[id]; ok {
+			return to
+		}
+		return id
+	}
 	for _, id := range current {
 		s := byID[id]
 		if s.OnSuccessAction != goToStepAction && s.OnFailAction != goToStepAction {
 			continue
 		}
 		stmts = append(stmts, setFlowStmt(job, position[id],
-			s.OnSuccessAction, position[s.OnSuccessStepID],
-			s.OnFailAction, position[s.OnFailStepID]))
+			s.OnSuccessAction, moved(s.OnSuccessStepID),
+			s.OnFailAction, moved(s.OnFailStepID)))
 	}
 
 	if len(stmts) == 0 {
@@ -624,17 +706,21 @@ type JobStepDefinition struct {
 	OutputFileName string
 	// Flags is the raw sysjobsteps.flags bitmask.
 	//
-	// This field and the six below it are sent by AddStep and InsertStep,
-	// which create a row and so decide every column of it. Update
+	// This field and the six below it are sent by AddStep, InsertStep and
+	// Redefine, which decide every column of the row. Alter
 	// deliberately does not send them: an omitted sp_update_jobstep
 	// parameter means "leave alone", which is what an edit of the fields a
 	// step form owns should do to a step's proxy, flags and run-as user.
 	Flags int
 	// ProxyName, AdditionalParameters, Server and DatabaseUserName are sent
-	// only when non-empty: msdb reads an omitted parameter as "leave alone"
-	// on an update and "use the default" on an add, while N'' for a proxy or
-	// a user name is an error rather than a clear.
-	ProxyName            string
+	// by an add only when non-empty: an omitted parameter is "use the default"
+	// there, while N'' for a proxy or a user name is an error. Redefine sends
+	// them empty too, which clears them.
+	ProxyName string
+	// ProxyID names the proxy where ProxyName is empty, and is ignored
+	// otherwise: it is how a step with a hidden proxy (JobStep.HasHiddenProxy)
+	// keeps it. msdb refuses one not granted to the job's owner (Msg 14516).
+	ProxyID              int
 	AdditionalParameters string
 	Server               string
 	DatabaseUserName     string
@@ -650,14 +736,16 @@ type JobStepDefinition struct {
 // creates a fresh row — except its flow. A "go to step N" action goes back as
 // "go to the next step", which sp_verify_jobstep accepts at any position, and
 // every step id as 0: the numbers are what the move changes, and the repair
-// pass writes the real action and target once every step is in place.
+// pass writes the real action and target once every step is in place. A hidden
+// proxy goes back by id: by name alone the step would come back without it, and
+// where msdb refuses the id the whole reorder rolls back.
 func reAddRequest(s *JobStep) JobStepDefinition {
 	req := JobStepDefinition{
 		Name: s.Name, Subsystem: s.Subsystem, Command: s.Command, Database: s.Database,
 		OnSuccessAction: s.OnSuccessAction, OnFailAction: s.OnFailAction,
 		RetryAttempts: s.RetryAttempts, RetryInterval: s.RetryInterval,
 		OutputFileName: s.OutputFileName, Flags: s.Flags,
-		ProxyName: s.ProxyName, AdditionalParameters: s.AdditionalParameters,
+		ProxyName: s.ProxyName, ProxyID: s.ProxyID, AdditionalParameters: s.AdditionalParameters,
 		Server: s.Server, DatabaseUserName: s.DatabaseUserName,
 		CmdExecSuccessCode: s.CmdExecSuccessCode, OSRunPriority: s.OSRunPriority,
 	}
