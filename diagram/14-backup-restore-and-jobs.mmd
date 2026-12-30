@@ -193,12 +193,14 @@ classDiagram
         +OutputFileName string
         +Flags int
         +ProxyName string
+        +ProxyID int
         +AdditionalParameters string
         +Server string
         +DatabaseUserName string
         +CmdExecSuccessCode int
         +OSRunPriority int
         +Alter(req) error
+        +HasHiddenProxy() bool
         +Redefine(req) error
         +SetFlow(onSuccess, successStep, onFail, failStep) error
         +Drop() error

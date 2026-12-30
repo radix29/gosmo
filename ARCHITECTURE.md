@@ -1843,7 +1843,8 @@ apply msdb's visibility (SQLAgentUserRole its own jobs, Reader and Operator
 every one). `sp_help_job` itself cannot be captured — it nests an
 `INSERT ... EXECUTE` of its own — hence `sp_help_jobserver` per job for the
 last run. A non-sysadmin's step reads no `additional_parameters`, and no proxy
-name the login is not granted (`JobStep.ProxyName`).
+name the login is not granted: `JobStep.HasHiddenProxy` tells such a step from one
+with no proxy, and `ReorderSteps` puts it back by `ProxyID`.
 
 `JobStepDefinition`'s two string fields read an empty value differently, because
 msdb does: an empty `Database` means "leave the step's database alone"

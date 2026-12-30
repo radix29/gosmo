@@ -12,9 +12,9 @@ import (
 // TestLiveJobStepProxy: AgentProxies lists a proxy for its own subsystem only,
 // to sysadmin and to a SQLAgentUserRole login it is granted to alike, and
 // Redefine moves a step on to it, across subsystems and off it again, which
-// Alter leaves alone.
+// Alter leaves alone. A proxy the login may not see survives a reorder.
 //
-// It creates a credential, a proxy, two logins and a job, and drops them. No
+// It creates a credential, a proxy, two logins and two jobs, and drops them. No
 // step runs, but sp_add_proxy wants the credential's identity to be a Windows
 // account (Msg 14529), so it needs a Windows host.
 func TestLiveJobStepProxy(t *testing.T) {
@@ -28,11 +28,13 @@ func TestLiveJobStepProxy(t *testing.T) {
 		cred    = "gosmo_live_jobproxy_cred"
 		proxy   = "gosmo_live_jobproxy'px"
 		job     = "gosmo_live_jobproxy_job"
+		owned   = "gosmo_live_jobproxy_owned"
 		granted = "gosmo_live_jobproxy_granted"
 		other   = "gosmo_live_jobproxy_other"
 	)
 	cleanup := func() {
 		db.ExecContext(c, "IF EXISTS (SELECT 1 FROM msdb.dbo.sysjobs WHERE name = @p1) EXEC msdb.dbo.sp_delete_job @job_name = @p1", job)
+		db.ExecContext(c, "IF EXISTS (SELECT 1 FROM msdb.dbo.sysjobs WHERE name = @p1) EXEC msdb.dbo.sp_delete_job @job_name = @p1", owned)
 		db.ExecContext(c, "IF EXISTS (SELECT 1 FROM msdb.dbo.sysproxies WHERE name = @p1) EXEC msdb.dbo.sp_delete_proxy @proxy_name = @p1", proxy)
 		db.ExecContext(c, "IF EXISTS (SELECT 1 FROM sys.credentials WHERE name = N'"+cred+"') DROP CREDENTIAL ["+cred+"]")
 		for _, login := range []string{granted, other} {
@@ -132,4 +134,60 @@ func TestLiveJobStepProxy(t *testing.T) {
 	req.Subsystem, req.Command, req.ProxyName, req.CmdExecSuccessCode, req.Flags = "TSQL", "SELECT 2", "", 0, 0
 	redefine("back to TSQL", req)
 	check("back to TSQL", "TSQL", "", 0, 0)
+
+	// The owner loses its grant: the proxy's name is hidden from it, not the
+	// proxy. msdb refuses to put the step back under it, so a move changes
+	// nothing, where it took the step off the proxy; the owner may take it off.
+	oj, err := sa.CreateJob(ctx, CreateJobRequest{Name: owned, OwnerLogin: granted})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range []JobStepDefinition{
+		{Name: "plain", Subsystem: "TSQL", Command: "SELECT 1", OnSuccessAction: 3, OnFailAction: 2},
+		{Name: "proxied", Subsystem: "CmdExec", Command: "dir", OnSuccessAction: 1, OnFailAction: 2, ProxyName: proxy},
+	} {
+		if _, err := oj.AddStep(ctx, d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec("EXEC msdb.dbo.sp_revoke_login_from_proxy @name = @p1, @proxy_name = @p2", granted, proxy)
+	pool := liveOpenAs(t, granted, pass)
+	t.Cleanup(func() { pool.Close() })
+	mine, err := (&Server{db: pool}).JobByName(ctx, owned)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proxied := func() *JobStep {
+		t.Helper()
+		steps, err := mine.Steps(ctx)
+		if err != nil || len(steps) != 2 || steps[0].Name != "plain" || steps[1].Name != "proxied" {
+			t.Fatalf("steps %+v, %v: want the order unchanged", steps, err)
+		}
+		if steps[0].HasHiddenProxy() {
+			t.Error("a step under no proxy has a hidden one")
+		}
+		return steps[1]
+	}
+	hidden := proxied()
+	if !hidden.HasHiddenProxy() {
+		t.Fatalf("proxy %q, id %d: want a hidden one", hidden.ProxyName, hidden.ProxyID)
+	}
+	const refused = "is not allowed for subsystem"
+	if err := mine.ReorderSteps(ctx, func(int) []int { return []int{2, 1} }); err == nil || !strings.Contains(err.Error(), refused) {
+		t.Errorf("reorder: %v, want it refused", err)
+	}
+	if err := hidden.Redefine(ctx, reAddRequest(hidden)); err == nil || !strings.Contains(err.Error(), refused) {
+		t.Errorf("Redefine keeping it: %v, want it refused", err)
+	}
+	if !proxied().HasHiddenProxy() {
+		t.Fatal("a refused write took the step off its proxy")
+	}
+	off := reAddRequest(hidden)
+	off.ProxyID = 0
+	if err := hidden.Redefine(ctx, off); err != nil {
+		t.Fatalf("take it off: %v", err)
+	}
+	if st := proxied(); st.ProxyID != 0 || hidden.ProxyID != 0 {
+		t.Errorf("still under proxy %d, mirrored %d", st.ProxyID, hidden.ProxyID)
+	}
 }

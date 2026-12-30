@@ -33,13 +33,13 @@ func captureJobStartingAt(t *testing.T, start int, steps ...*JobStep) *Job {
 			int64(s.OnFailAction), int64(s.OnFailStepID),
 			int64(0), int64(0), int64(0), int64(0),
 			int64(0), int64(0), "", int64(0),
-			"", "", int64(0), "", "", int64(0),
+			s.ProxyName, "", int64(0), "", "", int64(0), int64(s.ProxyID),
 		}
 	}
-	// 23 named columns, because captureRows defaults to a single one and Scan
+	// 24 named columns, because captureRows defaults to a single one and Scan
 	// then fails before any of this is reached — which the reorder reports as
 	// an error, and a test asserting "nothing was written" passes on.
-	cols := make([]string, 23)
+	cols := make([]string, 24)
 	for i := range cols {
 		cols[i] = "c" + string(rune('a'+i))
 	}
@@ -326,5 +326,24 @@ func TestAtomicBatchShape(t *testing.T) {
 	// same collision bindScriptArgs describes for @p1.
 	if strings.Contains(got, "DECLARE") {
 		t.Errorf("the batch declares a variable, so two of them cannot be scripted together:\n%s", got)
+	}
+}
+
+// A login reads "" for the name of a proxy it may not see. Re-added by name
+// alone, a moved step came back without its proxy and nothing said so.
+func TestReorderStepsKeepsAHiddenProxy(t *testing.T) {
+	for _, tc := range []struct{ name, sent string }{{"", "@proxy_id = 9"}, {"px", "@proxy_name = N'px'"}} {
+		steps := plainSteps(3)
+		for _, s := range steps {
+			s.ProxyName, s.ProxyID = tc.name, 9
+		}
+		if err := captureJob(t, steps...).ReorderSteps(t.Context(), reverseOrder); err != nil {
+			t.Fatal(err)
+		}
+		batch := captured.findBound("sp_delete_jobstep")
+		adds := strings.Count(batch, "sp_add_jobstep")
+		if adds == 0 || strings.Count(batch, tc.sent) != adds || strings.Count(batch, "@proxy_") != adds {
+			t.Errorf("proxy named %q: want %s on each of %d steps in\n%s", tc.name, tc.sent, adds, batch)
+		}
 	}
 }

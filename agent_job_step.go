@@ -23,7 +23,7 @@ SELECT s.step_id, s.step_name, s.subsystem, ISNULL(s.command, ''), ISNULL(s.data
        s.retry_attempts, s.retry_interval, ISNULL(s.output_file_name, ''), s.flags,
        ISNULL(p.name, ''), ISNULL(s.additional_parameters, ''),
        ISNULL(s.cmdexec_success_code, 0), ISNULL(s.server, ''),
-       ISNULL(s.database_user_name, ''), ISNULL(s.os_run_priority, 0)`
+       ISNULL(s.database_user_name, ''), ISNULL(s.os_run_priority, 0), ISNULL(s.proxy_id, 0)`
 
 // stepSelect is a sysadmin's step read; the caller adds the WHERE.
 const stepSelect = stepColumns + `
@@ -70,7 +70,7 @@ func (j *Job) scanStep(scan func(...any) error) (*JobStep, error) {
 		&s.LastRunOutcome, &lastRunDate, &lastRunTime, &s.LastRunDuration,
 		&s.RetryAttempts, &s.RetryInterval, &s.OutputFileName, &s.Flags,
 		&s.ProxyName, &s.AdditionalParameters, &s.CmdExecSuccessCode,
-		&s.Server, &s.DatabaseUserName, &s.OSRunPriority,
+		&s.Server, &s.DatabaseUserName, &s.OSRunPriority, &s.ProxyID,
 	); err != nil {
 		return nil, err
 	}
@@ -160,6 +160,8 @@ func stepExtraArgs(args *boundArgs, req JobStepDefinition) string {
 		req.Flags, req.CmdExecSuccessCode, req.OSRunPriority)
 	if req.ProxyName != "" {
 		q += ", @proxy_name = " + args.str(req.ProxyName)
+	} else if req.ProxyID != 0 {
+		q += fmt.Sprintf(", @proxy_id = %d", req.ProxyID)
 	}
 	if req.AdditionalParameters != "" {
 		q += ", @additional_parameters = " + args.str(req.AdditionalParameters)
@@ -229,8 +231,8 @@ func (s *JobStep) Alter(ctx context.Context, req JobStepDefinition) error {
 }
 
 // Redefine is Alter with every field of req written, the ones Alter leaves
-// alone included, so an empty ProxyName takes the step off its proxy and back to
-// the Agent service account. Only an empty Database still means "keep".
+// alone included, so an empty ProxyName with a zero ProxyID takes the step off its
+// proxy and back to the Agent service account. Only an empty Database still means "keep".
 //
 // It is the form for changing a step's Subsystem, which msdb checks together
 // with the step's proxy and flags: a proxy not active for the new subsystem is
@@ -280,9 +282,13 @@ func (s *JobStep) alter(ctx context.Context, req JobStepDefinition, all bool) er
 		// Sent empty as well, unlike stepExtraArgs: on an update N'' is what
 		// clears each of these (sp_update_jobstep, 17.0).
 		q += fmt.Sprintf(", @flags = %d, @cmdexec_success_code = %d, @os_run_priority = %d",
-			req.Flags, req.CmdExecSuccessCode, req.OSRunPriority) +
-			", @proxy_name = " + args.str(req.ProxyName) +
-			", @additional_parameters = " + args.str(req.AdditionalParameters) +
+			req.Flags, req.CmdExecSuccessCode, req.OSRunPriority)
+		if req.ProxyName == "" && req.ProxyID != 0 {
+			q += fmt.Sprintf(", @proxy_id = %d", req.ProxyID)
+		} else {
+			q += ", @proxy_name = " + args.str(req.ProxyName)
+		}
+		q += ", @additional_parameters = " + args.str(req.AdditionalParameters) +
 			", @server = " + args.str(req.Server) +
 			", @database_user_name = " + args.str(req.DatabaseUserName)
 	}
@@ -303,7 +309,10 @@ func (s *JobStep) alter(ctx context.Context, req JobStepDefinition, all bool) er
 		s.OutputFileName = req.OutputFileName
 		if all {
 			s.Flags, s.CmdExecSuccessCode, s.OSRunPriority = req.Flags, req.CmdExecSuccessCode, req.OSRunPriority
-			s.ProxyName, s.AdditionalParameters = req.ProxyName, req.AdditionalParameters
+			if req.ProxyName == "" || req.ProxyName != s.ProxyName {
+				s.ProxyName, s.ProxyID = req.ProxyName, req.ProxyID
+			}
+			s.AdditionalParameters = req.AdditionalParameters
 			s.Server, s.DatabaseUserName = req.Server, req.DatabaseUserName
 		}
 	}
@@ -381,10 +390,14 @@ type JobStep struct {
 	// (the Agent service account). Resolved from sysjobsteps.proxy_id. For a
 	// login without sysadmin it is resolved through sp_help_proxy, which
 	// shows SQLAgentUserRole and Reader members only the proxies granted to
-	// them, so a step under any other proxy reads "" too. Such a login cannot
-	// edit those steps either: only an owner's own jobs are its to change,
-	// and an owner's steps can only use the proxies granted to it.
+	// them, so a step under any other proxy reads "" too, its ProxyID still
+	// set (HasHiddenProxy): another owner's step, or its own after the grant
+	// was revoked.
 	ProxyName string
+	// ProxyID is sysjobsteps.proxy_id, 0 for none, whatever the login may
+	// see of the proxy. Zero too after a Redefine on to another ProxyName,
+	// until the step is read again.
+	ProxyID int
 	// AdditionalParameters is sysjobsteps.additional_parameters, used by
 	// some subsystems and left empty by TSQL steps. A login without sysadmin
 	// always reads "": sp_help_jobstep, its only route to the steps, does not
@@ -402,6 +415,10 @@ type JobStep struct {
 	// OSRunPriority is the process priority for a CmdExec step.
 	OSRunPriority int
 }
+
+// HasHiddenProxy reports whether the step runs under a proxy whose name the login
+// may not see. ProxyName alone reads as no proxy then.
+func (s *JobStep) HasHiddenProxy() bool { return s.ProxyID != 0 && s.ProxyName == "" }
 
 // SetFlow changes only the step's control flow — what happens after it
 // succeeds or fails — leaving its command, proxy, flags and everything else
@@ -677,7 +694,11 @@ type JobStepDefinition struct {
 	// by an add only when non-empty: an omitted parameter is "use the default"
 	// there, while N'' for a proxy or a user name is an error. Redefine sends
 	// them empty too, which clears them.
-	ProxyName            string
+	ProxyName string
+	// ProxyID names the proxy where ProxyName is empty, and is ignored
+	// otherwise: it is how a step with a hidden proxy (JobStep.HasHiddenProxy)
+	// keeps it. msdb refuses one not granted to the job's owner (Msg 14516).
+	ProxyID              int
 	AdditionalParameters string
 	Server               string
 	DatabaseUserName     string
@@ -693,14 +714,16 @@ type JobStepDefinition struct {
 // creates a fresh row — except its flow. A "go to step N" action goes back as
 // "go to the next step", which sp_verify_jobstep accepts at any position, and
 // every step id as 0: the numbers are what the move changes, and the repair
-// pass writes the real action and target once every step is in place.
+// pass writes the real action and target once every step is in place. A hidden
+// proxy goes back by id: by name alone the step would come back without it, and
+// where msdb refuses the id the whole reorder rolls back.
 func reAddRequest(s *JobStep) JobStepDefinition {
 	req := JobStepDefinition{
 		Name: s.Name, Subsystem: s.Subsystem, Command: s.Command, Database: s.Database,
 		OnSuccessAction: s.OnSuccessAction, OnFailAction: s.OnFailAction,
 		RetryAttempts: s.RetryAttempts, RetryInterval: s.RetryInterval,
 		OutputFileName: s.OutputFileName, Flags: s.Flags,
-		ProxyName: s.ProxyName, AdditionalParameters: s.AdditionalParameters,
+		ProxyName: s.ProxyName, ProxyID: s.ProxyID, AdditionalParameters: s.AdditionalParameters,
 		Server: s.Server, DatabaseUserName: s.DatabaseUserName,
 		CmdExecSuccessCode: s.CmdExecSuccessCode, OSRunPriority: s.OSRunPriority,
 	}
