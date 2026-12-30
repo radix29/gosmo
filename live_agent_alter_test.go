@@ -54,6 +54,25 @@ func TestLiveAgentAlterClearsCategory(t *testing.T) {
 	if err := j.Alter(ctx, JobChanges{Category: new("")}); err != nil {
 		t.Fatalf(`Job.Alter(Category: ""): %v`, err)
 	}
+	// The e-mail operator, then none: clearing it takes the level with it.
+	if _, err := srv.CreateOperator(ctx, CreateOperatorRequest{Name: operatorNam, Enabled: true}); err != nil {
+		t.Fatalf("CreateOperator: %v", err)
+	}
+	for _, op := range []string{operatorNam, ""} {
+		if err := j.Alter(ctx, JobChanges{NotifyLevelEmail: new(NotifyOnFailure), NotifyEmailOperatorName: &op}); err != nil {
+			t.Fatalf("Job.Alter(NotifyEmailOperatorName: %q): %v", op, err)
+		}
+		got, err := srv.JobByName(ctx, jobName)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.NotifyEmailOperatorName != op || (got.NotifyLevelEmail == NotifyNever) != (op == "") || got.NotifyLevelEmail != j.NotifyLevelEmail {
+			t.Errorf("operator %q reads back as %q at level %d, the receiver's %d", op, got.NotifyEmailOperatorName, got.NotifyLevelEmail, j.NotifyLevelEmail)
+		}
+	}
+	if err := srv.OperatorRef(operatorNam).Drop(ctx); err != nil {
+		t.Fatal(err)
+	}
 	if err := j.Rename(ctx, jobRenamed); err != nil {
 		t.Fatalf("Job.Rename: %v", err)
 	}
@@ -106,5 +125,38 @@ func TestLiveAgentAlterClearsCategory(t *testing.T) {
 	}
 	if gotO.Category != o.Category || gotO.EmailAddress != "k2@example.com" {
 		t.Errorf("operator: server category %q email %q, receiver category %q", gotO.Category, gotO.EmailAddress, o.Category)
+	}
+}
+
+// TestLiveAgentOwnerWithoutALogin: an owner that is no server principal still has
+// a name. NETWORK SERVICE stands in for a Windows user who connects through a
+// group; msdb takes both as owners.
+func TestLiveAgentOwnerWithoutALogin(t *testing.T) {
+	db, ctx, done := liveDB(t)
+	defer done()
+	srv := &Server{db: db}
+	const name, owner = "gosmo_live_owner", `NT AUTHORITY\NETWORK SERVICE`
+	var logins int
+	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM sys.server_principals WHERE name = @p1", owner).Scan(&logins); err != nil {
+		t.Fatal(err)
+	}
+	if logins != 0 {
+		t.Skipf("%s has a login here", owner)
+	}
+	j, err := srv.CreateJob(ctx, CreateJobRequest{Name: name, OwnerLogin: owner})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer j.Drop(context.Background())
+	if j.OwnerLoginName != owner {
+		t.Errorf("job owner = %q, want %q", j.OwnerLoginName, owner)
+	}
+	sch, err := srv.CreateSchedule(ctx, CreateScheduleRequest{Name: name, FreqType: FreqDaily, FreqInterval: 1, OwnerLoginName: owner})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sch.Drop(context.Background())
+	if sch.OwnerLoginName != owner {
+		t.Errorf("schedule owner = %q, want %q", sch.OwnerLoginName, owner)
 	}
 }

@@ -281,6 +281,12 @@ func TestLiveHandleWrites(t *testing.T) {
 		if ns, err := a.Notifications(ctx); err != nil || len(ns) != 1 {
 			t.Fatalf("Notifications after Notify = %v, %v; want one", ns, err)
 		}
+		if err := a.SetNotification(ctx, op, NotifyMethodEmail|NotifyMethodPager); err != nil {
+			t.Fatalf("SetNotification: %v", err)
+		}
+		if ns, err := a.Notifications(ctx); err != nil || len(ns) != 1 || ns[0].Method != NotifyMethodEmail|NotifyMethodPager {
+			t.Fatalf("Notifications after SetNotification = %v, %v; want one by e-mail and pager", ns, err)
+		}
 		if err := a.RemoveNotification(ctx, op); err != nil {
 			t.Fatalf("RemoveNotification: %v", err)
 		}

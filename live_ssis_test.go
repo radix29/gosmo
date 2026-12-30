@@ -229,6 +229,13 @@ func TestLiveSSISContent(t *testing.T) {
 	if len(ks) != 2 || ks[1].Name != "Wait.dtsx" || ks[1].Description != "Waits, then succeeds" || !ks[1].EntryPoint {
 		t.Errorf("packages = %+v", ks)
 	}
+	catalogPackages, err := is.Packages(ctx)
+	must("all packages", err)
+	if !slices.ContainsFunc(catalogPackages, func(k *SSISPackage) bool {
+		return k.Name == "Wait.dtsx" && k.Project().Name == p.Name && k.Project().Folder().Name == f.Name
+	}) {
+		t.Errorf("the catalog's packages miss this project's: %+v", catalogPackages)
+	}
 
 	// Environment, one variable of each type and every kind of change.
 	e, err := f.CreateEnvironment(ctx, CreateSSISEnvironmentRequest{Name: "Prod", Description: "d"})

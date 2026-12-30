@@ -113,7 +113,8 @@ const scheduleColumns = `sch.schedule_id, sch.name, sch.enabled, sch.freq_type, 
        CONVERT(nvarchar(36), sch.schedule_uid)`
 
 const scheduleFrom = `FROM   msdb.dbo.sysschedules sch
-LEFT   JOIN master.sys.server_principals l ON l.sid = sch.owner_sid`
+LEFT   JOIN master.sys.server_principals sp ON sp.sid = sch.owner_sid
+OUTER  APPLY (SELECT ISNULL(sp.name, SUSER_SNAME(sch.owner_sid)) AS name) l`
 
 // scheduleProcFrom is scheduleFrom for a login without sysadmin (see
 // agentRead): sysschedules_localserver_view, which shows Reader and Operator

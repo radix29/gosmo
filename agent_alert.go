@@ -98,9 +98,11 @@ const alertColumns = `a.id, a.name, a.enabled, ISNULL(a.event_source,''),
        ISNULL(a.last_occurrence_date,0), ISNULL(a.last_occurrence_time,0),
        ISNULL(a.last_response_date,0), ISNULL(a.last_response_time,0)`
 
+// alertFrom names the response job from sysjobs_view: sysjobs is granted to no
+// Agent role, and joining it refused SQLAgentOperatorRole the whole list.
 const alertFrom = `FROM   msdb.dbo.sysalerts a
 LEFT   JOIN msdb.dbo.syscategories c ON c.category_id = a.category_id
-LEFT   JOIN msdb.dbo.sysjobs j ON j.job_id = a.job_id`
+LEFT   JOIN msdb.dbo.sysjobs_view j ON j.job_id = a.job_id`
 
 // scanAlert scans one row shaped like alertColumns into a new Alert.
 func scanAlert(s *Server, scan func(dest ...any) error) (*Alert, error) {
@@ -301,6 +303,19 @@ func (a *Alert) Notify(ctx context.Context, operatorName string, method Notifica
 		int(method))
 	if _, err := a.server.exec(ctx, q, a.Name, operatorName); err != nil {
 		return fmt.Errorf("gosmo: add notification for alert %q to operator %q: %w", a.Name, operatorName, err)
+	}
+	return nil
+}
+
+// SetNotification replaces how the alert notifies an operator it already
+// notifies, via sp_update_notification: Notify is refused for one (Msg 14261),
+// whatever the methods. method is the whole bitmask, so keep the bits the
+// operator had (Notifications) to add or drop one.
+func (a *Alert) SetNotification(ctx context.Context, operatorName string, method NotificationMethod) error {
+	q := fmt.Sprintf("EXEC msdb.dbo.sp_update_notification @alert_name = @p1, @operator_name = @p2, @notification_method = %d",
+		int(method))
+	if _, err := a.server.exec(ctx, q, a.Name, operatorName); err != nil {
+		return fmt.Errorf("gosmo: set notification for alert %q to operator %q: %w", a.Name, operatorName, err)
 	}
 	return nil
 }

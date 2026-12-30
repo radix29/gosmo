@@ -208,6 +208,9 @@ func TestScriptAgentWrites(t *testing.T) {
 		{"Alert Notify", func(c context.Context) error {
 			return alert().Notify(c, "On'Call", NotifyMethodEmail)
 		}, "EXEC msdb.dbo.sp_add_notification @alert_name = N'Disk''Full', @operator_name = N'On''Call', @notification_method = 1"},
+		{"Alert SetNotification", func(c context.Context) error {
+			return alert().SetNotification(c, "On'Call", NotifyMethodEmail|NotifyMethodPager)
+		}, "EXEC msdb.dbo.sp_update_notification @alert_name = N'Disk''Full', @operator_name = N'On''Call', @notification_method = 3"},
 		{"CreateCategory", func(c context.Context) error {
 			_, err := srv.CreateCategory(c, CreateCategoryRequest{Class: CategoryClassAlert, Name: "Disk'Space"})
 			return err

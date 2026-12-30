@@ -242,12 +242,15 @@ SELECT CONVERT(varchar(36), j.job_id), j.name, ISNULL(j.description,''),
        CASE WHEN ja.start_execution_date IS NOT NULL AND ja.stop_execution_date IS NULL
             THEN 1 ELSE 4 END`
 
-// jobSelect is a sysadmin's job read: jobColumns over msdb's tables. Each
+// jobSelect is a sysadmin's job read: jobColumns over msdb's tables. An owner
+// that is no server principal (a Windows user who connects through a group) is
+// named by SUSER_SNAME. Each
 // caller appends its own ORDER BY or WHERE (see jobRead).
 const jobSelect = jobColumns + `
 FROM   msdb.dbo.sysjobs j
 LEFT   JOIN msdb.dbo.syscategories c ON c.category_id = j.category_id
-LEFT   JOIN master.sys.server_principals l ON l.sid = j.owner_sid
+LEFT   JOIN master.sys.server_principals sp ON sp.sid = j.owner_sid
+OUTER  APPLY (SELECT ISNULL(sp.name, SUSER_SNAME(j.owner_sid)) AS name) l
 LEFT   JOIN msdb.dbo.sysoperators no ON no.id = j.notify_email_operator_id
 LEFT   JOIN msdb.dbo.sysjobactivity ja
        ON  ja.job_id = j.job_id
