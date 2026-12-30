@@ -356,15 +356,23 @@ func (c *SSISCatalog) Alter(ctx context.Context, ch SSISCatalogChanges) error {
 		// From master: a session that is in SSISDB when it goes back to
 		// MULTI_USER could be the one that holds it. The CATCH puts the
 		// database back whatever the change did, unless the batch was cut short.
+		//
+		// The transaction is for that case too: configure_catalog writes its
+		// operation as Running before it opens one of its own, and a cancel left
+		// it so, which refused every later change (Msg 27139). A refused change is
+		// undone by the procedure, so the CATCH commits its Failed operation.
 		c.server.releaseIdle(ctx)
 		mode := c.server.accessModeBefore(ctx, SSISCatalogName)
 		if _, err := c.server.exec(ctx, `ALTER DATABASE [SSISDB] SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
 BEGIN TRY
+    BEGIN TRANSACTION;
     EXEC [SSISDB].catalog.configure_catalog @property_name = N'ENCRYPTION_ALGORITHM', @property_value = `+QuoteLiteral(*v)+`;
+    COMMIT;
     ALTER DATABASE [SSISDB] SET MULTI_USER;
 END TRY
 BEGIN CATCH
-    IF @@TRANCOUNT > 0 ROLLBACK;
+    IF XACT_STATE() = 1 COMMIT;
+    IF XACT_STATE() = -1 ROLLBACK;
     ALTER DATABASE [SSISDB] SET MULTI_USER;
     THROW;
 END CATCH;`); err != nil {
@@ -486,10 +494,10 @@ func (e *SSISCreateError) Unwrap() error { return e.Err }
 // trusts its assembly, and makes the startup procedure, the cleanup login and
 // the maintenance job.
 //
-// The steps cannot be one transaction. A failure after the restore drops the
-// SSISDB this call restored, so that a corrected request can run again, and
-// the *SSISCreateError says what else is left. A database that was there
-// before is never touched: the first step refuses one.
+// The steps cannot be one transaction. A failure after the restore, or a
+// cancel during it, drops the SSISDB this call restored, so that a corrected
+// request can run again, and the *SSISCreateError says what else is left. A
+// database that was there before is never touched: the first step refuses one.
 func (is IntegrationServices) CreateCatalog(ctx context.Context, req CreateSSISCatalogRequest) (*SSISCatalog, error) {
 	if req.Password == "" {
 		return nil, invalidf("gosmo: create the Integration Services catalog: a password is required")
@@ -499,25 +507,54 @@ func (is IntegrationServices) CreateCatalog(ctx context.Context, req CreateSSISC
 	}
 	var done []SSISCreateStep
 	restored := false
+	var restoring string // when the restore began, by the server's clock
 	for _, step := range SSISCreateSteps(req) {
 		if req.Progress != nil && !Scripting(ctx) {
 			req.Progress(step)
 		}
-		if err := is.createStep(ctx, step, req); err != nil {
+		var err error
+		if step == SSISStepRestore && !Scripting(ctx) {
+			err = is.server.queryRowScan(ctx, "SELECT CONVERT(nvarchar(30), GETDATE(), 126)", nil, &restoring)
+		}
+		if err == nil {
+			err = is.createStep(ctx, step, req)
+		}
+		if err != nil {
+			// ctx may be what ended the step.
+			dctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+			if step == SSISStepRestore && restoring != "" && batchCutShort(err) && is.finishRestore(dctx, restoring) {
+				restored, done = true, append(done, step)
+			}
 			if restored {
-				// ctx may be what ended the step.
-				dctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
 				if derr := is.db().Drop(dctx, TerminationRollbackImmediate); derr == nil {
 					done = slicesWithout(done, SSISStepRestore, SSISStepMasterKey)
 				}
-				cancel()
 			}
+			cancel()
 			return nil, &SSISCreateError{Step: step, Err: err, Left: slicesWithout(done, SSISStepCheck)}
 		}
 		restored = restored || step == SSISStepRestore
 		done = append(done, step)
 	}
 	return createdObject(ctx, is.CatalogRef(), func() (*SSISCatalog, error) { return is.Catalog(ctx) })
+}
+
+// finishRestore reports whether a restore cut short, begun at since, left an
+// SSISDB, and readies it to be dropped. A cancelled RESTORE leaves the database
+// RESTORING, and dropping it so leaves its files, which refuse the next restore
+// (probed on 17, 2026-12-30): it is restored to the end first. One created
+// before since is not this call's.
+func (is IntegrationServices) finishRestore(ctx context.Context, since string) bool {
+	var state int
+	if err := is.server.queryRowScan(ctx, "SELECT state FROM sys.databases WHERE name = @p1 AND create_date >= CONVERT(datetime, @p2, 126)",
+		[]any{SSISCatalogName, since}, &state); err != nil {
+		return false
+	}
+	if state != 0 {
+		// Best effort: the drop is still worth it, and reports nothing else.
+		_, _ = is.server.exec(ctx, ssisRestoreBackup+", REPLACE;")
+	}
+	return true
 }
 
 // slicesWithout is steps without the ones in drop.
@@ -534,6 +571,12 @@ func slicesWithout(steps []SSISCreateStep, drop ...SSISCreateStep) []SSISCreateS
 	}
 	return out
 }
+
+// ssisRestoreBackup is a batch restoring SSISDB, left open for more options.
+const ssisRestoreBackup = ssisInstallPath + `DECLARE @backup nvarchar(1100) = @dts + N'` + ssisBackupFile + `',
+    @data nvarchar(1100) = CAST(SERVERPROPERTY('InstanceDefaultDataPath') AS nvarchar(1024)) + N'SSISDB.mdf',
+    @log nvarchar(1100) = CAST(SERVERPROPERTY('InstanceDefaultLogPath') AS nvarchar(1024)) + N'SSISDB.ldf';
+RESTORE DATABASE [SSISDB] FROM DISK = @backup WITH MOVE N'data' TO @data, MOVE N'log' TO @log`
 
 // createStep runs one step. Each is one batch that finds out for itself what
 // it needs to know, so a script of them runs without gosmo.
@@ -560,10 +603,7 @@ IF DB_ID(N'SSISDB') IS NOT NULL
 
 	case SSISStepRestore:
 		// No REPLACE: a file already there belongs to something else.
-		_, err = s.exec(ctx, ssisInstallPath+`DECLARE @backup nvarchar(1100) = @dts + N'`+ssisBackupFile+`',
-    @data nvarchar(1100) = CAST(SERVERPROPERTY('InstanceDefaultDataPath') AS nvarchar(1024)) + N'SSISDB.mdf',
-    @log nvarchar(1100) = CAST(SERVERPROPERTY('InstanceDefaultLogPath') AS nvarchar(1024)) + N'SSISDB.ldf';
-RESTORE DATABASE [SSISDB] FROM DISK = @backup WITH MOVE N'data' TO @data, MOVE N'log' TO @log;
+		_, err = s.exec(ctx, ssisRestoreBackup+`;
 IF EXISTS (SELECT 1 FROM sys.databases WHERE name = N'SSISDB' AND is_read_only = 1)
     ALTER DATABASE [SSISDB] SET READ_WRITE WITH ROLLBACK IMMEDIATE;`)
 
