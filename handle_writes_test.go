@@ -2,6 +2,7 @@ package gosmo
 
 import (
 	"context"
+	"strings"
 	"testing"
 )
 
@@ -83,6 +84,14 @@ func TestScriptedStepAddsReturnAHandle(t *testing.T) {
 	}
 	if inserted.job != j || inserted.Name != "b" || inserted.StepID != 1 {
 		t.Errorf("InsertStep handle = %+v, want step \"b\" of the job at 1", inserted)
+	}
+	// A StepRef writes to the number it was given, needing no step to exist.
+	flowCtx, flow := WithScript(context.Background())
+	if err := j.StepRef(3).SetFlow(flowCtx, 4, 1, 2, 0); err != nil {
+		t.Fatalf("SetFlow: %v", err)
+	}
+	if e := flow.Entries(); len(e) != 1 || !strings.Contains(e[0].SQL, "@job_name = N'Nightly', @step_id = 3, @on_success_action = 4, @on_success_step_id = 1") {
+		t.Errorf("StepRef(3).SetFlow scripted %+v", e)
 	}
 	if script.Len() != 2 || len(script.Entries()) != 2 {
 		t.Errorf("Len() = %d, Entries() = %d, want 2 and 2", script.Len(), len(script.Entries()))

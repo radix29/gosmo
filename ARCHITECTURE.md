@@ -1696,7 +1696,8 @@ those types addresses its object by name, so a handle is enough to keep
 operating on one you already know exists; the `...ByName` form is what
 queries `msdb` and populates the cached fields. Schedules are the exception:
 their names are not unique, so a schedule with an ID is addressed by it
-(see Shared schedules below) and only a `ScheduleRef` falls back to its name. `WithScript` intercepts
+(see Shared schedules below) and only a `ScheduleRef` falls back to its name. A
+job step is addressed by number: `job.StepRef(stepID)`. `WithScript` intercepts
 writes only, so a `...ByName` read under it still reaches the server; the
 handle is what `CreateJob`/`CreateAlert`/`CreateOperator`/`CreateSchedule`
 return there, since an object whose `CREATE` was only collected is not in

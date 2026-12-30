@@ -295,7 +295,11 @@ func scriptHandles(s *Server) map[string]reflect.Value {
 			}
 			var args []reflect.Value
 			for in := range mt.Ins() {
-				args = append(args, reflect.ValueOf("h").Convert(in))
+				arg := scriptArg(in) // a step's number
+				if in.Kind() == reflect.String {
+					arg = reflect.ValueOf("h").Convert(in)
+				}
+				args = append(args, arg)
 			}
 			h := method.Call(args)[0]
 			name := reflect.Indirect(h).Type().Name()

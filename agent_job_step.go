@@ -17,7 +17,7 @@ import (
 // rather than reported as an id: an id means nothing to a caller, and a move
 // that re-adds a step has to pass @proxy_name back.
 const stepColumns = `
-SELECT s.step_id, s.step_name, s.subsystem, s.command, ISNULL(s.database_name, ''),
+SELECT s.step_id, s.step_name, s.subsystem, ISNULL(s.command, ''), ISNULL(s.database_name, ''),
        s.on_success_action, s.on_success_step_id, s.on_fail_action, s.on_fail_step_id,
        s.last_run_outcome, s.last_run_date, s.last_run_time, s.last_run_duration,
        s.retry_attempts, s.retry_interval, ISNULL(s.output_file_name, ''), s.flags,
@@ -136,15 +136,20 @@ func (j *Job) AddStep(ctx context.Context, req JobStepDefinition) (*JobStep, err
 //
 // The renumbering is msdb's, and it carries every other step's "go to step N"
 // reference with it — verified against SQL Server 2025. sp_delete_jobstep is
-// not symmetrical about this: it follows a reference to a later step but
-// resets one to the step deleted, which is why ReorderSteps repairs
-// references itself.
+// not symmetrical about this: see JobStep.Drop, which is why ReorderSteps
+// repairs references itself.
 func (j *Job) InsertStep(ctx context.Context, req JobStepDefinition, stepID int) (*JobStep, error) {
 	if stepID < 1 {
 		return nil, invalidf("gosmo: insert step %q into job %q: step id must be 1 or more", req.Name, j.Name)
 	}
 	return j.addStepAt(ctx, req, stepID)
 }
+
+// StepRef returns a lookup-free handle on the step numbered stepID: no query
+// runs, and every field but StepID stays zero. The writes on *JobStep address
+// the step by number, so it is the form for a step just added or renumbered,
+// and for one whose add WithScript only collected.
+func (j *Job) StepRef(stepID int) *JobStep { return &JobStep{job: j, StepID: stepID} }
 
 // stepExtraArgs renders the parameters both sp_add_jobstep and
 // sp_update_jobstep take and that a plain edit leaves alone: the ones a move
@@ -278,6 +283,12 @@ func (s *JobStep) Alter(ctx context.Context, req JobStepDefinition) error {
 // The step is addressed by its number, which is what sp_delete_jobstep takes:
 // a *JobStep is a snapshot, and its StepID is only current until something
 // renumbers the job.
+//
+// The procedure renumbers the other steps' "go to step N" references, but
+// turns one to the deleted step into a quit — and one to the step after it
+// too: it subtracts first and then clears whatever equals the deleted number
+// (SQL Server 2025). A caller keeping that reference writes it back with
+// SetFlow. The job's start step is not renumbered.
 func (s *JobStep) Drop(ctx context.Context) error {
 	return s.job.deleteStepAt(ctx, s.StepID)
 }
@@ -417,9 +428,9 @@ const goToNextStepAction = 3
 //
 // "Go to step N" references follow the steps they name. sp_add_jobstep
 // remaps them on insert, and sp_delete_jobstep remaps a reference to a later
-// step, but it resets a reference to the deleted step itself — on success to
-// "quit with success", on failure to "quit with failure" — silently (read
-// from msdb's procedure text, SQL Server 2025). So every reference is written
+// step, but it resets a reference to the deleted step or the one after it — on
+// success to "quit with success", on failure to "quit with failure" — silently
+// (see JobStep.Drop). So every reference is written
 // back afterwards from the pre-move reading, mapped through the move. A
 // reference that pointed at the moved step still points at it; one that
 // pointed at a step the move shifted follows that step.
