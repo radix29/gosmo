@@ -109,6 +109,7 @@ func scriptChangeArgs(t *testing.T) map[string][]any {
 		"Database.CreateColumnMasterKey":                       {CreateColumnMasterKeyRequest{Name: "n", KeyStoreProvider: "p", KeyPath: "k"}},
 		"Database.CreateDatabaseAuditSpecification":            {CreateDatabaseAuditSpecificationRequest{Name: "n", AuditName: "a", Actions: auditAction}},
 		"Database.CreateDatabaseScopedCredential":              {CreateDatabaseScopedCredentialRequest{Name: "n", Identity: "i", Secret: scriptTestSecret}},
+		"Database.CreateExternalDataSource":                    {CreateExternalDataSourceRequest{Name: "n", Location: "https://a.blob.core.windows.net/c"}},
 		"Database.CreateMasterKey":                             {CreateMasterKeyRequest{Password: scriptTestSecret}},
 		"Database.CreatePartitionFunction":                     {CreatePartitionFunctionRequest{Name: "n", InputType: DataTypeInt, Boundaries: []string{"1"}}},
 		"Database.CreatePartitionScheme":                       {CreatePartitionSchemeRequest{Name: "n", Function: "f", FileGroups: []string{"PRIMARY"}}},

@@ -1076,11 +1076,11 @@ and Machine Learning Services' external libraries.
 
 | SSMS folder              | gosmo                                              |
 | ------------------------ | -------------------------------------------------- |
-| External Data Sources    | `db.ExternalDataSources(ctx)` / `db.ExternalDataSourceByName(ctx, name)` / `s.Drop(ctx)` / `db.ExternalDataSourceRef(name).Drop(ctx)` |
+| External Data Sources    | `db.ExternalDataSources(ctx)` / `db.ExternalDataSourceByName(ctx, name)` / `db.CreateExternalDataSource(ctx, gosmo.CreateExternalDataSourceRequest{Name, Location, Type, Credential})` / `s.Drop(ctx)` / `db.ExternalDataSourceRef(name).Drop(ctx)` |
 | External File Formats    | `db.ExternalFileFormats(ctx)` / `db.ExternalFileFormatByName(ctx, name)` / `f.Drop(ctx)` / `db.ExternalFileFormatRef(name).Drop(ctx)` |
 | External Libraries       | `db.ExternalLibraries(ctx)` / `db.ExternalLibraryByName(ctx, name)` / `l.Drop(ctx)` / `db.ExternalLibraryRef(name).Drop(ctx)` |
 
-Read, script and drop only: data sources and file formats have no `ALTER`
+Read, script, drop, and create for a data source: data sources and file formats have no `ALTER`
 that restates them, and `ALTER EXTERNAL LIBRARY` replaces the package
 binary. Version exposure differs per family. Data sources and file formats
 exist on every supported major, with their later columns gated one by one
