@@ -2418,7 +2418,7 @@ dry run) builds the `BulkColumn` itself; the converter is idempotent, so
 values it returned load unchanged. A column the catalog read does not list
 is left to the server.
 
-### Data-tier packages (`dac/dacpac`, `dac/model`, `dac/bcp`)
+### Data-tier packages (`dac`, `dac/dacpac`, `dac/model`, `dac/bcp`)
 
 The container of a DACPAC or BACPAC, read and written without a server or the
 driver: `dacpac.Open` lists the parts and the tables' data files, reads
@@ -2468,6 +2468,10 @@ for {
     v, err := layout.Decode(0, row[0])
 }
 ```
+
+`dac.Inspect(ctx, p)` does all of this to check a package: the checksum, every
+row, every other part to its end. It lists the damage it finds, what of the model is
+not known, and the rows of each table.
 
 ### Execute stored procedures
 
