@@ -271,3 +271,20 @@ func TestCorpusBatches(t *testing.T) {
 		}
 	}
 }
+
+// A line end or a control character that changes in a module is a difference.
+func TestModelDiffNoticesCharacters(t *testing.T) {
+	b, err := ReadPart("../../testdata/packages/17/options.dacpac", "model.xml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range [][2]string{{"SELECT N'a\r\n", "SELECT N'a\n"}, {"c\rd", "c\nd"}, {"&#x1;&#x1F;", "&#x1;"}, {"&#x1;&#x1F;", "&#x2;&#x1F;"}} {
+		if n := bytes.Count(b, []byte(c[0])); n != 1 {
+			t.Fatalf("%q is there %d times", c[0], n)
+		}
+		diff, err := ModelDiff(b, bytes.Replace(b, []byte(c[0]), []byte(c[1]), 1))
+		if err != nil || len(diff) != 2 {
+			t.Errorf("%q to %q: %d differences, %v", c[0], c[1], len(diff), err)
+		}
+	}
+}

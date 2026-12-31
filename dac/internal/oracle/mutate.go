@@ -44,7 +44,7 @@ func Mutations(model []byte) ([][]Mutation, error) {
 		used  = map[string]bool{}
 		stack []open
 		found []Mutation
-		dec   = xml.NewDecoder(bytes.NewReader(model))
+		dec   = xml.NewDecoder(bytes.NewReader(readable(model)))
 	)
 	for {
 		start := dec.InputOffset()

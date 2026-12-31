@@ -42,7 +42,7 @@ var corpus = []struct {
 }{
 	{"empty", 13, true}, {"types", 13, true}, {"names", 13, true}, {"schema", 13, true},
 	{"server", 13, false}, {"fulltext", 14, true}, {"search", 14, false},
-	{"memory", 13, true}, {"unimportable", 13, true},
+	{"memory", 13, true}, {"unimportable", 13, true}, {"options", 13, false},
 }
 
 type liveServer struct {
@@ -265,7 +265,7 @@ func TestLiveRoundTrip(t *testing.T) {
 				if c.exports {
 					err = s.tool.Import(t.Context(), s.Server, bac, copied)
 				} else {
-					err = s.tool.Publish(t.Context(), s.Server, dac, copied)
+					err = s.tool.Publish(t.Context(), s.Server, dac, copied, "ScriptDatabaseCompatibility=True")
 				}
 				if err != nil {
 					t.Fatal(err)

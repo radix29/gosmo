@@ -4,6 +4,7 @@
 |---|---|
 | `corpus/*.sql` | sources of the test databases; `-- @since N` limits a batch to major version N and later |
 | `packages/<13, 14, 17>/` | what Microsoft's sqlpackage made of them on that version |
+| `corpus/options.sql` | the options and attributes the others leave at their defaults |
 | `projects/` | SQL projects, and `build.sh` that builds them on a host with the .NET SDK |
 | `packages/projects/` | the packages built from them |
 
@@ -28,5 +29,5 @@ dac/testdata/projects/build.sh <ssh host>
   server-made history rows.
 
 `dac/internal/oracle/testdata/script_blind_spots.txt` lists what the strict
-script does not notice and only `ModelDiff` does. The lock options of a primary
-key are there because the corpus has them only on memory-optimized tables.
+script does not notice and only `ModelDiff` does. `DoAllowPageLocks` of a
+primary key is there because the corpus has it only on memory-optimized tables.

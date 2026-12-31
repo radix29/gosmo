@@ -2,6 +2,7 @@ package oracle
 
 import (
 	"archive/zip"
+	"bytes"
 	"encoding/xml"
 	"errors"
 	"fmt"
@@ -91,8 +92,21 @@ func ReadPart(file, part string) ([]byte, error) {
 	return b, nil
 }
 
+// controlRef is a control character as Microsoft writes it, against the rules of
+// XML 1.0.
+var controlRef = regexp.MustCompile(`&#x(?:[1-8BCEF]|1[0-9A-F]);`)
+
+// readable makes b fit for encoding/xml, which refuses a controlRef: it becomes
+// text of the same length.
+func readable(b []byte) []byte {
+	return controlRef.ReplaceAllFunc(b, func(ref []byte) []byte { return append([]byte{'~'}, ref[1:]...) })
+}
+
 func parseModel(b []byte) (root, model *node, err error) {
 	root = new(node)
+	// encoding/xml would also read CR LF as LF, and a changed line end in a
+	// module would go unnoticed.
+	b = bytes.ReplaceAll(readable(b), []byte{'\r'}, []byte("\ue00d"))
 	if err := xml.Unmarshal(b, root); err != nil {
 		return nil, nil, fmt.Errorf("oracle: read model.xml: %w", err)
 	}

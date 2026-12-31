@@ -2418,7 +2418,7 @@ dry run) builds the `BulkColumn` itself; the converter is idempotent, so
 values it returned load unchanged. A column the catalog read does not list
 is left to the server.
 
-### Data-tier packages (`dac/dacpac`)
+### Data-tier packages (`dac/dacpac`, `dac/model`)
 
 The container of a DACPAC or BACPAC, read and written without a server or the
 driver: `dacpac.Open` lists the parts and the tables' data files, reads
@@ -2426,6 +2426,23 @@ driver: `dacpac.Open` lists the parts and the tables' data files, reads
 checksum; `dacpac.NewWriter` writes a package that Microsoft's sqlpackage reads,
 taking data files compressed in parallel (`dacpac.Compress`). `dacpac.Limits` and
 the checks in `Open` are for packages from untrusted places.
+
+`model.Read` turns `model.xml` into a graph of elements and `Model.Write` writes it
+back, byte for byte as Microsoft does, elements of unknown types included.
+`model.View[model.Table](e)` gives an element as a struct with its defaults filled
+in, and fails on anything it does not know; `Model.Check` lists all of that at
+once. `Model.Index` follows references.
+
+```go
+r, err := p.OpenModel() // p is a *dacpac.Package
+m, err := model.Read(r)
+for _, e := range m.Elements {
+    if e.Type == "SqlTable" {
+        t, err := model.View[model.Table](e)
+        // t.Name, t.Schema.Name, t.IsMemoryOptimized, t.Columns …
+    }
+}
+```
 
 ### Execute stored procedures
 

@@ -89,7 +89,10 @@ write, drop them; never mutate pre-existing objects.
   (`bindScriptArgs`, `alterModuleDefinition`, `ParseServerAddress`), run
   `go test -run XXX -fuzz FuzzNames -fuzztime 60s -fuzzminimizetime 0`; a
   crasher's `testdata/fuzz/` file stays as the regression seed. A change to
-  `tsql.Spans` also runs `FuzzSpans` in `./tsql`, one to `dac/dacpac` `FuzzOpen` there.
+  `tsql.Spans` also runs `FuzzSpans` in `./tsql`, one to `dac/dacpac` `FuzzOpen` there, one to `dac/model`'s reader `FuzzRead` there.
+- **A field of a `dac/model` view is a name seen in a package**: add what writes it
+  to `dac/testdata/corpus` first (its README has the steps), then run
+  `go test -tags livedb ./dac/model -run TestLiveDefaults`.
 - **`collation_case_tables.go` is generated** (which letters each collation
   pairs ignoring case). Regenerate it against the newest instance with
   `go test -tags livedb . -run TestLiveCaseTables -update-case-tables -livedb '<dsn>'`

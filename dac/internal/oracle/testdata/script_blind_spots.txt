@@ -3,10 +3,8 @@ SqlDatabaseOptions.Collation
 SqlDatabaseOptions.DefaultFullTextLanguage
 SqlDatabaseOptions.DefaultLanguage
 SqlDatabaseOptions.IsTornPageProtectionOn
-SqlDynamicColumnSource
 SqlFilegroup.ContainsMemoryOptimizedData
 SqlLogin.Password
 SqlPrimaryKeyConstraint.DoAllowPageLocks
-SqlPrimaryKeyConstraint.DoAllowRowLocks
 SqlSpatialIndex.Tessellation
 SqlUser.LoginIdentifierScript
