@@ -93,6 +93,9 @@ write, drop them; never mutate pre-existing objects.
 - **A field of a `dac/model` view is a name seen in a package**: add what writes it
   to `dac/testdata/corpus` first (its README has the steps), then run
   `go test -tags livedb ./dac/model -run TestLiveDefaults`.
+- **A change to `dac/ddl` runs `go test -tags livedb ./dac/ddl -run TestLiveCreate`
+  on every version**: Microsoft's sqlpackage reads back what was created. What the
+  corpus lacks goes into `dac/ddl/testdata/extra.sql`.
 - **`collation_case_tables.go` is generated** (which letters each collation
   pairs ignoring case). Regenerate it against the newest instance with
   `go test -tags livedb . -run TestLiveCaseTables -update-case-tables -livedb '<dsn>'`
