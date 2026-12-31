@@ -49,6 +49,8 @@ var notScripted = map[string]string{
 	"Database.ActualPlan":               "returns the plan of the caller's own SQL",
 	"Server.EffectiveServerPermissions": "a read, on a session of its own for EXECUTE AS",
 	"Database.BulkInsert":               "refused: its rows are a TDS stream, not T-SQL",
+	"Database.PrepareBulkInsert":        "refused as BulkInsert is",
+	"BulkLoader.Load":                   "refused as BulkInsert is",
 	"Sequence.NextValue":                "returns the value it takes, which only the server has",
 }
 

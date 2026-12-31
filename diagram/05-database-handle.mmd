@@ -230,6 +230,7 @@ classDiagram
         +ActualPlan(sql) *ExecutionPlan
         +ExecProc(schema, name, params) ProcResult
         +BulkInsert(bc, rows) int64
+        +PrepareBulkInsert(bc) *BulkLoader
     }
 
     class SpaceReport {

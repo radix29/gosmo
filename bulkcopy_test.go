@@ -100,4 +100,35 @@ func TestBulkInsertRefusesUnderWithScript(t *testing.T) {
 	if n != 0 || c.Len() != 0 {
 		t.Errorf("BulkInsert under WithScript copied %d rows and collected %v, want neither", n, c.Entries())
 	}
+	bc := BulkCopy{Schema: "dbo", Table: "t", Columns: []string{"a"}}
+	if _, err := d.PrepareBulkInsert(ctx, bc); !errors.Is(err, ErrUnsupported) {
+		t.Errorf("PrepareBulkInsert under WithScript = %v, want an ErrUnsupported error", err)
+	}
+	l := &BulkLoader{db: d, bc: bc, target: "[dbo].[t]", cols: []BulkColumn{{Name: "a"}}}
+	if _, err := l.Load(ctx, SliceRows([][]any{{1}})); !errors.Is(err, ErrUnsupported) {
+		t.Errorf("Load under WithScript = %v, want an ErrUnsupported error", err)
+	}
+}
+
+// The catalog's own spelling wins, and only the pseudocolumns of a graph table
+// stand for a column with another name.
+func TestIsGraphColumn(t *testing.T) {
+	const id = "0123456789ABCDEF0123456789ABCDEF"
+	for _, c := range []struct {
+		column, pseudo string
+		want           bool
+	}{
+		{"$node_id_" + id, "$node_id", true},
+		{"$edge_id_" + id, "$edge_id", true},
+		{"$from_id_" + id, "$from_id", true},
+		{"$to_id_" + id, "$to_id", true},
+		{"$to_id_" + id, "$from_id", false},
+		{"$node_id_" + id[1:], "$node_id", false},
+		{"$node_id_" + id[1:] + "x", "$node_id", false},
+		{"graph_id_" + id, "graph_id", false},
+	} {
+		if got := isGraphColumn(c.column, c.pseudo); got != c.want {
+			t.Errorf("isGraphColumn(%q, %q) = %v", c.column, c.pseudo, got)
+		}
+	}
 }

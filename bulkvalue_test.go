@@ -453,7 +453,11 @@ func TestBulkLoadConvertsEachValue(t *testing.T) {
 		}
 		defer conn.Close()
 		bc := BulkCopy{Schema: "dbo", Table: "t", Columns: []string{"Qty", "name", "extra"}}
-		return bc.load(ctx, conn, "[dbo].[t]", SliceRows(rows))
+		cols, err := bc.readColumns(ctx, conn, "[dbo].[t]")
+		if err != nil {
+			return 0, err
+		}
+		return bc.load(ctx, conn, "[dbo].[t]", cols, SliceRows(rows))
 	}
 
 	n, err := run([][]any{{7, "café", 300}, {nil, nil, nil}})

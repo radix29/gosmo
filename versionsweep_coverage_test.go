@@ -536,15 +536,17 @@ var sweepElsewhere = map[string]string{
 // with a script nor a read the sweep could make, with why. notScripted has the
 // rest of them.
 var sweepNotReads = map[string]string{
-	"AcquireConn":            "hands the caller a connection",
-	"Connect":                "every live test starts with it or NewServer",
-	"Database.ActualPlan":    "runs the caller's own SQL",
-	"Database.BulkInsert":    "a write",
-	"Database.EstimatedPlan": "compiles the caller's own SQL",
-	"NewServer":              "the sweep starts with it",
-	"PinnedConn.Release":     "gives AcquireConn's connection back",
-	"Sequence.NextValue":     "a write",
-	"StartPlanCapture":       "a SET on the caller's connection",
+	"AcquireConn":                "hands the caller a connection",
+	"Connect":                    "every live test starts with it or NewServer",
+	"Database.ActualPlan":        "runs the caller's own SQL",
+	"BulkLoader.Load":            "a write",
+	"Database.BulkInsert":        "a write",
+	"Database.EstimatedPlan":     "compiles the caller's own SQL",
+	"Database.PrepareBulkInsert": "the first half of a write",
+	"NewServer":                  "the sweep starts with it",
+	"PinnedConn.Release":         "gives AcquireConn's connection back",
+	"Sequence.NextValue":         "a write",
+	"StartPlanCapture":           "a SET on the caller's connection",
 }
 
 // sweepReads is every exported read: whatever sends something to the server

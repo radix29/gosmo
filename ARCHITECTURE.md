@@ -1424,7 +1424,7 @@ standalone script instead. `WithScriptServer(ctx, name)` relabels captures
 issued through a handle on one instance but meant for another — scripting an
 availability group secondary's `JOIN` without connecting to it. Read methods
 are unaffected — only the two exec chokepoints consult the collector. The
-one write that bypasses them is `Database.BulkInsert`: its rows are a TDS
+one write that bypasses them is `Database.BulkInsert` (and `BulkLoader.Load`): its rows are a TDS
 bulk-load stream with no T-SQL form, so under `WithScript` it refuses with
 an `ErrUnsupported` error rather than load anything, and an observer is told
 of a completed load as an `INSERT BULK … -- n rows` entry.
@@ -2418,6 +2418,13 @@ and the load copies nothing. A caller that wants to check without loading (a
 dry run) builds the `BulkColumn` itself; the converter is idempotent, so
 values it returned load unchanged. A column the catalog read does not list
 is left to the server.
+
+A source in many parts prepares the table once: `db.PrepareBulkInsert(ctx, bc)`
+reads the columns and gives a `*BulkLoader`, whose `Load(ctx, rows)` is
+`BulkInsert` without that read. Loads can run at the same time, each on its own
+session and a transaction of its own. `Columns()` is what the catalog said, code
+pages included. The pseudocolumns of a graph table (`$node_id`, `$edge_id`,
+`$from_id`, `$to_id`) are given by those names.
 
 ### Execute stored procedures
 
