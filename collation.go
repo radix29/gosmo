@@ -5,10 +5,45 @@ import (
 	"database/sql"
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 	"sync"
 	"unicode"
 )
+
+// Collations lists the collations the server offers a database or a column,
+// sys.fn_helpcollations(), by name. A Fabric warehouse lists only the two its
+// columns may take, though an expression's COLLATE there takes any that
+// KnownCollations names.
+func (s *Server) Collations(ctx context.Context) ([]string, error) {
+	rows, err := s.query(ctx, "SELECT name FROM sys.fn_helpcollations() ORDER BY name")
+	return scanRows(rows, err, "list collations", func(scan func(...any) error) (string, error) {
+		var name string
+		err := scan(&name)
+		return name, err
+	})
+}
+
+// KnownCollations is every collation SQL Server 2025 lists
+// (sys.fn_helpcollations()), by name: the names an expression's COLLATE takes
+// on an engine whose Collations is narrower, as a Fabric warehouse's is. A
+// Unicode-only one (CollationCodePage 0) collates only nchar and nvarchar.
+func KnownCollations() []string {
+	return slices.Clone(knownCollations)
+}
+
+// CollationUnicodeOnly reports whether collation, any case, is one SQL Server
+// 2025 lists with no code page for char, varchar and text (CollationCodePage
+// 0): one that collates only nchar, nvarchar and ntext (Msg 459). It reads the
+// list, not a server.
+func CollationUnicodeOnly(collation string) bool {
+	_, ok := slices.BinarySearchFunc(unicodeOnlyCollations, collation, compareFold)
+	return ok
+}
+
+func compareFold(a, b string) int {
+	return strings.Compare(strings.ToLower(a), strings.ToLower(b))
+}
 
 // CollationCodePage returns the code page of collation's non-Unicode types
 // (char, varchar, text) — COLLATIONPROPERTY(collation, 'CodePage'): 1252 for
