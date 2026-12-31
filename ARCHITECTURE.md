@@ -2418,6 +2418,15 @@ dry run) builds the `BulkColumn` itself; the converter is idempotent, so
 values it returned load unchanged. A column the catalog read does not list
 is left to the server.
 
+### Data-tier packages (`dac/dacpac`)
+
+The container of a DACPAC or BACPAC, read and written without a server or the
+driver: `dacpac.Open` lists the parts and the tables' data files, reads
+`DacMetadata.xml` and `Origin.xml`, and gives out the model only after its
+checksum; `dacpac.NewWriter` writes a package that Microsoft's sqlpackage reads,
+taking data files compressed in parallel (`dacpac.Compress`). `dacpac.Limits` and
+the checks in `Open` are for packages from untrusted places.
+
 ### Execute stored procedures
 
 Runs a stored procedure as an RPC, so `OUTPUT` parameters and the return

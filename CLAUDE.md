@@ -89,7 +89,7 @@ write, drop them; never mutate pre-existing objects.
   (`bindScriptArgs`, `alterModuleDefinition`, `ParseServerAddress`), run
   `go test -run XXX -fuzz FuzzNames -fuzztime 60s -fuzzminimizetime 0`; a
   crasher's `testdata/fuzz/` file stays as the regression seed. A change to
-  `tsql.Spans` also runs `FuzzSpans` in `./tsql`.
+  `tsql.Spans` also runs `FuzzSpans` in `./tsql`, one to `dac/dacpac` `FuzzOpen` there.
 - **`collation_case_tables.go` is generated** (which letters each collation
   pairs ignoring case). Regenerate it against the newest instance with
   `go test -tags livedb . -run TestLiveCaseTables -update-case-tables -livedb '<dsn>'`
