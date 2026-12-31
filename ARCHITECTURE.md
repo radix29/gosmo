@@ -2418,7 +2418,7 @@ dry run) builds the `BulkColumn` itself; the converter is idempotent, so
 values it returned load unchanged. A column the catalog read does not list
 is left to the server.
 
-### Data-tier packages (`dac/dacpac`, `dac/model`)
+### Data-tier packages (`dac/dacpac`, `dac/model`, `dac/bcp`)
 
 The container of a DACPAC or BACPAC, read and written without a server or the
 driver: `dacpac.Open` lists the parts and the tables' data files, reads
@@ -2441,6 +2441,31 @@ for _, e := range m.Elements {
         t, err := model.View[model.Table](e)
         // t.Name, t.Schema.Name, t.IsMemoryOptimized, t.Columns …
     }
+}
+```
+
+`bcp` reads and writes the row files. `Reader` cuts a file into values, checked
+against the columns that `Index.DataColumns` gives; `Layout.Decode` and `Encode`
+turn a value into a Go one and back without loss, and `Layout.AppendRow` writes
+rows as Microsoft's tool does.
+
+```go
+columns, err := m.Index().DataColumns(table) // table is a *model.Element
+cols := make([]bcp.Column, len(columns))
+for i, c := range columns {
+    cols[i] = bcp.Column(c)
+}
+layout, err := bcp.NewLayout(cols)
+r := bcp.NewReader(file, layout)
+r.OpenFile = func(id string) (io.ReadCloser, error) { // a large varbinary(max)
+    if part := data.Blob(id); part != nil { // data is the table's *dacpac.TableData
+        return part.Open()
+    }
+    return nil, nil
+}
+for {
+    row, err := r.Read() // io.EOF after the last row
+    v, err := layout.Decode(0, row[0])
 }
 ```
 
