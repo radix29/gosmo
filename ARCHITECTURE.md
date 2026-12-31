@@ -401,6 +401,7 @@ The instance and database halves pair up: `ServerResourceStat` and
 | Would the server refuse this backup? | `db.BackupRefusal(action, status)` → `BackupRefusal` (tempdb, snapshot, master full-only, SIMPLE log, no differential base, no log chain; `BackupAllowed` when nothing known refuses) — pure, fails open on a nil status |
 | What may this login do?   | `srv.Capabilities(ctx)` → `*Capabilities` — see [Capabilities](#capabilities-of-the-connected-login) |
 | Wrap a `*sql.DB` you already have | `gosmo.NewServer(ctx, db)` — the inverse of `srv.DB()` |
+| Order things by what they need, without a server | `deporder.Sort(nodes, cmp, edges)`: needs first, a cycle broken only at an edge that is not `Bound`; standard library only. `ScriptDatabaseObjects` sorts with it |
 | Test code that calls gosmo, without a server | `f := gosmotest.New(t)`, `f.On(text, gosmotest.Rows(…))`, then `f.Server()` (one shared) or `f.Connect(ctx)` (one per dial): real gosmo over canned rows, positional in the query's SELECT order; a database read's transport (`[db].sys.sp_executesql`, a `USE` batch) is stripped before matching, and a query no rule answers fails the test naming it; a write (an Exec, or a BACKUP/RESTORE reading progress messages, `Query.Messages`) needs no rule, a bulk load is one recorded Exec per row |
 
 ### Database
