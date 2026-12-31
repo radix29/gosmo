@@ -3,7 +3,6 @@
 package oracle
 
 import (
-	"cmp"
 	"errors"
 	"flag"
 	"os"
@@ -41,8 +40,11 @@ func TestLiveStrictOracleMutations(t *testing.T) {
 		Mutation
 		file string
 	}
-	var jobs []job
-	seen := map[string]bool{}
+	// The instances of each type to try, until one is noticed: a property may
+	// hold its default, or be of no effect, on one element and not on another.
+	const perFile = 3
+	var types []string
+	jobs := map[string][]job{}
 	// The newest version's packages hold what the older ones do, and more.
 	files, err := filepath.Glob("../../testdata/packages/17/*.dacpac")
 	if err != nil || len(files) == 0 {
@@ -63,10 +65,13 @@ func TestLiveStrictOracleMutations(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, m := range muts {
-			if !seen[m.String()] {
-				seen[m.String()] = true
-				jobs = append(jobs, job{m, file})
+		for _, group := range muts {
+			key := group[0].String()
+			if jobs[key] == nil {
+				types = append(types, key)
+			}
+			for _, m := range group[:min(perFile, len(group))] {
+				jobs[key] = append(jobs[key], job{m, file})
 			}
 		}
 	}
@@ -74,42 +79,52 @@ func TestLiveStrictOracleMutations(t *testing.T) {
 		mu      sync.Mutex
 		missed  []string
 		refused int
-		next    = make(chan job)
+		next    = make(chan string)
 		wg      sync.WaitGroup
 		dir     = t.TempDir()
 	)
 	for range max(1, runtime.NumCPU()-1) {
 		wg.Go(func() {
-			for j := range next {
-				file := filepath.Join(dir, j.String()+".dacpac")
-				err := WriteWithModel(j.file, file, j.Apply(models[j.file]))
-				var diff []string
-				if err == nil {
-					diff, err = tool.PackageDiff(t.Context(), file, j.file)
+			for key := range next {
+				noticed := false
+				for _, j := range jobs[key] {
+					file := filepath.Join(dir, key+".dacpac")
+					err := WriteWithModel(j.file, file, j.Apply(models[j.file]))
+					var diff []string
+					if err == nil {
+						diff, err = tool.PackageDiff(t.Context(), file, j.file)
+					}
+					_, isRefusal := errors.AsType[*RefusedError](err)
+					if err != nil && !isRefusal {
+						t.Errorf("%s: %v", j, err)
+					}
+					if noticed = err != nil || !slices.Equal(diff, baseline[j.file]); noticed {
+						if isRefusal {
+							mu.Lock()
+							refused++
+							mu.Unlock()
+						}
+						break
+					}
 				}
-				os.Remove(file)
-				_, isRefusal := errors.AsType[*RefusedError](err)
-				mu.Lock()
-				switch {
-				case isRefusal:
-					refused++
-				case err != nil:
-					t.Errorf("%s: %v", j, err)
-				case slices.Equal(diff, baseline[j.file]):
-					missed = append(missed, j.String())
-					t.Logf("missed: %s (%s in %s)", j, cmp.Or(j.Element, "unnamed"), label(j.file))
+				if !noticed {
+					mu.Lock()
+					missed = append(missed, key)
+					mu.Unlock()
 				}
-				mu.Unlock()
 			}
 		})
 	}
-	for _, j := range jobs {
-		next <- j
+	for _, key := range types {
+		next <- key
 	}
 	close(next)
 	wg.Wait()
 	slices.Sort(missed)
-	t.Logf("%d mutations: %d refused, %d missed", len(jobs), refused, len(missed))
+	for _, key := range missed {
+		t.Logf("missed: %s (%d tried)", key, len(jobs[key]))
+	}
+	t.Logf("%d mutations: %d refused, %d missed", len(types), refused, len(missed))
 	if *updateBlindSpots {
 		if err := os.MkdirAll("testdata", 0o755); err != nil {
 			t.Fatal(err)

@@ -160,9 +160,9 @@ CREATE TABLE dbo.Heap (a int NULL, b varchar(5) NULL);
 INSERT dbo.Heap VALUES (1,'a'),(1,'a'),(NULL,NULL),(2,'');
 GO
 -- @since 17
-CREATE TABLE dbo.Modern (
-	id int NOT NULL CONSTRAINT PK_Modern PRIMARY KEY,
-	j json NOT NULL, jn json NULL, v vector(3) NOT NULL, vn vector(3) NULL
-);
-INSERT dbo.Modern VALUES (1,N'{"a":[1,2,"é漢"]}',N'[]','[1,2,3]','[0.1,-1e10,0]'), (2,N'{}',NULL,'[0,0,0]',NULL);
+-- Two tables: Microsoft's Import hangs on one with two columns of each type.
+CREATE TABLE dbo.Jsons (id int NOT NULL CONSTRAINT PK_Jsons PRIMARY KEY, j json NOT NULL, jn json NULL);
+INSERT dbo.Jsons VALUES (1,N'{"a":[1,2,"é漢"]}',N'[]'), (2,N'{}',NULL);
+CREATE TABLE dbo.Vectors (id int NOT NULL CONSTRAINT PK_Vectors PRIMARY KEY, v vector(3) NOT NULL, vn vector(3) NULL);
+INSERT dbo.Vectors VALUES (1,'[1,2,3]','[0.1,-1e10,0]'), (2,'[0,0,0]',NULL);
 GO

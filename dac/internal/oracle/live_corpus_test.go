@@ -12,10 +12,12 @@ package oracle
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"flag"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -40,7 +42,7 @@ var corpus = []struct {
 }{
 	{"empty", 13, true}, {"types", 13, true}, {"names", 13, true}, {"schema", 13, true},
 	{"server", 13, false}, {"fulltext", 14, true}, {"search", 14, false},
-	{"memory", 13, true},
+	{"memory", 13, true}, {"unimportable", 13, true},
 }
 
 type liveServer struct {
@@ -216,6 +218,33 @@ func TestLiveCorpus(t *testing.T) {
 	})
 }
 
+// importLoses is what Microsoft's own Import loses, by source: part of the
+// difference, and the version it starts at.
+var importLoses = map[string][]struct {
+	since int
+	text  string
+}{
+	"schema": {
+		{17, "EC_Knows"},                   // an edge constraint stays disabled
+		{13, "[dbo].[FactsNc].[NCCI]"},     // columnstore archive compression
+		{13, "ALTER INDEX [NCCI]\n    ON"}, // the same, in the script
+	},
+}
+
+// expected takes the known losses out of diff, and fails t for one that did not
+// happen: the list must not outlive the bug.
+func expected(t *testing.T, major int, source string, diff []string) []string {
+	t.Helper()
+	for _, l := range importLoses[source] {
+		n := len(diff)
+		diff = slices.DeleteFunc(diff, func(d string) bool { return strings.Contains(d, l.text) })
+		if major >= l.since && len(diff) == n {
+			t.Errorf("Import no longer loses %s", l.text)
+		}
+	}
+	return diff
+}
+
 // TestLiveRoundTrip has Microsoft's tool carry each corpus database into a new
 // one, and compares the two: what it does well, the comparisons must not
 // object to.
@@ -223,7 +252,7 @@ func TestLiveRoundTrip(t *testing.T) {
 	s := live(t)
 	t.Run("all", func(t *testing.T) {
 		for _, c := range corpus {
-			if s.major < c.since || c.name == "empty" {
+			if s.major < c.since || c.name == "empty" || c.name == "unimportable" {
 				continue
 			}
 			t.Run(c.name, func(t *testing.T) {
@@ -247,10 +276,10 @@ func TestLiveRoundTrip(t *testing.T) {
 					t.Fatal(err)
 				}
 				diff, err := s.tool.SchemaDiff(t.Context(), s.Server, dac, copied)
-				noDiff(t, "strict script", diff, err)
 				ma, mb := modelsOf(t, dac, again)
-				diff, err = ModelDiff(ma, mb)
-				noDiff(t, "models", diff, err)
+				models, modelErr := ModelDiff(ma, mb)
+				all := expected(t, s.major, c.name, slices.Concat(diff, models))
+				noDiff(t, "strict script and models", all, errors.Join(err, modelErr))
 				if c.exports {
 					rows := filepath.Join(dir, "again.bacpac")
 					if err := s.tool.Export(t.Context(), s.Server, copied, rows); err != nil {
@@ -262,5 +291,4 @@ func TestLiveRoundTrip(t *testing.T) {
 			})
 		}
 	})
-	_ = strings.TrimSpace
 }

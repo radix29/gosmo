@@ -81,19 +81,19 @@ func (e *RefusedError) Error() string {
 
 func (e *RefusedError) Unwrap() error { return e.Err }
 
+// runLimit ends a sqlpackage that hangs, as its Import does for some tables.
+// A good run takes a minute or two, more on a server short of memory.
+const runLimit = 10 * time.Minute
+
 func (t *Tool) run(ctx context.Context, action string, args ...string) error {
-	start := time.Now()
-	defer func() {
-		if os.Getenv("ORATIME") != "" {
-			fmt.Println("T", action, start.Format("05.0"), time.Since(start))
-		}
-	}()
+	ctx, cancel := context.WithTimeoutCause(ctx, runLimit, fmt.Errorf("sqlpackage did not end in %v", runLimit))
+	defer cancel()
 	out, err := exec.CommandContext(ctx, t.Path, append([]string{"/Action:" + action}, args...)...).CombinedOutput()
 	if err == nil {
 		return nil
 	}
 	if _, ok := errors.AsType[*exec.ExitError](err); !ok || ctx.Err() != nil {
-		return fmt.Errorf("oracle: run sqlpackage %s: %w", action, errors.Join(err, ctx.Err()))
+		return fmt.Errorf("oracle: run sqlpackage %s: %w", action, errors.Join(err, context.Cause(ctx)))
 	}
 	return &RefusedError{Action: action, Output: string(out), Err: err}
 }

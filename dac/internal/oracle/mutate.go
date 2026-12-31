@@ -9,11 +9,12 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 )
 
-// Mutation is one thing taken out of a model.xml: the first element of a type,
-// or the first property of a name on that type.
+// Mutation is one thing taken out of a model.xml: an element of a type, or a
+// property of a name on that type.
 type Mutation struct {
 	Type     string // of the element
 	Property string // empty when the whole element goes
@@ -29,16 +30,16 @@ func (m Mutation) String() string {
 	return m.Type + "." + m.Property
 }
 
-// Mutations finds one of each. Of several elements it prefers one that nothing
-// else names, since a dangling reference is refused before anything is
-// compared.
-func Mutations(model []byte) ([]Mutation, error) {
+// Mutations finds them all, grouped by element and property type. The elements
+// nothing else names come first in their group, since a dangling reference is
+// refused before anything is compared.
+func Mutations(model []byte) ([][]Mutation, error) {
 	type open struct {
 		kind, typ, name string
 		start           int64
 	}
 	var (
-		out   []Mutation
+		out   [][]Mutation
 		index = map[string]int{} // key to position in out
 		used  = map[string]bool{}
 		stack []open
@@ -87,13 +88,23 @@ func Mutations(model []byte) ([]Mutation, error) {
 	}
 	for _, m := range found {
 		i, seen := index[m.String()]
-		switch {
-		case !seen:
-			index[m.String()] = len(out)
-			out = append(out, m)
-		case m.Property == "" && used[out[i].Element] && !used[m.Element]:
-			out[i] = m
+		if !seen {
+			i = len(out)
+			index[m.String()] = i
+			out = append(out, nil)
 		}
+		out[i] = append(out[i], m)
+	}
+	for _, group := range out {
+		slices.SortStableFunc(group, func(a, b Mutation) int {
+			rank := func(m Mutation) int {
+				if m.Property == "" && used[m.Element] {
+					return 1
+				}
+				return 0
+			}
+			return rank(a) - rank(b)
+		})
 	}
 	return out, nil
 }

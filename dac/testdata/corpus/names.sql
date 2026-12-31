@@ -6,11 +6,9 @@ GO
 CREATE SCHEMA [s]]br] AUTHORIZATION dbo;
 GO
 CREATE TABLE dbo.Item (Id int NOT NULL CONSTRAINT PK_Item PRIMARY KEY, ID int NULL, [id] int NULL);
-CREATE TABLE dbo.ITEM (Id int NOT NULL CONSTRAINT PK_ITEM PRIMARY KEY, a int NULL);
 CREATE INDEX IX_a ON dbo.Item (ID);
 CREATE INDEX ix_A ON dbo.Item ([id]);
 INSERT dbo.Item VALUES (1,2,3);
--- dbo.ITEM stays empty: Export fails when two tables with rows differ only in case.
 GO
 CREATE TABLE [s.dot].[we ird.$%/x] (
 	[a]]b] int NOT NULL, [a.b] int NULL, [it's] nvarchar(20) NULL, ["q"] int NULL, [ lead] int NULL, [漢字 😀] int NULL,
@@ -30,7 +28,7 @@ EXEC (@s);
 SET @s = N'INSERT dbo.[line' + NCHAR(13) + NCHAR(10) + N'break] VALUES (1,2)';
 EXEC (@s);
 GO
-CREATE TABLE dbo.[-- not a comment */ /*] (id int NOT NULL, [$(var)] int NULL);
+CREATE TABLE dbo.[-- not a comment */ /*] (id int NOT NULL, [$ (var)] int NULL);
 INSERT dbo.[-- not a comment */ /*] VALUES (1,1);
 GO
 CREATE VIEW [s.dot].[v]]w] AS SELECT [a]]b], [it's] AS [x]]y] FROM [s.dot].[we ird.$%/x];

@@ -335,6 +335,8 @@ func looseVariant(b []byte) (string, error) {
 		return "float " + strconv.FormatFloat(float64(math.Float32frombits(binary.LittleEndian.Uint32(v))), 'g', -1, 64), nil
 	case 0x28: // date
 		return moment(days(v), 0), nil
+	case 0x29: // time, always kept at scale 7
+		return fmt.Sprintf("time %x", v), nil
 	case 0x2A: // datetime2
 		return moment(days(v[5:]), ticks(v)), nil
 	case 0x3D: // datetime

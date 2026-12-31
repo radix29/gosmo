@@ -55,7 +55,8 @@ func TestModelDiffNoticesEveryMutation(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				for _, m := range muts {
+				for _, group := range muts {
+					m := group[0]
 					mu.Lock()
 					seen[m.String()] = true
 					mu.Unlock()
@@ -98,6 +99,34 @@ func TestModelDiffIgnoresMadeUpNames(t *testing.T) {
 	diff, err = ModelDiff(model("x", "5", "a"), loose)
 	if err != nil || len(diff) != 2 {
 		t.Errorf("a loose annotation: %v, %v; want two lines", diff, err)
+	}
+}
+
+// TestModelDiffGraphIndex: the index of a graph table has a random name.
+func TestModelDiffGraphIndex(t *testing.T) {
+	model := func(name string) []byte {
+		return []byte(`<DataSchemaModel><Model><Element Type="SqlIndex" Name="[dbo].[n].[` + name + `]"/></Model></DataSchemaModel>`)
+	}
+	const a, b = "GRAPH_UNIQUE_INDEX_05360D5C68E246B6933E370BD00CE0E1", "GRAPH_UNIQUE_INDEX_694BE5ECFEAD4649999DBF354D2FFAC1"
+	if diff, err := ModelDiff(model(a), model(b)); err != nil || len(diff) > 0 {
+		t.Errorf("two graph indexes: %v, %v; want no difference", diff, err)
+	}
+	if diff, err := ModelDiff(model("ix_a"), model("ix_b")); err != nil || len(diff) != 2 {
+		t.Errorf("two other indexes: %v, %v; want two lines", diff, err)
+	}
+}
+
+// TestModelDiffPassword: the value is random, but whether there is one counts.
+func TestModelDiffPassword(t *testing.T) {
+	model := func(property string) []byte {
+		return []byte(`<DataSchemaModel><Model><Element Type="SqlLogin" Name="[l]">` + property + `</Element></Model></DataSchemaModel>`)
+	}
+	a, b := model(`<Property Name="Password" Value="x"/>`), model(`<Property Name="Password" Value="y"/>`)
+	if diff, err := ModelDiff(a, b); err != nil || len(diff) > 0 {
+		t.Errorf("two passwords: %v, %v; want no difference", diff, err)
+	}
+	if diff, err := ModelDiff(a, model("")); err != nil || len(diff) != 2 {
+		t.Errorf("a password and none: %v, %v; want two lines", diff, err)
 	}
 }
 
@@ -192,6 +221,7 @@ func TestLooseVariant(t *testing.T) {
 		{"varchar and nvarchar", text("a7", "616263"), text("e7", "610062006300"), true},
 		{"abc and abd", text("a7", "616263"), text("a7", "616264"), false},
 		{"binary and varbinary", "ad02040001020000", "a502040001020000", true},
+		{"time(3) and time(7)", "290103507cfd7669", "290107507cfd7669", true},
 		{"a date and that datetime", "2800" + "5b950a", "3d00" + "00000000" + "00000000", true},
 	} {
 		var out [2]string

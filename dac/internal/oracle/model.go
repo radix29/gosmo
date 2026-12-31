@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -71,14 +72,6 @@ func (n *node) entries(relationship string) []*node {
 	return out
 }
 
-// walk calls f for n and everything below it.
-func (n *node) walk(f func(*node)) {
-	f(n)
-	for _, c := range n.Children {
-		c.walk(f)
-	}
-}
-
 // ReadPart reads one part of a package.
 func ReadPart(file, part string) ([]byte, error) {
 	z, err := zip.OpenReader(file)
@@ -111,8 +104,9 @@ func parseModel(b []byte) (root, model *node, err error) {
 
 // ModelDiff compares two model.xml as sets of elements: "-" lines are in a
 // only, "+" lines in b only. Left out is what differs between two extractions
-// of equal databases: the names the server made up, and the numbers that tie
-// an annotation to its element (compared by what they point at).
+// of equal databases: the names the server made up, the random passwords that
+// stand in for real ones, and the numbers that tie an annotation to its element
+// (compared by what they point at).
 func ModelDiff(a, b []byte) ([]string, error) {
 	ea, err := canonicalModel(a)
 	if err != nil {
@@ -168,6 +162,10 @@ func canonicalModel(b []byte) ([]string, error) {
 	return out, nil
 }
 
+// graphIndex is the index the server makes for a node or edge table, under a
+// new name each time.
+var graphIndex = regexp.MustCompile(`GRAPH_UNIQUE_INDEX_[0-9A-F]{32}`)
+
 type canon struct {
 	targets map[string]*node // by Disambiguator
 }
@@ -184,8 +182,13 @@ func (c canon) text(n *node, inTarget bool) string {
 	for _, a := range attrs {
 		switch {
 		case a.Name.Local == "Name" && systemNamed:
+		case a.Name.Local == "Value" && kind == "Property" && n.attr("Name") == "Password":
+			// Of a login or an application role: random, new in each package.
+			s.WriteString(" Value=random")
 		case a.Name.Local == "Disambiguator":
-			if kind != "References" && kind != "AttachedAnnotation" || inTarget {
+			// Beside a name the number says nothing more, and is written for
+			// one of two equal databases only.
+			if kind != "References" && kind != "AttachedAnnotation" || inTarget || n.attr("Name") != "" {
 				continue
 			}
 			if t := c.targets[a.Value]; t != nil {
@@ -194,7 +197,7 @@ func (c canon) text(n *node, inTarget bool) string {
 				s.WriteString(" ->(nothing)")
 			}
 		default:
-			fmt.Fprintf(&s, " %s=%q", a.Name.Local, a.Value)
+			fmt.Fprintf(&s, " %s=%q", a.Name.Local, graphIndex.ReplaceAllString(a.Value, "GRAPH_UNIQUE_INDEX"))
 		}
 	}
 	if len(n.Children) == 0 && n.Text != "" {
@@ -206,8 +209,9 @@ func (c canon) text(n *node, inTarget bool) string {
 			kids = append(kids, c.text(k, inTarget))
 		}
 		// The entries of a relationship are in an order that counts, columns
-		// above all; the rest, and a list of dependencies, are sets.
-		if kind != "Relationship" || strings.HasSuffix(n.attr("Name"), "Dependencies") {
+		// above all; the rest, a list of dependencies and the messages of a
+		// contract are sets.
+		if kind != "Relationship" || strings.HasSuffix(n.attr("Name"), "Dependencies") || n.attr("Name") == "Messages" {
 			slices.Sort(kids)
 		}
 		s.WriteString(" {" + strings.Join(kids, "; ") + "}")
