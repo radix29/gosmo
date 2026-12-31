@@ -67,7 +67,8 @@ func ssmsPolicyScript(t *testing.T, file string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return string(b)
+	// A Windows checkout (core.autocrlf) turns the fixture's LF into CRLF.
+	return strings.ReplaceAll(string(b), "\r\n", "\n")
 }
 
 func comparePolicyCalls(t *testing.T, what, got, ssms string) {
