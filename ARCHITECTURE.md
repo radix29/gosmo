@@ -1424,7 +1424,7 @@ standalone script instead. `WithScriptServer(ctx, name)` relabels captures
 issued through a handle on one instance but meant for another — scripting an
 availability group secondary's `JOIN` without connecting to it. Read methods
 are unaffected — only the two exec chokepoints consult the collector. The
-one write that bypasses them is `Database.BulkInsert` (and `BulkLoader.Load`): its rows are a TDS
+one write that bypasses them is `Database.BulkInsert` (and `BulkLoader.Load`, `BulkInsertOn`): its rows are a TDS
 bulk-load stream with no T-SQL form, so under `WithScript` it refuses with
 an `ErrUnsupported` error rather than load anything, and an observer is told
 of a completed load as an `INSERT BULK … -- n rows` entry.
@@ -2425,6 +2425,9 @@ reads the columns and gives a `*BulkLoader`, whose `Load(ctx, rows)` is
 session and a transaction of its own. `Columns()` is what the catalog said, code
 pages included. The pseudocolumns of a graph table (`$node_id`, `$edge_id`,
 `$from_id`, `$to_id`) are given by those names.
+
+`gosmo.BulkInsertOn(ctx, conn, bc, rows)` loads on a session the caller holds, in its
+transaction and into its temporary tables; `db.InSession(ctx, fn)` gives one in `db`.
 
 ### Execute stored procedures
 

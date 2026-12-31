@@ -186,22 +186,71 @@ func (l *BulkLoader) Load(ctx context.Context, rows iter.Seq2[[]any, error]) (in
 	return l.db.bulkInsert(ctx, l.bc, l.target, l.cols, rows)
 }
 
-// bulkTarget is bc's quoted table, or why ctx and bc admit no load.
+// BulkInsertOn is BulkInsert on a session the caller holds, such as InSession's:
+// part of the transaction open on it, if any, and able to fill a temporary table
+// of it. That one is a Table beginning with # and needs no Schema; for its varchar
+// columns the code page of tempdb takes the place of the database's. Any other is
+// looked up in the database the session is in.
+//
+// After an error the session is discarded (DiscardConn), as it may be in the
+// middle of the load: what was open on it is rolled back, and the next statement
+// on conn fails. So the transaction is one begun with a statement: conn cannot be
+// discarded while a sql.Tx of conn.BeginTx is open, and the call would not return.
+// A statement observer is not told of the load, which the caller
+// may still roll back. Under WithScript it refuses as BulkInsert does.
+func BulkInsertOn(ctx context.Context, conn *sql.Conn, bc BulkCopy, rows iter.Seq2[[]any, error]) (int64, error) {
+	target, err := bc.checked(ctx)
+	if err != nil {
+		return 0, err
+	}
+	cols, err := bc.readColumns(ctx, conn, target)
+	if err != nil {
+		DiscardConn(conn)
+		return 0, withAllMessages(err)
+	}
+	n, err := bc.load(ctx, conn, target, cols, rows)
+	if err != nil {
+		DiscardConn(conn)
+	}
+	return n, withAllMessages(err)
+}
+
+// isTemporary reports whether the table is one of the session's, in tempdb.
+func (bc *BulkCopy) isTemporary() bool { return strings.HasPrefix(bc.Table, "#") }
+
+// bulkTarget is bc's quoted table, or why ctx and bc admit no load on a session
+// that ends with it.
 func (d *Database) bulkTarget(ctx context.Context, bc BulkCopy) (string, error) {
+	target, err := bc.checked(ctx)
+	if err != nil {
+		return "", err
+	}
+	if bc.Schema == "" { // a temporary table, which a new session does not have
+		return "", requireSchema("bulk insert into", bc.Schema, bc.Table)
+	}
+	return target, refuseInTx(ctx, d.server, "bulk insert into "+target)
+}
+
+// checked is bc's quoted table, or why ctx and bc admit no load.
+func (bc *BulkCopy) checked(ctx context.Context) (string, error) {
 	if bc.Table == "" {
 		return "", invalidf("gosmo: bulk insert: no destination table")
 	}
 	if len(bc.Columns) == 0 {
 		return "", invalidf("gosmo: bulk insert into %q: no columns specified", bc.Table)
 	}
-	if err := requireSchema("bulk insert into", bc.Schema, bc.Table); err != nil {
+	var target string
+	if bc.Schema == "" && bc.isTemporary() {
+		target = QuoteName(bc.Table)
+	} else if err := requireSchema("bulk insert into", bc.Schema, bc.Table); err != nil {
 		return "", err
+	} else {
+		target = qualifiedName(bc.Schema, bc.Table)
 	}
-	target := qualifiedName(bc.Schema, bc.Table)
 	if Scripting(ctx) {
 		return "", unsupportedf("gosmo: bulk insert into %s: a bulk copy cannot be scripted — its rows are a TDS stream, not T-SQL", target)
 	}
-	return target, refuseInTx(ctx, d.server, "bulk insert into "+target)
+	return target, nil
 }
 
 // bulkInsert loads rows on a session of its own; nil cols are read there first.
@@ -340,7 +389,14 @@ func (bc *BulkCopy) readColumns(ctx context.Context, conn *sql.Conn, target stri
 	wrap := func(err error) error {
 		return fmt.Errorf("gosmo: bulk insert into %s: read its columns: %w", target, err)
 	}
-	rows, err := conn.QueryContext(ctx, bulkColumnsQuery, target)
+	q, name := bulkColumnsQuery, target
+	if bc.isTemporary() {
+		// The server reads its char bytes in the code page of tempdb, whatever the
+		// database of the session (live on 13, 14 and 17).
+		q = strings.NewReplacer("FROM sys.columns", "FROM tempdb.sys.columns", "DB_NAME()", "N'tempdb'").Replace(q)
+		name = "tempdb.." + QuoteName(bc.Table)
+	}
+	rows, err := conn.QueryContext(ctx, q, name)
 	if err != nil {
 		return nil, wrap(err)
 	}

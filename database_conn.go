@@ -100,6 +100,22 @@ func (d *Database) execIn(ctx context.Context, q string, args []any, fn func(ctx
 	})
 }
 
+// InSession runs fn on one session of its own, in d: for statements that need the
+// same one, such as those that share a temporary table, a SET or a transaction
+// begun on conn. conn is fn's only until it returns, and goes back to the pool
+// then: fn drops the temporary tables and ends the transactions it began, or hands
+// conn to DiscardConn when it cannot, as after an error in the middle of them.
+//
+// What fn runs on conn is its own: no retry, no statement observer. It refuses,
+// with an ErrUnsupported error, under WithScript, which could not collect that, and
+// inside InTransaction, which has a session already.
+func (d *Database) InSession(ctx context.Context, fn func(ctx context.Context, conn *sql.Conn) error) error {
+	if Scripting(ctx) {
+		return unsupportedf("gosmo: %s: what runs on a session of its own cannot be scripted", d.Name)
+	}
+	return d.withSessionIn(ctx, fn)
+}
+
 // withSessionIn is withConn for fn that needs its session in d across several
 // calls — SET SHOWPLAN_XML around a batch, a bulk copy. A pooled session is
 // switched to d first (the switch retried with the acquire, as AcquireConn's

@@ -110,6 +110,27 @@ func TestBulkInsertRefusesUnderWithScript(t *testing.T) {
 	}
 }
 
+// The same on a session the caller holds, and what hands one out: refused before
+// either is reached.
+func TestSessionLoadsRefuse(t *testing.T) {
+	ctx, _ := WithScript(t.Context())
+	d := &Database{Name: "app"}
+	temp := BulkCopy{Table: "#t", Columns: []string{"a"}}
+	if _, err := BulkInsertOn(ctx, nil, temp, SliceRows(nil)); !errors.Is(err, ErrUnsupported) {
+		t.Errorf("BulkInsertOn under WithScript = %v, want an ErrUnsupported error", err)
+	}
+	if err := d.InSession(ctx, nil); !errors.Is(err, ErrUnsupported) {
+		t.Errorf("InSession under WithScript = %v, want an ErrUnsupported error", err)
+	}
+	if _, err := BulkInsertOn(t.Context(), nil, BulkCopy{Table: "t", Columns: []string{"a"}}, nil); !errors.Is(err, ErrSchemaRequired) {
+		t.Errorf("BulkInsertOn without a schema = %v, want ErrSchemaRequired", err)
+	}
+	// Its session would not have the table.
+	if _, err := d.BulkInsert(t.Context(), temp, nil); !errors.Is(err, ErrSchemaRequired) {
+		t.Errorf("BulkInsert into a temporary table = %v, want ErrSchemaRequired", err)
+	}
+}
+
 // The catalog's own spelling wins, and only the pseudocolumns of a graph table
 // stand for a column with another name.
 func TestIsGraphColumn(t *testing.T) {

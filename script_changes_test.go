@@ -51,6 +51,8 @@ var notScripted = map[string]string{
 	"Database.BulkInsert":               "refused: its rows are a TDS stream, not T-SQL",
 	"Database.PrepareBulkInsert":        "refused as BulkInsert is",
 	"BulkLoader.Load":                   "refused as BulkInsert is",
+	"BulkInsertOn":                      "refused as BulkInsert is",
+	"Database.InSession":                "refused: hands the caller a connection",
 	"Sequence.NextValue":                "returns the value it takes, which only the server has",
 }
 
