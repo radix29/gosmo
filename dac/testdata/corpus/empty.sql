@@ -1,0 +1,1 @@
+-- Nothing: what a package says about a new database.

@@ -1,0 +1,18 @@
+<Project DefaultTargets="Build">
+  <Sdk Name="Microsoft.Build.Sql" Version="2.2.0" />
+  <PropertyGroup>
+    <Name>shop</Name>
+    <DSP>Microsoft.Data.Tools.Schema.Sql.Sql130DatabaseSchemaProvider</DSP>
+    <ModelCollation>1033, CI</ModelCollation>
+    <DacVersion>2.1.0.0</DacVersion>
+    <DacDescription>A project-built package</DacDescription>
+  </PropertyGroup>
+  <ItemGroup>
+    <SqlCmdVariable Include="Region"><Value>$(SqlCmdVar__1)</Value><DefaultValue>north</DefaultValue></SqlCmdVariable>
+    <Build Remove="Scripts\**" />
+    <None Include="Scripts\seed.sql" />
+    <PreDeploy Include="Scripts\before.sql" />
+    <PostDeploy Include="Scripts\after.sql" />
+    <RefactorLog Include="shop.refactorlog" />
+  </ItemGroup>
+</Project>
