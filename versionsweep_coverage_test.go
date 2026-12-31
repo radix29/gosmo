@@ -3,6 +3,7 @@
 package gosmo
 
 import (
+	"bytes"
 	"maps"
 	"os"
 	"path/filepath"
@@ -645,6 +646,8 @@ func liveTestBodies(t *testing.T) map[string]string {
 		if err != nil {
 			t.Fatal(err)
 		}
+		// A Windows checkout's CRLF would hide "}\r" from ^}$.
+		src = bytes.ReplaceAll(src, []byte("\r\n"), []byte("\n"))
 		for _, m := range test.FindAllSubmatch(src, -1) {
 			out[string(m[1])] = string(m[0])
 		}
