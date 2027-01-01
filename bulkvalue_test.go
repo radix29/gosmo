@@ -510,3 +510,18 @@ func TestTruncateForErrorKeepsUTF8Valid(t *testing.T) {
 		t.Errorf("a short string must come back unchanged")
 	}
 }
+
+func TestCodePageEncoding(t *testing.T) {
+	e, ok := CodePageEncoding(1251)
+	if !ok {
+		t.Fatal("no code page 1251")
+	}
+	if b, err := e.NewEncoder().Bytes([]byte("Мир")); err != nil || string(b) != "\xcc\xe8\xf0" {
+		t.Errorf("% x, %v", b, err)
+	}
+	for _, cp := range []int{0, 65001} {
+		if _, ok := CodePageEncoding(cp); ok {
+			t.Errorf("there is a code page %d", cp)
+		}
+	}
+}
