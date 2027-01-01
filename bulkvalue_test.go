@@ -453,7 +453,11 @@ func TestBulkLoadConvertsEachValue(t *testing.T) {
 		}
 		defer conn.Close()
 		bc := BulkCopy{Schema: "dbo", Table: "t", Columns: []string{"Qty", "name", "extra"}}
-		return bc.load(ctx, conn, "[dbo].[t]", SliceRows(rows))
+		cols, err := bc.readColumns(ctx, conn, "[dbo].[t]")
+		if err != nil {
+			return 0, err
+		}
+		return bc.load(ctx, conn, "[dbo].[t]", cols, SliceRows(rows))
 	}
 
 	n, err := run([][]any{{7, "café", 300}, {nil, nil, nil}})
@@ -504,5 +508,20 @@ func TestTruncateForErrorKeepsUTF8Valid(t *testing.T) {
 	}
 	if short := "é"; truncateForError(short) != short {
 		t.Errorf("a short string must come back unchanged")
+	}
+}
+
+func TestCodePageEncoding(t *testing.T) {
+	e, ok := CodePageEncoding(1251)
+	if !ok {
+		t.Fatal("no code page 1251")
+	}
+	if b, err := e.NewEncoder().Bytes([]byte("Мир")); err != nil || string(b) != "\xcc\xe8\xf0" {
+		t.Errorf("% x, %v", b, err)
+	}
+	for _, cp := range []int{0, 65001} {
+		if _, ok := CodePageEncoding(cp); ok {
+			t.Errorf("there is a code page %d", cp)
+		}
 	}
 }

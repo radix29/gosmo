@@ -811,6 +811,13 @@ var codePages = map[int]encoding.Encoding{
 	1258: charmap.Windows1258,
 }
 
+// CodePageEncoding is a code page that SQL Server collations use, by its number; false
+// for one that they do not, and for UTF-8 (65001), which needs no encoding.
+func CodePageEncoding(codePage int) (encoding.Encoding, bool) {
+	e, ok := codePages[codePage]
+	return e, ok
+}
+
 // truncateForError shortens s for an error message: a cell can be megabytes.
 func truncateForError(s string) string {
 	if len(s) <= 40 {

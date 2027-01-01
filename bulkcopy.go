@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"iter"
 	"slices"
+	"strings"
 
 	mssql "github.com/microsoft/go-mssqldb"
 )
@@ -71,7 +72,8 @@ type BulkCopy struct {
 	Table string
 
 	// Columns are the destination columns, in the order each row supplies
-	// its values. Required.
+	// its values. Required. The pseudocolumns of a graph table are given as in
+	// T-SQL, such as $node_id; their values are the JSON text it shows.
 	Columns []string
 
 	// Options tunes the load; the zero value is fine.
@@ -125,30 +127,145 @@ func SliceRows(rows [][]any) iter.Seq2[[]any, error] {
 // call write. A statement observer (WithStatementObserver) is told of a
 // completed load as an "INSERT BULK … -- n rows" entry — a record of what
 // happened, not a runnable statement.
+//
+// Each call reads the columns again; a source in many parts goes through
+// PrepareBulkInsert, which reads them once.
 func (d *Database) BulkInsert(ctx context.Context, bc BulkCopy, rows iter.Seq2[[]any, error]) (int64, error) {
+	target, err := d.bulkTarget(ctx, bc)
+	if err != nil {
+		return 0, err
+	}
+	return d.bulkInsert(ctx, bc, target, nil, rows)
+}
+
+// BulkLoader is a bulk load of one table, prepared by PrepareBulkInsert: each
+// Load is a load of its own. It can be used concurrently.
+type BulkLoader struct {
+	db     *Database
+	bc     BulkCopy
+	target string
+	cols   []BulkColumn // of bc.Columns, in that order
+}
+
+// PrepareBulkInsert reads bc's columns from the catalog, once for any number of
+// loads into the table. BulkInsert says what a load does; it refuses here what
+// BulkInsert refuses before it touches the server. The table's columns must stay
+// as they are while the loader is used.
+func (d *Database) PrepareBulkInsert(ctx context.Context, bc BulkCopy) (*BulkLoader, error) {
+	target, err := d.bulkTarget(ctx, bc)
+	if err != nil {
+		return nil, err
+	}
+	bc.Columns, bc.Options.Order = slices.Clone(bc.Columns), slices.Clone(bc.Options.Order)
+	l := &BulkLoader{db: d, bc: bc, target: target}
+	err = d.withSessionIn(ctx, func(ctx context.Context, conn *sql.Conn) error {
+		var err error
+		l.cols, err = l.bc.readColumns(ctx, conn, target)
+		return err
+	})
+	if err != nil {
+		return nil, prefixEntry(err, "bulk insert into "+target)
+	}
+	return l, nil
+}
+
+// Database returns the database the loader writes to.
+func (l *BulkLoader) Database() *Database { return l.db }
+
+// Columns is the destination columns as the catalog has them, in the order of
+// BulkCopy.Columns. One it does not list has a Name only. A graph pseudocolumn
+// has the name of the column behind it.
+func (l *BulkLoader) Columns() []BulkColumn { return slices.Clone(l.cols) }
+
+// Load is BulkInsert into the prepared table, on a session of its own: loads
+// that run at the same time are independent, each a transaction.
+func (l *BulkLoader) Load(ctx context.Context, rows iter.Seq2[[]any, error]) (int64, error) {
+	if _, err := l.db.bulkTarget(ctx, l.bc); err != nil {
+		return 0, err
+	}
+	return l.db.bulkInsert(ctx, l.bc, l.target, l.cols, rows)
+}
+
+// BulkInsertOn is BulkInsert on a session the caller holds, such as InSession's:
+// part of the transaction open on it, if any, and able to fill a temporary table
+// of it. That one is a Table beginning with # and needs no Schema; for its varchar
+// columns the code page of tempdb takes the place of the database's. Any other is
+// looked up in the database the session is in.
+//
+// After an error the session is discarded (DiscardConn), as it may be in the
+// middle of the load: what was open on it is rolled back, and the next statement
+// on conn fails. So the transaction is one begun with a statement: conn cannot be
+// discarded while a sql.Tx of conn.BeginTx is open, and the call would not return.
+// A statement observer is not told of the load, which the caller
+// may still roll back. Under WithScript it refuses as BulkInsert does.
+func BulkInsertOn(ctx context.Context, conn *sql.Conn, bc BulkCopy, rows iter.Seq2[[]any, error]) (int64, error) {
+	target, err := bc.checked(ctx)
+	if err != nil {
+		return 0, err
+	}
+	cols, err := bc.readColumns(ctx, conn, target)
+	if err != nil {
+		DiscardConn(conn)
+		return 0, withAllMessages(err)
+	}
+	n, err := bc.load(ctx, conn, target, cols, rows)
+	if err != nil {
+		DiscardConn(conn)
+	}
+	return n, withAllMessages(err)
+}
+
+// isTemporary reports whether the table is one of the session's, in tempdb.
+func (bc *BulkCopy) isTemporary() bool { return strings.HasPrefix(bc.Table, "#") }
+
+// bulkTarget is bc's quoted table, or why ctx and bc admit no load on a session
+// that ends with it.
+func (d *Database) bulkTarget(ctx context.Context, bc BulkCopy) (string, error) {
+	target, err := bc.checked(ctx)
+	if err != nil {
+		return "", err
+	}
+	if bc.Schema == "" { // a temporary table, which a new session does not have
+		return "", requireSchema("bulk insert into", bc.Schema, bc.Table)
+	}
+	return target, refuseInTx(ctx, d.server, "bulk insert into "+target)
+}
+
+// checked is bc's quoted table, or why ctx and bc admit no load.
+func (bc *BulkCopy) checked(ctx context.Context) (string, error) {
 	if bc.Table == "" {
-		return 0, invalidf("gosmo: bulk insert: no destination table")
+		return "", invalidf("gosmo: bulk insert: no destination table")
 	}
 	if len(bc.Columns) == 0 {
-		return 0, invalidf("gosmo: bulk insert into %q: no columns specified", bc.Table)
+		return "", invalidf("gosmo: bulk insert into %q: no columns specified", bc.Table)
 	}
-	if err := requireSchema("bulk insert into", bc.Schema, bc.Table); err != nil {
-		return 0, err
+	var target string
+	if bc.Schema == "" && bc.isTemporary() {
+		target = QuoteName(bc.Table)
+	} else if err := requireSchema("bulk insert into", bc.Schema, bc.Table); err != nil {
+		return "", err
+	} else {
+		target = qualifiedName(bc.Schema, bc.Table)
 	}
-	target := qualifiedName(bc.Schema, bc.Table)
 	if Scripting(ctx) {
-		return 0, unsupportedf("gosmo: bulk insert into %s: a bulk copy cannot be scripted — its rows are a TDS stream, not T-SQL", target)
+		return "", unsupportedf("gosmo: bulk insert into %s: a bulk copy cannot be scripted — its rows are a TDS stream, not T-SQL", target)
 	}
+	return target, nil
+}
 
-	if err := refuseInTx(ctx, d.server, "bulk insert into "+target); err != nil {
-		return 0, err
-	}
+// bulkInsert loads rows on a session of its own; nil cols are read there first.
+func (d *Database) bulkInsert(ctx context.Context, bc BulkCopy, target string, cols []BulkColumn, rows iter.Seq2[[]any, error]) (int64, error) {
 	// INSERT BULK names the table in the session's database, so the session
 	// is switched to d for the load and back after (withSessionIn).
 	var n int64
 	err := d.withSessionIn(ctx, func(ctx context.Context, conn *sql.Conn) error {
 		var err error
-		n, err = bc.load(ctx, conn, target, rows)
+		if cols == nil {
+			if cols, err = bc.readColumns(ctx, conn, target); err != nil {
+				return err
+			}
+		}
+		n, err = bc.load(ctx, conn, target, cols, rows)
 		return err
 	})
 	if err != nil {
@@ -167,15 +284,24 @@ func (d *Database) BulkInsert(ctx context.Context, bc BulkCopy, rows iter.Seq2[[
 // load is BulkInsert's copy on conn, a session switched to the target's
 // database. It returns the rows copied, the server's count once flushed,
 // and 0 with any error.
-func (bc *BulkCopy) load(ctx context.Context, conn *sql.Conn, target string, rows iter.Seq2[[]any, error]) (int64, error) {
-	convs, err := bc.converters(ctx, conn, target)
-	if err != nil {
-		return 0, err
+func (bc *BulkCopy) load(ctx context.Context, conn *sql.Conn, target string, cols []BulkColumn, rows iter.Seq2[[]any, error]) (int64, error) {
+	// Converters keep state, so each load has its own.
+	names, convs := make([]string, len(cols)), make([]func(any) (any, error), len(cols))
+	for i, c := range cols {
+		names[i] = c.Name
+		if c.Type == "" { // passes values on as they are
+			continue
+		}
+		conv, err := c.Converter()
+		if err != nil {
+			return 0, err
+		}
+		convs[i] = conv
 	}
 	// mssql.CopyIn encodes the target and options into an "INSERTBULK ..."
 	// statement that the driver turns into a streaming bulk-copy session; the
 	// statement must live on this one pinned connection for the load to work.
-	stmt, err := conn.PrepareContext(ctx, mssql.CopyIn(target, bc.Options.driverOptions(), bc.Columns...))
+	stmt, err := conn.PrepareContext(ctx, mssql.CopyIn(target, bc.Options.driverOptions(), names...))
 	if err != nil {
 		return 0, fmt.Errorf("gosmo: prepare bulk insert into %s: %w", target, err)
 	}
@@ -255,42 +381,70 @@ const bulkColumnsQuery = `SELECT c.name, ISNULL(TYPE_NAME(NULLIF(c.system_type_i
 FROM sys.columns c
 WHERE c.object_id = OBJECT_ID(@p1)`
 
-// converters is each of bc.Columns' BulkColumn.Converter, read on conn; nil
-// for a column the catalog does not list. A name matches exactly, as
+// readColumns is each of bc.Columns as the catalog has it, read on conn; with a
+// Name only for one the catalog does not list. A name matches exactly, as
 // go-mssqldb matches it: a load naming a column in another case fails in the
 // driver (live on 17 and 13), so there is nothing for a looser match to check.
-func (bc *BulkCopy) converters(ctx context.Context, conn *sql.Conn, target string) ([]func(any) (any, error), error) {
+func (bc *BulkCopy) readColumns(ctx context.Context, conn *sql.Conn, target string) ([]BulkColumn, error) {
 	wrap := func(err error) error {
 		return fmt.Errorf("gosmo: bulk insert into %s: read its columns: %w", target, err)
 	}
-	rows, err := conn.QueryContext(ctx, bulkColumnsQuery, target)
+	q, name := bulkColumnsQuery, target
+	if bc.isTemporary() {
+		// The server reads its char bytes in the code page of tempdb, whatever the
+		// database of the session (live on 13, 14 and 17).
+		q = strings.NewReplacer("FROM sys.columns", "FROM tempdb.sys.columns", "DB_NAME()", "N'tempdb'").Replace(q)
+		name = "tempdb.." + QuoteName(bc.Table)
+	}
+	rows, err := conn.QueryContext(ctx, q, name)
 	if err != nil {
 		return nil, wrap(err)
 	}
 	defer rows.Close()
-	var cols []BulkColumn
+	var all []BulkColumn
 	for rows.Next() {
 		var c BulkColumn
 		if err := rows.Scan(&c.Name, &c.Type, &c.Length, &c.Precision, &c.Scale,
 			&c.CodePage, &c.DatabaseCodePage); err != nil {
 			return nil, wrap(err)
 		}
-		cols = append(cols, c)
+		all = append(all, c)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, wrap(err)
 	}
-	convs := make([]func(any) (any, error), len(bc.Columns))
+	cols := make([]BulkColumn, len(bc.Columns))
 	for i, name := range bc.Columns {
-		j := slices.IndexFunc(cols, func(c BulkColumn) bool { return c.Name == name })
+		j := slices.IndexFunc(all, func(c BulkColumn) bool { return c.Name == name })
 		if j < 0 {
+			j = slices.IndexFunc(all, func(c BulkColumn) bool { return isGraphColumn(c.Name, name) })
+		}
+		if j < 0 {
+			cols[i].Name = name
 			continue
 		}
-		conv, err := cols[j].Converter()
-		if err != nil {
-			return nil, err
-		}
-		convs[i] = conv
+		cols[i] = all[j]
 	}
-	return convs, nil
+	return cols, nil
+}
+
+// isGraphColumn reports whether column is the one behind the pseudocolumn of a
+// node or edge table: $node_id is $node_id_ and 32 hex digits in the catalog,
+// different in each table, and INSERT BULK takes only that name.
+func isGraphColumn(column, pseudo string) bool {
+	switch pseudo {
+	case "$node_id", "$edge_id", "$from_id", "$to_id":
+	default:
+		return false
+	}
+	id, ok := strings.CutPrefix(column, pseudo+"_")
+	if !ok || len(id) != 32 {
+		return false
+	}
+	for i := range len(id) {
+		if !isHexDigit(id[i]) {
+			return false
+		}
+	}
+	return true
 }

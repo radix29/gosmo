@@ -47,7 +47,7 @@ func TestIsReservedKeyword(t *testing.T) {
 			t.Errorf("IsReservedKeyword(%q) = true", w)
 		}
 	}
-	if n := len(reservedKeywords); n != 184 {
+	if n := len(tsql.ReservedKeywords()); n != 184 {
 		t.Errorf("%d reserved keywords, want 184 (179 the server refuses + 5 documented ones it accepts)", n)
 	}
 }

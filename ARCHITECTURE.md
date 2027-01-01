@@ -401,6 +401,7 @@ The instance and database halves pair up: `ServerResourceStat` and
 | Would the server refuse this backup? | `db.BackupRefusal(action, status)` → `BackupRefusal` (tempdb, snapshot, master full-only, SIMPLE log, no differential base, no log chain; `BackupAllowed` when nothing known refuses) — pure, fails open on a nil status |
 | What may this login do?   | `srv.Capabilities(ctx)` → `*Capabilities` — see [Capabilities](#capabilities-of-the-connected-login) |
 | Wrap a `*sql.DB` you already have | `gosmo.NewServer(ctx, db)` — the inverse of `srv.DB()` |
+| Order things by what they need, without a server | `deporder.Sort(nodes, cmp, edges)`: needs first, a cycle broken only at an edge that is not `Bound`; standard library only. `ScriptDatabaseObjects` sorts with it |
 | Test code that calls gosmo, without a server | `f := gosmotest.New(t)`, `f.On(text, gosmotest.Rows(…))`, then `f.Server()` (one shared) or `f.Connect(ctx)` (one per dial): real gosmo over canned rows, positional in the query's SELECT order; a database read's transport (`[db].sys.sp_executesql`, a `USE` batch) is stripped before matching, and a query no rule answers fails the test naming it; a write (an Exec, or a BACKUP/RESTORE reading progress messages, `Query.Messages`) needs no rule, a bulk load is one recorded Exec per row |
 
 ### Database
@@ -1423,7 +1424,7 @@ standalone script instead. `WithScriptServer(ctx, name)` relabels captures
 issued through a handle on one instance but meant for another — scripting an
 availability group secondary's `JOIN` without connecting to it. Read methods
 are unaffected — only the two exec chokepoints consult the collector. The
-one write that bypasses them is `Database.BulkInsert`: its rows are a TDS
+one write that bypasses them is `Database.BulkInsert` (and `BulkLoader.Load`, `BulkInsertOn`): its rows are a TDS
 bulk-load stream with no T-SQL form, so under `WithScript` it refuses with
 an `ErrUnsupported` error rather than load anything, and an observer is told
 of a completed load as an `INSERT BULK … -- n rows` entry.
@@ -2418,6 +2419,16 @@ dry run) builds the `BulkColumn` itself; the converter is idempotent, so
 values it returned load unchanged. A column the catalog read does not list
 is left to the server.
 
+A source in many parts prepares the table once: `db.PrepareBulkInsert(ctx, bc)`
+reads the columns and gives a `*BulkLoader`, whose `Load(ctx, rows)` is
+`BulkInsert` without that read. Loads can run at the same time, each on its own
+session and a transaction of its own. `Columns()` is what the catalog said, code
+pages included. The pseudocolumns of a graph table (`$node_id`, `$edge_id`,
+`$from_id`, `$to_id`) are given by those names.
+
+`gosmo.BulkInsertOn(ctx, conn, bc, rows)` loads on a session the caller holds, in its
+transaction and into its temporary tables; `db.InSession(ctx, fn)` gives one in `db`.
+
 ### Execute stored procedures
 
 Runs a stored procedure as an RPC, so `OUTPUT` parameters and the return
@@ -2866,7 +2877,7 @@ a target login failure remains an error rather than a cached false denial.
 - **Passwords are escaped, never spliced in raw.** `CreateLogin` and `ChangePassword` quote the password as an `N'...'` literal through the same `QuoteLiteral` escaping every other string literal in the package uses, so it's injection-proof regardless of password content. `HASHED` is emitted only for `CreateLoginRequest.PasswordHash` (a hash SQL Server produced, rendered as a `0x…` binary literal), never for a cleartext password.
 - **Connection lifetimes are correctly scoped.** `Database.query` returns a `*dbRows` that owns both the `*sql.Rows` and the `*sql.Conn` pinned to run its `USE`, closing both together — `*sql.Rows.Close` on its own would leave that connection checked out of the pool for good. Every statement is also bounded by the `Server`'s lifetime (`Server.bound`): `Close` cancels `Server.Context()` and with it each statement in flight, which closing the `*sql.DB` alone leaves running — and its session on the server.
 - **Values that can't be parameterized are validated by shape or allowlist.** DDL can't parameterize keyword or literal arguments, so anything spliced into one is checked first: recovery models, data types, and backup actions against their known sets; partition function boundary values against the shape of a well-formed SQL Server literal; Query Store mode keywords and index data-compression settings against their allowlists.
-- **One shared quoting implementation.** `QuoteName` and `QuoteLiteral` forward to the stdlib-only `tsql` sub-package, which reproduces the driver's `TSQLQuoter` rules (`QuoteLiteral` adding the `N` prefix, so a literal is never varchar) and is pinned to it by `TestTSQLQuoterParity`; a consumer that only builds T-SQL text can import `github.com/radix29/gosmo/tsql` without linking the driver. The same package holds `CommentSafe`/`BlockCommentSafe` and `Spans`, the one lexical scanner behind every script-text rewrite. so gosmo's internal identifier/literal escaping — and any caller or downstream consumer (e.g. gossms) building its own DDL — go through the same tested implementation rather than a hand-rolled one. Beside them: `QualifiedName` (`[schema].[name]`, or `[name]` for an empty schema — never `[].[name]`, which `OBJECT_ID` resolves to NULL; the unexported `qualifiedName` gosmo uses internally calls it), `QuoteNameIfNeeded` (brackets only a name that is not an ASCII regular identifier or is a reserved keyword — for text a person reads), `UnquoteName` (the inverse of `QuoteName` for one part), `IsReservedKeyword` (the documented list, pinned against the parser by `TestLiveReservedKeywords`), and `QuoteAnsiLiteral` (a varchar `'…'`, for an Extended Events `ansi_string` predicate).
+- **One shared quoting implementation.** `QuoteName` and `QuoteLiteral` forward to the stdlib-only `tsql` sub-package, which reproduces the driver's `TSQLQuoter` rules (`QuoteLiteral` adding the `N` prefix, so a literal is never varchar) and is pinned to it by `TestTSQLQuoterParity`; a consumer that only builds T-SQL text can import `github.com/radix29/gosmo/tsql` without linking the driver. The same package holds `CommentSafe`/`BlockCommentSafe` and `Spans`, the one lexical scanner behind every script-text rewrite. so gosmo's internal identifier/literal escaping — and any caller or downstream consumer (e.g. gossms) building its own DDL — go through the same tested implementation rather than a hand-rolled one. Beside them: `QualifiedName` (`[schema].[name]`, or `[name]` for an empty schema — never `[].[name]`, which `OBJECT_ID` resolves to NULL; the unexported `qualifiedName` gosmo uses internally calls it), `QuoteNameIfNeeded` (brackets only a name that is not an ASCII regular identifier or is a reserved keyword — for text a person reads), `UnquoteName` (the inverse of `QuoteName` for one part), `IsReservedKeyword` (the documented list, in `tsql` too, pinned against the parser by `TestLiveReservedKeywords`), and `QuoteAnsiLiteral` (a varchar `'…'`, for an Extended Events `ansi_string` predicate).
 - **Permission and SET-option names are allowlisted, not interpolated.** `GRANT`/`DENY`/`REVOKE` and `ALTER DATABASE ... SET` are DDL and can't parameterize their keyword arguments; every method that accepts one (`ApplyPermission`, per securable class; `SetDatabaseOption`, ...) rejects any name not on its allowlist instead of splicing caller input directly into the statement.
 
 ---

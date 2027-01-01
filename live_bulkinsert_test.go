@@ -11,9 +11,12 @@
 package gosmo
 
 import (
+	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -227,5 +230,134 @@ func TestLiveBulkInsertRoundsFloatsAsInsert(t *testing.T) {
 	}
 	if n != len(values) {
 		t.Errorf("compared %d rows, want %d", n, len(values))
+	}
+}
+
+// TestLiveBulkLoader: a prepared loader takes rows from several goroutines, keeps
+// identity values, and loads the pseudocolumns of a graph table, which the graph
+// then follows.
+func TestLiveBulkLoader(t *testing.T) {
+	db, ctx, done := liveDB(t)
+	defer done()
+
+	const name = "gosmo_bulkloader_live"
+	d, drop := liveScratchDB(t, db, ctx, name)
+	defer drop()
+	if _, err := db.ExecContext(ctx, "CREATE TABLE "+QuoteName(name)+".dbo.t (id int IDENTITY PRIMARY KEY, v nvarchar(10) NULL DEFAULT 'x')"); err != nil {
+		t.Fatalf("create table: %v", err)
+	}
+	l, err := d.PrepareBulkInsert(ctx, BulkCopy{Schema: "dbo", Table: "t", Columns: []string{"id", "v"}, Options: BulkOptions{KeepNulls: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	for i := range 8 {
+		wg.Go(func() {
+			if n, err := l.Load(ctx, SliceRows([][]any{{10*i + 5, nil}, {10*i + 7, "b"}})); err != nil || n != 2 {
+				t.Errorf("load %d: %d rows, %v", i, n, err)
+			}
+		})
+	}
+	wg.Wait()
+	var n, sum, nulls int
+	if err := db.QueryRowContext(ctx, "SELECT COUNT(*), SUM(id), COUNT(*) - COUNT(v) FROM "+QuoteName(name)+".dbo.t").Scan(&n, &sum, &nulls); err != nil {
+		t.Fatal(err)
+	}
+	if n != 16 || sum != 656 || nulls != 8 {
+		t.Errorf("%d rows, sum %d, %d NULLs; want 16, 656, 8", n, sum, nulls)
+	}
+
+	if d.before(SQLServer2017) {
+		return // no graph tables
+	}
+	for _, q := range []string{"CREATE TABLE dbo.n (id int) AS NODE", "CREATE TABLE dbo.e (w int) AS EDGE"} {
+		if _, err := d.exec(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	id := func(kind, table string, n int) string {
+		return fmt.Sprintf(`{"type":"%s","schema":"dbo","table":"%s","id":%d}`, kind, table, n)
+	}
+	for _, c := range []struct {
+		table   string
+		columns []string
+		row     []any
+	}{
+		{"n", []string{"$node_id", "id"}, []any{id("node", "n", 40), 1}},
+		{"n", []string{"$node_id", "id"}, []any{id("node", "n", 41), 2}},
+		{"e", []string{"$edge_id", "$from_id", "$to_id", "w"}, []any{id("edge", "e", 7), id("node", "n", 40), id("node", "n", 41), 9}},
+	} {
+		if _, err := d.BulkInsert(ctx, BulkCopy{Schema: "dbo", Table: c.table, Columns: c.columns}, SliceRows([][]any{c.row})); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var got string
+	if err := d.queryRowScan(ctx, "SELECT CONCAT(a.id, '-', e.w, '-', b.id, ' ', e.$edge_id) FROM dbo.n a, dbo.e e, dbo.n b WHERE MATCH(a-(e)->b)", nil, &got); err != nil {
+		t.Fatal(err)
+	}
+	if want := "1-9-2 " + id("edge", "e", 7); got != want {
+		t.Errorf("the graph has %q, want %q", got, want)
+	}
+}
+
+// TestLiveBulkInsertOn: a load on the caller's session fills a temporary table of
+// it, takes part in its transaction, and after an error leaves no session that
+// could commit half of it. The text of a varchar in a temporary table is read in
+// the code page of tempdb, which is not that of the session's database here.
+func TestLiveBulkInsertOn(t *testing.T) {
+	db, ctx, done := liveDB(t)
+	t.Cleanup(done)
+	const name = "gosmo_bulkon_live"
+	d, drop := liveScratchDBCollated(t, db, ctx, name, "Cyrillic_General_CI_AS")
+	t.Cleanup(drop)
+	exec := func(ctx context.Context, conn *sql.Conn, q string) {
+		t.Helper()
+		if _, err := conn.ExecContext(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	temp := BulkCopy{Table: "#t", Columns: []string{"id", "v", "n"}}
+	err := d.InSession(ctx, func(ctx context.Context, conn *sql.Conn) error {
+		exec(ctx, conn, "CREATE TABLE dbo.t (id int, v varchar(20))")
+		exec(ctx, conn, "BEGIN TRAN; CREATE TABLE #t (id int, v varchar(20) COLLATE Latin1_General_CI_AS, n nvarchar(20))")
+		n, err := BulkInsertOn(ctx, conn, temp, SliceRows([][]any{{1, "café", "漢"}, {2, "é", nil}}))
+		if err != nil || n != 2 {
+			t.Fatalf("BulkInsertOn = %d, %v", n, err)
+		}
+		if n, err = BulkInsertOn(ctx, conn, BulkCopy{Schema: "dbo", Table: "t", Columns: []string{"id"}}, SliceRows([][]any{{1}})); err != nil || n != 1 {
+			t.Fatalf("BulkInsertOn = %d, %v", n, err)
+		}
+		var v, u string
+		if err := conn.QueryRowContext(ctx, "SELECT CONVERT(varchar(20), CONVERT(varbinary(20), v), 1), n FROM #t WHERE id = 1").Scan(&v, &u); err != nil {
+			t.Fatal(err)
+		}
+		if v != "0x636166E9" || u != "漢" {
+			t.Errorf("stored %s and %q", v, u)
+		}
+		exec(ctx, conn, "ROLLBACK")
+		var left int
+		if err := conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM dbo.t").Scan(&left); err != nil || left != 0 {
+			t.Errorf("%d rows, %v after a rollback", left, err)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = d.InSession(ctx, func(ctx context.Context, conn *sql.Conn) error {
+		exec(ctx, conn, "BEGIN TRAN; INSERT dbo.t (id) VALUES (1)")
+		_, err := BulkInsertOn(ctx, conn, BulkCopy{Schema: "dbo", Table: "t", Columns: []string{"id"}}, SliceRows([][]any{{2}, {"x"}}))
+		if _, err := conn.ExecContext(ctx, "COMMIT"); !errors.Is(err, sql.ErrConnDone) {
+			t.Errorf("the session is still there after an error: %v", err)
+		}
+		return err
+	})
+	if ve, ok := errors.AsType[*BulkValueError](err); !ok || ve.Row != 2 {
+		t.Errorf("a wrong value: %v", err)
+	}
+	var left int
+	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM "+QuoteName(name)+".dbo.t").Scan(&left); err != nil || left != 0 {
+		t.Errorf("%d rows, %v after a failed load", left, err)
 	}
 }

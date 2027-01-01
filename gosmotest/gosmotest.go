@@ -43,7 +43,7 @@
 // rule's Err as the stream's error messages (an mssql.Error's All one
 // message each) rather than the query's error.
 //
-// A bulk load (gosmo.Database.BulkInsert) arrives as one Exec per row, its
+// A bulk load (gosmo.Database.BulkInsert, BulkLoader.Load) arrives as one Exec per row, its
 // Text the driver's "INSERTBULK {…}" statement and its Args the row; a
 // rule that fails one fails the load there. The load's closing flush
 // reports the rows it was sent. The switch into the target database such a

@@ -87,6 +87,16 @@ func TestOrderObjectsBreaksUnboundCycle(t *testing.T) {
 	}
 }
 
+// a_report only calls a procedure of the cycle: breaking the cycle there, as was
+// done once, made it too early and warned of a reference that was none.
+func TestOrderObjectsBreaksInsideTheCycle(t *testing.T) {
+	got, warn := orderNames(t, testNodes("a_report", "p1", "p2"),
+		[]orderEdge{edge("a_report", "p1", false), edge("p1", "p2", false), edge("p2", "p1", false)})
+	if !slices.Equal(got, []string{"p1", "a_report", "p2"}) || len(warn) != 1 || !strings.Contains(warn[0], "[dbo].[p1] -> [dbo].[p2]") {
+		t.Errorf("got %v %v", got, warn)
+	}
+}
+
 func TestOrderObjectsBreaksAtNodeWithoutBoundWait(t *testing.T) {
 	// v1 (lowest) needs p2 bound; p2 needs v1 unbound: only p2 can be broken.
 	got, warn := orderNames(t, testNodes("v1", "p2"),

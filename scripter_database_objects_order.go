@@ -1,10 +1,13 @@
 package gosmo
 
 import (
-	"container/heap"
+	"cmp"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/radix29/gosmo/deporder"
 )
 
 // ============================================================
@@ -27,134 +30,52 @@ type orderEdge struct {
 	bound    bool
 }
 
-func (a orderNode) less(b orderNode) bool {
-	if a.rank != b.rank {
-		return a.rank < b.rank
-	}
-	if a.schema != b.schema {
-		return a.schema < b.schema
-	}
-	return a.name < b.name
-}
-
-type orderHeap []orderNode
-
-func (h orderHeap) Len() int           { return len(h) }
-func (h orderHeap) Less(i, j int) bool { return h[i].less(h[j]) }
-func (h orderHeap) Swap(i, j int)      { h[i], h[j] = h[j], h[i] }
-func (h *orderHeap) Push(x any)        { *h = append(*h, x.(orderNode)) }
-func (h *orderHeap) Pop() any {
-	old := *h
-	n := old[len(old)-1]
-	*h = old[:len(old)-1]
-	return n
+// compare falls back on the key, so that no two nodes are equal: a type and a
+// table can have the same name.
+func (a orderNode) compare(b orderNode) int {
+	return cmp.Or(cmp.Compare(a.rank, b.rank), cmp.Compare(a.schema, b.schema), cmp.Compare(a.name, b.name), cmp.Compare(a.key, b.key))
 }
 
 // orderObjects sorts nodes so every object follows what it references
-// (Kahn's algorithm, ties by orderNode.less). An edge naming a node that is
+// (deporder.Sort, ties by orderNode.compare). An edge naming a node that is
 // not in the set, and a self-reference, is ignored.
 //
 // A cycle can only be made of references SQL Server resolves late (a
 // procedure calling a procedure, a view of a function that reads the view's
 // table), since a cycle of schema-bound ones could not have been created. It
-// is broken at the lowest-ordered node whose still-unmet references are all
-// unbound, and each broken reference is returned as a warning. A stuck graph
+// is broken at its lowest-ordered node whose still-unmet references are all
+// unbound, and each broken reference is returned as a warning. A cycle
 // with no such node is an internal error, and so is a duplicate node key: it
 // would emit one object twice and drop the other without a trace.
 func orderObjects(nodes []orderNode, edges []orderEdge) ([]orderNode, []string, error) {
 	byKey := make(map[string]orderNode, len(nodes))
+	keys := make([]string, 0, len(nodes))
 	for _, n := range nodes {
 		if _, dup := byKey[n.key]; dup {
 			return nil, nil, fmt.Errorf("gosmo: script database objects: duplicate object key %q", n.key)
 		}
 		byKey[n.key] = n
+		keys = append(keys, n.key)
 	}
-	waiting := make(map[string]map[string]bool, len(nodes)) // node -> unmet dep -> bound
-	dependents := map[string][]string{}
+	needs := make([]deporder.Edge[string], 0, len(edges))
 	for _, e := range edges {
-		if e.from == e.to {
-			continue
-		}
-		if _, ok := byKey[e.from]; !ok {
-			continue
-		}
-		if _, ok := byKey[e.to]; !ok {
-			continue
-		}
-		if waiting[e.from] == nil {
-			waiting[e.from] = map[string]bool{}
-		}
-		if _, dup := waiting[e.from][e.to]; !dup {
-			dependents[e.to] = append(dependents[e.to], e.from)
-		}
-		waiting[e.from][e.to] = waiting[e.from][e.to] || e.bound
+		needs = append(needs, deporder.Edge[string]{From: e.from, To: e.to, Bound: e.bound})
 	}
-
-	var ready orderHeap
-	queued := make(map[string]bool, len(nodes))
-	for _, n := range nodes {
-		if len(waiting[n.key]) == 0 {
-			ready = append(ready, n)
-			queued[n.key] = true
+	order, broken, err := deporder.Sort(keys, func(a, b string) int { return byKey[a].compare(byKey[b]) }, needs)
+	if err != nil {
+		if c, ok := errors.AsType[*deporder.CycleError[string]](err); ok {
+			slices.Sort(c.Nodes)
+			return nil, nil, fmt.Errorf("gosmo: script database objects: a cycle of schema-bound references among %s", strings.Join(c.Nodes, ", "))
 		}
+		return nil, nil, fmt.Errorf("gosmo: script database objects: %w", err)
 	}
-	heap.Init(&ready)
-
-	out := make([]orderNode, 0, len(nodes))
+	out := make([]orderNode, 0, len(order))
+	for _, k := range order {
+		out = append(out, byKey[k])
+	}
 	var warnings []string
-	for len(out) < len(nodes) {
-		if ready.Len() == 0 {
-			var pick *orderNode
-			for _, n := range nodes {
-				if queued[n.key] {
-					continue
-				}
-				unbound := true
-				for _, bound := range waiting[n.key] {
-					if bound {
-						unbound = false
-						break
-					}
-				}
-				if unbound && (pick == nil || n.less(*pick)) {
-					n := n
-					pick = &n
-				}
-			}
-			if pick == nil {
-				var left []string
-				for _, n := range nodes {
-					if !queued[n.key] {
-						left = append(left, n.key)
-					}
-				}
-				slices.Sort(left)
-				return nil, nil, fmt.Errorf("gosmo: script database objects: a cycle of schema-bound references among %s", strings.Join(left, ", "))
-			}
-			var broken []string
-			for dep := range waiting[pick.key] {
-				broken = append(broken, byKey[dep].display())
-			}
-			slices.Sort(broken)
-			for _, b := range broken {
-				warnings = append(warnings, warningf("dependency cycle broken: %s -> %s", pick.display(), b))
-			}
-			clear(waiting[pick.key])
-			queued[pick.key] = true
-			heap.Push(&ready, *pick)
-		}
-		n := heap.Pop(&ready).(orderNode)
-		out = append(out, n)
-		for _, d := range dependents[n.key] {
-			if _, ok := waiting[d][n.key]; !ok {
-				continue
-			}
-			delete(waiting[d], n.key)
-			if len(waiting[d]) == 0 && !queued[d] {
-				queued[d] = true
-				heap.Push(&ready, byKey[d])
-			}
-		}
+	for _, e := range broken {
+		warnings = append(warnings, warningf("dependency cycle broken: %s -> %s", byKey[e.From].display(), byKey[e.To].display()))
 	}
 	return out, warnings, nil
 }

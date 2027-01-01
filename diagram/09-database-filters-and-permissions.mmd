@@ -251,6 +251,12 @@ classDiagram
         +SliceRows(rows) iter.Seq2
     }
 
+    class BulkLoader {
+        +Columns() []BulkColumn
+        +Load(rows) int64
+        +Database() *Database
+    }
+
     class BulkOptions {
         +CheckConstraints bool
         +FireTriggers bool
@@ -297,5 +303,6 @@ classDiagram
     Database "1" --> "*" Securable : FindSecurables() returns
     SecurableSearch ..> Securable : narrows FindSecurables()
     Database ..> BulkCopy : bulk-loads via
+    Database ..> BulkLoader : PrepareBulkInsert() returns
     Database ..> ProcParam : executes procs with
     Database --> ProcResult : returns

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -244,6 +245,51 @@ func TestBulkInsert(t *testing.T) {
 	n, err = f.Server().DatabaseRef("app").BulkInsert(context.Background(), bc, rows(3))
 	if se, ok := gosmo.AsSQLError(err); !ok || se.Number != 515 || n != 0 {
 		t.Errorf("failed load: %d, %v", n, err)
+	}
+}
+
+// A prepared loader reads the columns once for all its loads, and names the
+// column behind a graph pseudocolumn.
+func TestBulkLoader(t *testing.T) {
+	f := gosmotest.New(t)
+	const node = "$node_id_0123456789ABCDEF0123456789ABCDEF"
+	f.On("WHERE c.object_id = OBJECT_ID(@p1)", gosmotest.Rows(
+		[]any{"id", "tinyint", 1, 3, 0, 0, 1252}, []any{node, "nvarchar", 1000, 0, 0, 1252, 1252}))
+	l, err := f.Server().DatabaseRef("app").PrepareBulkInsert(context.Background(),
+		gosmo.BulkCopy{Schema: "dbo", Table: "t", Columns: []string{"$node_id", "id"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := l.Columns(); len(c) != 2 || c[0].Name != node || c[1].Type != "tinyint" {
+		t.Errorf("columns %+v", c)
+	}
+	var wg sync.WaitGroup
+	for i := range 4 {
+		wg.Go(func() {
+			if n, err := l.Load(context.Background(), gosmo.SliceRows([][]any{{"{}", i}})); err != nil || n != 1 {
+				t.Errorf("loaded %d, %v", n, err)
+			}
+		})
+	}
+	wg.Wait()
+	_, err = l.Load(context.Background(), gosmo.SliceRows([][]any{{"{}", 300}}))
+	if ve, ok := errors.AsType[*gosmo.BulkValueError](err); !ok || ve.Row != 1 || ve.Column != "id" {
+		t.Errorf("300 as a tinyint: %v", err)
+	}
+	reads, rows := 0, 0
+	for _, q := range f.Queries() {
+		switch {
+		case strings.Contains(q.Text, "OBJECT_ID(@p1)"):
+			reads++
+		case strings.HasPrefix(q.Text, "INSERTBULK "):
+			rows++
+			if !strings.Contains(q.Text, `["`+node+`","id"]`) || q.Database != "app" {
+				t.Errorf("sent to %s: %s", q.Database, q.Text)
+			}
+		}
+	}
+	if reads != 1 || rows != 4 {
+		t.Errorf("%d reads of the columns, %d rows; want 1 and 4", reads, rows)
 	}
 }
 
