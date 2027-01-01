@@ -707,6 +707,11 @@ func TestBuildCreateDatabaseStatement(t *testing.T) {
 				"( NAME = [SalesDW_log], FILENAME = N'L:\\MSSQL\\LOG\\SalesDW_log.ldf', SIZE = 131072KB, FILEGROWTH = 10% ) " +
 				"COLLATE SQL_Latin1_General_CP1_CI_AS",
 		},
+		{
+			name: "Azure SQL Database",
+			opts: &CreateDatabaseRequest{Collation: "Latin1_General_BIN2", Edition: "Stand'ard", ServiceObjective: "S0", MaxSizeGB: 250},
+			want: "CREATE DATABASE [SalesDW] COLLATE Latin1_General_BIN2 (MAXSIZE = 250 GB, EDITION = 'Stand''ard', SERVICE_OBJECTIVE = 'S0')",
+		},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -715,6 +720,28 @@ func TestBuildCreateDatabaseStatement(t *testing.T) {
 				t.Errorf("got:\n%s\nwant:\n%s", got, c.want)
 			}
 		})
+	}
+}
+
+// The service tier is syntax of Azure SQL Database only: elsewhere it is refused
+// before the server sees it.
+func TestCreateDatabaseServiceTier(t *testing.T) {
+	azure := &Server{info: &ServerInfo{EngineEdition: EngineAzureSQLDatabase}}
+	script, collector := WithScript(t.Context())
+	if _, err := azure.CreateDatabase(script, CreateDatabaseRequest{Name: "d", ServiceObjective: "S0"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(collector.Statements(), ""); !strings.Contains(got, "(SERVICE_OBJECTIVE = 'S0')") {
+		t.Errorf("scripted %q", got)
+	}
+	box := &Server{info: &ServerInfo{EngineEdition: EngineEnterprise}}
+	for _, req := range []CreateDatabaseRequest{{Name: "d", Edition: "Basic"}, {Name: "d", ServiceObjective: "S0"}, {Name: "d", MaxSizeGB: 1}} {
+		if _, err := box.CreateDatabase(script, req); !errors.Is(err, ErrUnsupported) {
+			t.Errorf("%+v: %v", req, err)
+		}
+	}
+	if _, err := azure.CreateDatabase(script, CreateDatabaseRequest{Name: "d", MaxSizeGB: -1}); !errors.Is(err, ErrInvalidRequest) {
+		t.Errorf("a negative size: %v", err)
 	}
 }
 

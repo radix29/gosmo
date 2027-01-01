@@ -112,6 +112,12 @@ func (s *Server) CreateDatabase(ctx context.Context, req CreateDatabaseRequest) 
 	if opts.Collation != "" && !isSimpleIdentifier(opts.Collation) {
 		return nil, invalidf("gosmo: create database %q: invalid collation %q", name, opts.Collation)
 	}
+	if opts.MaxSizeGB < 0 {
+		return nil, invalidf("gosmo: create database %q: a maximum size of %d GB", name, opts.MaxSizeGB)
+	}
+	if (opts.Edition != "" || opts.ServiceObjective != "" || opts.MaxSizeGB != 0) && !s.info.IsDatabaseScoped() {
+		return nil, unsupportedf("gosmo: create database %q: only Azure SQL Database has an edition, a service objective and a maximum size", name)
+	}
 
 	if opts.LogFile != nil && opts.PrimaryFile == nil {
 		primary, err := defaultPrimaryFile(name, s.info)
@@ -213,6 +219,19 @@ func buildCreateDatabaseStatement(name string, opts *CreateDatabaseRequest) stri
 	if opts.Collation != "" {
 		fmt.Fprintf(&sb, " COLLATE %s", opts.Collation)
 	}
+	var azure []string
+	if opts.MaxSizeGB > 0 {
+		azure = append(azure, fmt.Sprintf("MAXSIZE = %d GB", opts.MaxSizeGB))
+	}
+	if opts.Edition != "" {
+		azure = append(azure, "EDITION = "+QuoteAnsiLiteral(opts.Edition))
+	}
+	if opts.ServiceObjective != "" {
+		azure = append(azure, "SERVICE_OBJECTIVE = "+QuoteAnsiLiteral(opts.ServiceObjective))
+	}
+	if len(azure) > 0 {
+		fmt.Fprintf(&sb, " (%s)", strings.Join(azure, ", "))
+	}
 	return sb.String()
 }
 
@@ -240,4 +259,12 @@ type CreateDatabaseRequest struct {
 	// AddFileGroup/AddFile, not here.
 	PrimaryFile *DatabaseFileSpec
 	LogFile     *DatabaseFileSpec
+
+	// Edition, ServiceObjective and MaxSizeGB are the service tier ("Standard"),
+	// the size within it ("S0") and the largest size of the data of an Azure SQL
+	// Database; empty or 0 leaves one to the service. Any other server has none
+	// of them, and CreateDatabase refuses them there.
+	Edition          string
+	ServiceObjective string
+	MaxSizeGB        int
 }
