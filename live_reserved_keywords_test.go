@@ -5,6 +5,8 @@ package gosmo
 import (
 	"strings"
 	"testing"
+
+	"github.com/radix29/gosmo/tsql"
 )
 
 // TestLiveReservedKeywords pins IsReservedKeyword and QuoteNameIfNeeded
@@ -27,7 +29,7 @@ func TestLiveReservedKeywords(t *testing.T) {
 	defer done()
 
 	tolerated := map[string]bool{"DISK": true, "DUMP": true, "LOAD": true, "PRECISION": true, "SECURITYAUDIT": true}
-	for w := range reservedKeywords {
+	for _, w := range tsql.ReservedKeywords() {
 		var got string
 		q := "SELECT " + QuoteNameIfNeeded(w) + " FROM (SELECT N'col' AS " + QuoteName(w) + ") d"
 		if err := db.QueryRowContext(ctx, q).Scan(&got); err != nil || got != "col" {

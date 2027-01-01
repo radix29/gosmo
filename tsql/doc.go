@@ -6,6 +6,6 @@
 // dependencies, as importing gosmo does.
 //
 // gosmo calls it for all of these; its own QuoteName, QualifiedName,
-// QuoteLiteral, QuoteAnsiLiteral and UnquoteName forward here, so either import gives the
+// QuoteLiteral, QuoteAnsiLiteral, UnquoteName and IsReservedKeyword forward here, so either import gives the
 // same text. TestImportsOnlyStdlib keeps the package a leaf.
 package tsql
