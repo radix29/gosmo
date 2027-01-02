@@ -13,6 +13,7 @@ package gosmo
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"slices"
@@ -70,6 +71,19 @@ func TestLiveWithMessages(t *testing.T) {
 		t.Errorf("sp_rename: %+v, %v", pr, err)
 	}
 	want("procedure", 15477)
+
+	// On a session of the caller's own, whose state stays from one batch to the next.
+	if err := d.InSession(mctx, func(ctx context.Context, conn *sql.Conn) error {
+		for _, q := range []string{"SELECT 1 AS a INTO #t", "IF EXISTS (SELECT * FROM #t) RAISERROR('there', 1, 1)"} {
+			if _, err := ExecMessages(ctx, conn, q); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Error(err)
+	}
+	want("own session", 50000)
 
 	// The failures of a write are the same with and without a handler.
 	for _, stmt := range []string{

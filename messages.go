@@ -106,6 +106,16 @@ func execMessages(ctx context.Context, c sqlConn, q string, args ...any) (sql.Re
 	}
 }
 
+// ExecMessages is conn.ExecContext on the session that Database.InSession hands
+// out, with the informational messages delivered to ctx's WithMessages handler, if
+// there is one, and every message of a failed batch in the error, as from gosmo's own
+// writes. Like those it runs q once. When the link broke or ctx ended, conn is already
+// discarded (DiscardConn).
+func ExecMessages(ctx context.Context, conn *sql.Conn, q string, args ...any) (sql.Result, error) {
+	res, err := execMessages(ctx, conn, q, args...)
+	return res, withAllMessages(err)
+}
+
 // unsentError is a statement refused by a dead connection before it was sent,
 // which alone makes a write safe to send again.
 type unsentError struct{ error }

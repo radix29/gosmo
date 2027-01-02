@@ -52,6 +52,7 @@ var notScripted = map[string]string{
 	"Database.PrepareBulkInsert":        "refused as BulkInsert is",
 	"BulkLoader.Load":                   "refused as BulkInsert is",
 	"BulkInsertOn":                      "refused as BulkInsert is",
+	"ExecMessages":                      "on a session of InSession, which refuses",
 	"Database.InSession":                "refused: hands the caller a connection",
 	"Sequence.NextValue":                "returns the value it takes, which only the server has",
 }

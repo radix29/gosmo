@@ -536,6 +536,7 @@ var sweepElsewhere = map[string]string{
 // with a script nor a read the sweep could make, with why. notScripted has the
 // rest of them.
 var sweepNotReads = map[string]string{
+	"ExecMessages":               "runs the caller's own batch; TestLiveWithMessages",
 	"AcquireConn":                "hands the caller a connection",
 	"Connect":                    "every live test starts with it or NewServer",
 	"Database.ActualPlan":        "runs the caller's own SQL",

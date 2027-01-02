@@ -2,6 +2,7 @@ package gosmo_test
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"slices"
@@ -108,5 +109,30 @@ func TestWithMessagesInterrupted(t *testing.T) {
 	cancel()
 	if err := <-done; !errors.Is(err, context.Canceled) {
 		t.Errorf("a cancelled write returned %v", err)
+	}
+}
+
+// ExecMessages does for a caller's own session what a write does: with a handler, and without.
+func TestExecMessages(t *testing.T) {
+	f := gosmotest.New(t)
+	f.OnExec("", func(gosmotest.Query) gosmotest.Result {
+		return gosmotest.Result{Notices: []mssql.Error{{Message: "said"}}, Err: mssql.Error{Number: 50000, Class: 16, Message: "no"}}
+	})
+	var got []string
+	for _, ctx := range []context.Context{collect(t.Context(), &got, ""), t.Context()} {
+		err := f.Server().DatabaseRef("app").InSession(ctx, func(ctx context.Context, conn *sql.Conn) error {
+			_, err := gosmo.ExecMessages(ctx, conn, "PRINT 'said'")
+			return err
+		})
+		if e, ok := gosmo.AsSQLError(err); !ok || e.Number != 50000 {
+			t.Errorf("got %v", err)
+		}
+		last := f.Queries()[len(f.Queries())-1]
+		if last.Database != "app" || last.Text != "PRINT 'said'" || !last.Exec {
+			t.Errorf("sent %+v", last)
+		}
+	}
+	if !slices.Equal(got, []string{"0 said"}) {
+		t.Errorf("messages %q", got)
 	}
 }
